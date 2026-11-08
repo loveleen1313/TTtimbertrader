@@ -469,54 +469,71 @@ router.post('/ttclient', async function(req, res) {
 });
 
 router.post('/editmoney/:id', async (req, res) => {
-  const { id } = req.params;
-  let { amount, comment, modeofpayment, transactionType } = req.body;
+    const { id } = req.params;
 
-  // Append (E) to indicate that the comment has been edited
-  comment = String(comment || '').trim();
-
-  if (comment && !comment.endsWith('(E)')) {
-    comment += ' (E)';
-  }
-
-  console.log('Edit money:', {
-    id,
-    amount,
-    comment,
-    modeofpayment,
-    transactionType
-  });
-
-  try {
-    const updatedItem = await moneyinandout.findByIdAndUpdate(
-      id,
-      {
+    let {
         amount,
         comment,
         modeofpayment,
         transactionType
-      },
-      {
-        new: true,
-        runValidators: true
-      }
-    );
+    } = req.body;
 
-    if (!updatedItem) {
-      return res.status(404).json({
-        error: 'Item not found'
-      });
+    comment = String(comment || '').trim();
+
+    if (comment && !comment.endsWith('(E)')) {
+        comment += ' (E)';
     }
 
-    res.json(updatedItem);
+    transactionType = String(transactionType || 'Other').trim();
 
-  } catch (err) {
-    console.error('Error editing money transaction:', err);
+    try {
 
-    res.status(500).json({
-      error: 'Failed to update transaction'
-    });
-  }
+        console.log('Edit money request:', {
+            id,
+            amount,
+            comment,
+            modeofpayment,
+            transactionType
+        });
+
+        const updatedItem = await moneyinandout.findByIdAndUpdate(
+            id,
+            {
+                $set: {
+                    amount: Number(amount),
+                    comment,
+                    modeofpayment,
+                    transactionType
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!updatedItem) {
+            return res.status(404).json({
+                error: 'Item not found'
+            });
+        }
+
+        console.log('Updated transaction:', {
+            id: updatedItem._id,
+            transactionType: updatedItem.transactionType
+        });
+
+        return res.json(updatedItem);
+
+    } catch (err) {
+
+        console.error('Error editing money transaction:', err);
+
+        return res.status(500).json({
+            error: 'Failed to update transaction',
+            details: err.message
+        });
+    }
 });
 
 
@@ -5633,28 +5650,62 @@ router.post('/moneytransaction/:moneytransaction', isLoggedIn , async (req, res)
   }
 });
 
+
 router.post('/addtransactiondashboard', async (req, res) => {
   try {
-    const { datetimee, itemCategory, amounttr, comment, modeofpayment } = req.body;
+    const {
+      datetimee,
+      itemCategory,
+      amounttr,
+      comment,
+      modeofpayment,
+      transactionType
+    } = req.body;
 
-    // Log the received input values
-    console.log('Received data:', { datetimee, itemCategory, amounttr, comment, modeofpayment });
+    // Log received input values
+    console.log('Received transaction data:', {
+      datetimee,
+      itemCategory,
+      amounttr,
+      comment,
+      modeofpayment,
+      transactionType
+    });
 
-    // Create a new transaction
+    // Create new transaction
     const moneyin = await moneyinandout.create({
       inandout: itemCategory,
       amount: parseFloat(amounttr),
-      Dateandtimeinandout: moment.utc(datetimee, 'YYYY-MM-DDTHH:mm').toDate(),
+
+      Dateandtimeinandout: moment
+        .utc(datetimee, 'YYYY-MM-DDTHH:mm')
+        .toDate(),
+
       comment: comment,
-      modeofpayment: modeofpayment || 'cash', // Default to 'cash' if not provided
+      modeofpayment: modeofpayment || 'cash',
+
+      // Save Transaction Type
+      transactionType: transactionType || 'Other'
+    });
+
+    console.log('Transaction created successfully:', {
+      id: moneyin._id,
+      transactionType: moneyin.transactionType
     });
 
     res.redirect('/ttdashboard');
+
   } catch (error) {
     console.error('Error creating money transaction:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
+
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+      error: error.message
+    });
   }
 });
+
 
 router.post('/addtransactionlabour/:moneytransaction', async (req, res) => {
   try {
