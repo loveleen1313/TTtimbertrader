@@ -5782,6 +5782,119 @@ router.post('/addtransactionlabour/:moneytransaction', async (req, res) => {
 
       
 
+router.post('/update-material-settlement/:id', async (req, res) => {
+
+    try {
+
+        const { id } = req.params;
+
+        let {
+            materialReceived,
+            materialSettlementAmount,
+            materialSettlementType,
+            materialSettlementComment
+        } = req.body;
+
+        // Validate receipt ID
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                error: 'Invalid receipt ID'
+            });
+        }
+
+        // Validate settlement type
+        if (!['pay', 'return', 'settled'].includes(materialSettlementType)) {
+            return res.status(400).json({
+                error: 'Invalid settlement type'
+            });
+        }
+
+        // Validate amount
+        let amount = Number(materialSettlementAmount);
+
+        if (!Number.isFinite(amount) || amount < 0) {
+            return res.status(400).json({
+                error: 'Invalid settlement amount'
+            });
+        }
+
+        // Fully settled means no outstanding balance
+        if (materialSettlementType === 'settled') {
+            amount = 0;
+        }
+
+        console.log('Updating material settlement:', {
+            id,
+            materialReceived,
+            amount,
+            materialSettlementType,
+            materialSettlementComment
+        });
+
+        const updatedReceipt = await ttreceipt.findByIdAndUpdate(
+            id,
+            {
+                $set: {
+
+                    materialReceived: materialReceived === true,
+
+                    materialSettlementAmount: amount,
+
+                    materialSettlementType: materialSettlementType,
+
+                    materialSettlementComment:
+                        String(materialSettlementComment || '').trim()
+
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!updatedReceipt) {
+            return res.status(404).json({
+                error: 'Receipt not found'
+            });
+        }
+
+        console.log('Material settlement updated successfully:', {
+            id: updatedReceipt._id,
+            materialReceived: updatedReceipt.materialReceived,
+            amount: updatedReceipt.materialSettlementAmount,
+            type: updatedReceipt.materialSettlementType
+        });
+
+        return res.json({
+
+            success: true,
+
+            materialReceived: updatedReceipt.materialReceived,
+
+            materialSettlementAmount:
+                updatedReceipt.materialSettlementAmount,
+
+            materialSettlementType:
+                updatedReceipt.materialSettlementType,
+
+            materialSettlementComment:
+                updatedReceipt.materialSettlementComment
+
+        });
+
+    } catch (error) {
+
+        console.error('Material Settlement Update Error:', error);
+
+        return res.status(500).json({
+            error: 'Failed to update material settlement'
+        });
+
+    }
+
+});
+
 
 router.get('/sample', (req, res) => {
   res.render('sample.ejs');

@@ -618,18 +618,31 @@
         }
       });
   
-      searchBtn.addEventListener("click", () => {
+      
+if (searchBtn && sidebar) {
+
+    searchBtn.addEventListener("click", () => {
         sidebar.classList.remove("close");
-      });
-  
-      modeSwitch.addEventListener("click", () => {
+    });
+
+}
+
+if (modeSwitch && body && modeText) {
+
+    modeSwitch.addEventListener("click", () => {
+
         body.classList.toggle("dark");
+
         if (body.classList.contains("dark")) {
-          modeText.innerText = "Light mode";
+            modeText.innerText = "Light mode";
         } else {
-          modeText.innerText = "Dark mode";
+            modeText.innerText = "Dark mode";
         }
-      });
+
+    });
+
+}
+
 
 
 

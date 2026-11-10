@@ -59,20 +59,337 @@
                <DIV>   <a href="/print3/<%= receiptEdit._id %>"><i class="fa-solid fa-eye"></i></a>
                                              <a href="/print/<%= receiptEdit._id %>"> <i class="fa-solid fa-file-circle-check"></i></a>
                 <a href="/viewrender/<%= receiptEdit._id %>" target="_blank"><i class="fa-solid fa-question"></i></a>  <a href="/newtransportchallan/<%= receiptEdit._id %>"><i class="fa-solid fa-eye"></i></a></DIV>
-                  <button
-        id="materialBtn"
-        onclick="toggleMaterialReceived('<%= receiptEdit._id %>')"
-        style="
-            background:<%= receiptEdit.materialReceived ? '#28a745' : '#dc3545' %>;
-            color:white;
-            border:none;
-            padding:8px 14px;
-            border-radius:6px;
-            cursor:pointer;
-            font-weight:bold;
-        ">
-        <%= receiptEdit.materialReceived ? '✅ Material Received All' : '📦 Material Pending' %>
-    </button>
+         
+<button
+    type="button"
+    id="materialBtn"
+
+    data-id="<%= receiptEdit._id %>"
+    data-received="<%= receiptEdit.materialReceived ? 'true' : 'false' %>"
+    data-amount="<%= receiptEdit.materialSettlementAmount || 0 %>"
+    data-type="<%= receiptEdit.materialSettlementType || '' %>"
+    data-comment="<%= receiptEdit.materialSettlementComment || '' %>"
+
+    onclick="openMaterialSettlementModal()"
+
+    style="
+        background:<%= 
+    receiptEdit.materialSettlementType === 'pay' ? '#dc3545' :
+    receiptEdit.materialSettlementType === 'return' ? '#fd7e14' :
+    receiptEdit.materialSettlementType === 'settled' ? '#28a745' :
+    (receiptEdit.materialReceived ? '#28a745' : '#dc3545')
+%>;
+        color:white;
+        border:none;
+        padding:8px 14px;
+        border-radius:6px;
+        cursor:pointer;
+        font-weight:bold;
+    ">
+
+    <%= receiptEdit.materialReceived
+        ? '✅ Material Received All'
+        : '📦 Material Pending' %>
+
+    <% if (receiptEdit.materialSettlementType === 'pay') { %>
+
+        | Customer to Pay: ₹<%= Number(receiptEdit.materialSettlementAmount || 0).toLocaleString('en-IN') %>
+
+    <% } else if (receiptEdit.materialSettlementType === 'return') { %>
+
+        | We Return: ₹<%= Number(receiptEdit.materialSettlementAmount || 0).toLocaleString('en-IN') %>
+
+    <% } else if (receiptEdit.materialSettlementType === 'settled') { %>
+
+        | ✅ Fully Settled
+
+    <% } else { %>
+
+        | Settlement Not Set
+
+    <% } %>
+
+</button>
+
+<style>
+  /* Settlement Modal Background */
+
+#materialSettlementModal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+
+    background: rgba(0, 0, 0, 0.65);
+
+    align-items: center;
+    justify-content: center;
+
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+/* Settlement Modal Box */
+
+.material-settlement-dialog {
+    position: relative;
+
+    width: 100%;
+    max-width: 500px;
+
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+
+    background: #ffffff;
+    color: #222;
+
+    padding: 30px;
+    border-radius: 12px;
+
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+
+    box-sizing: border-box;
+}
+
+.material-settlement-dialog h2 {
+    margin: 0 30px 8px 0;
+    font-size: 22px;
+}
+
+.settlement-subtitle {
+    color: #777;
+    font-size: 13px;
+    margin-bottom: 25px;
+}
+
+.material-settlement-close {
+    position: absolute;
+    top: 12px;
+    right: 17px;
+
+    border: none;
+    background: transparent;
+
+    font-size: 30px;
+    cursor: pointer;
+    color: #555;
+}
+
+.settlement-field {
+    margin-bottom: 18px;
+}
+
+.settlement-field label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.settlement-field input:not([type="checkbox"]),
+.settlement-field select,
+.settlement-field textarea {
+    display: block;
+    width: 100%;
+
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+
+    font-size: 15px;
+    box-sizing: border-box;
+}
+
+.settlement-field textarea {
+    resize: vertical;
+}
+
+.settlement-save-btn {
+    width: 100%;
+    padding: 13px;
+
+    background: #198754;
+    color: white;
+
+    border: none;
+    border-radius: 6px;
+
+    font-size: 15px;
+    font-weight: bold;
+
+    cursor: pointer;
+}
+
+.settlement-save-btn:hover {
+    background: #146c43;
+}
+
+.settlement-save-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+</style>
+
+<script>
+
+function openMaterialSettlementModal() {
+
+    const button = document.getElementById('materialBtn');
+
+    document.getElementById('materialReceivedCheck').checked =
+        button.dataset.received === 'true';
+
+    document.getElementById('materialSettlementAmount').value =
+        button.dataset.amount || 0;
+
+    document.getElementById('materialSettlementType').value =
+        button.dataset.type || 'pay';
+
+    document.getElementById('materialSettlementComment').value =
+        button.dataset.comment || '';
+
+    document.getElementById('materialSettlementModal').style.display = 'flex';
+}
+
+
+function closeMaterialSettlementModal() {
+
+    document.getElementById('materialSettlementModal').style.display = 'none';
+
+}
+
+
+// Close when clicking outside the modal
+document.getElementById('materialSettlementModal').addEventListener('click', function(event) {
+
+    if (event.target === this) {
+        closeMaterialSettlementModal();
+    }
+
+});
+
+
+async function saveMaterialSettlement() {
+
+    const button = document.getElementById('materialBtn');
+
+    const id = button.dataset.id;
+
+    const materialReceived =
+        document.getElementById('materialReceivedCheck').checked;
+
+    const amountValue =
+        document.getElementById('materialSettlementAmount').value;
+
+    const amount = Number(amountValue);
+
+    const type =
+        document.getElementById('materialSettlementType').value;
+
+    const comment =
+        document.getElementById('materialSettlementComment').value.trim();
+
+    if (amountValue === '' || !Number.isFinite(amount) || amount < 0) {
+        alert('Please enter a valid settlement amount.');
+        return;
+    }
+
+    const saveButton = document.getElementById('saveMaterialSettlement');
+
+    saveButton.disabled = true;
+    saveButton.innerText = 'Saving...';
+
+    try {
+
+        const response = await fetch(
+            '/update-material-settlement/' + encodeURIComponent(id),
+            {
+                method: 'POST',
+
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+
+                body: JSON.stringify({
+
+                    materialReceived: materialReceived,
+
+                    materialSettlementAmount: amount,
+
+                    materialSettlementType: type,
+
+                    materialSettlementComment: comment
+
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || 'Failed to save settlement');
+        }
+
+        // Update button data
+        button.dataset.received = String(data.materialReceived);
+        button.dataset.amount = data.materialSettlementAmount;
+        button.dataset.type = data.materialSettlementType;
+        button.dataset.comment = data.materialSettlementComment || '';
+
+        if (data.materialSettlementType === 'pay') {
+    button.style.background = '#dc3545';
+}
+else if (data.materialSettlementType === 'return') {
+    button.style.background = '#fd7e14';
+}
+else if (data.materialSettlementType === 'settled') {
+    button.style.background = '#28a745';
+}
+else {
+    button.style.background =
+        data.materialReceived ? '#28a745' : '#dc3545';
+}
+
+        // Update button text
+        let buttonText = data.materialReceived
+            ? '✅ Material Received All'
+            : '📦 Material Pending';
+
+        const savedAmount = Number(data.materialSettlementAmount || 0);
+
+        if (savedAmount > 0) {
+
+            buttonText += ' | ₹' +
+                savedAmount.toLocaleString('en-IN') +
+                (data.materialSettlementType === 'return'
+                    ? ' to Return'
+                    : ' to Pay');
+
+        }
+
+        button.innerText = buttonText;
+
+        closeMaterialSettlementModal();
+
+        alert('Material settlement saved successfully!');
+
+    } catch (error) {
+
+        console.error('Material Settlement Error:', error);
+
+        alert('Error: ' + error.message);
+
+    } finally {
+
+        saveButton.disabled = false;
+        saveButton.innerText = 'Save Settlement';
+
+    }
+
+}
+
+</script>
+
+
             </section>
             <section class="table__body">
                 <div class="flee">
@@ -943,6 +1260,94 @@ display:flex;
 </style>
 
 
+
+<div id="materialSettlementModal" class="material-settlement-overlay">
+
+    <div class="material-settlement-dialog">
+
+        <button type="button"
+                class="material-settlement-close"
+                onclick="closeMaterialSettlementModal()">
+            &times;
+        </button>
+
+        <h2>Material Received & Final Settlement</h2>
+
+        <p class="settlement-subtitle">
+            Confirm material receipt and final customer balance.
+        </p>
+
+        <!-- Material Received -->
+        <div class="settlement-field">
+            <label>
+                <input type="checkbox" id="materialReceivedCheck">
+                All Material Received
+            </label>
+        </div>
+
+        <!-- Final Amount -->
+        <div class="settlement-field">
+            <label for="materialSettlementAmount">
+                Final Balance After Advance (₹)
+            </label>
+
+            <input
+                type="number"
+                id="materialSettlementAmount"
+                min="0"
+                step="0.01"
+                placeholder="Enter final balance">
+        </div>
+
+        <!-- Settlement Type -->
+        <div class="settlement-field">
+            <label for="materialSettlementType">
+                Final Settlement Status
+            </label>
+
+            <select id="materialSettlementType">
+
+                <option value="pay">
+                    Customer Must Pay Us
+                </option>
+
+                <option value="return">
+                    We Must Return to Customer
+                </option>
+
+                <option value="settled">
+                    Fully Settled – No Balance
+                </option>
+
+            </select>
+        </div>
+
+        <!-- Remarks -->
+        <div class="settlement-field">
+            <label for="materialSettlementComment">
+                Settlement Remarks
+            </label>
+
+            <textarea
+                id="materialSettlementComment"
+                rows="3"
+                placeholder="Enter settlement remarks..."></textarea>
+        </div>
+
+        <!-- Save -->
+        <button
+            type="button"
+            id="saveMaterialSettlement"
+            class="settlement-save-btn"
+            onclick="saveMaterialSettlement()">
+
+            SAVE SETTLEMENT
+
+        </button>
+
+    </div>
+
+</div>
 
 
 
