@@ -1036,76 +1036,159 @@ function toggleGST() {
         <% let totalAmount = 0; %>
 
        
-        <style>
-            .flex {
-                display: flex;
-                
-                align-items: center;
-                
-            }
-            .checc {
-               margin-top:20px;
-                 margin-left: 220px;
-                
-            }
-            .sign {
-                 margin-top: 50px;
-                
-            }
-        .Advance{
-            margin-top: 10px;
-            font-size: 21px;
-            
-         
-        }
-           
-        </style>
         
-        <div class="flex">
-            <div class="Advance">              
-                    <p><strong>GRAND TOTAL :</strong> Rs <%= final %></p>
-                    <p><span id="result" ><strong></strong>Result will be displayed here</span></p>
-                    <% var finalsecurity = 0 %>
+<style>
+    .flex {
+        display: flex;
+        align-items: center;
+    }
 
-                    <% receiptEdit.moneyreceipt.forEach(item => { %>
-                        <% if (item.inandout === 1) { %>
-                            <% totalAmount += item.amount; %>
-                        <% } else if (item.inandout === 0) { %>
-                            <% totalAmount -= item.amount; %>
-                        <% } %>
-                    <% }); %>
-                     <!-- Toggle Checkbox -->
-<!-- Toggle Checkbox -->
+    .checc {
+        margin-top: 20px;
+        margin-left: 220px;
+    }
 
+    .sign {
+        margin-top: 50px;
+    }
 
+    .Advance {
+        margin-top: 10px;
+        font-size: 21px;
+    }
 
-            </div>
-           
-            <div class="checc">
-                <div>For T.T. Timber Trader</div>
-                <div class="sign"> Auth signature</div>
-            </div>
-        </div>
-        <hr style="border: 1px solid #333;"/>
-       <div class="terms-and-conditions">
-  <h3>Terms and Conditions:</h3>
-  <ul>
-    <li onclick="makeEditable(this)">1. All goods and services are subject to Faridabad jurisdiction.</li>
-    <li onclick="makeEditable(this)">2. Payment must be made within 30 days from the invoice date. Late payments will incur an additional fee of 2% per month on the outstanding amount.</li>
-    <li onclick="makeEditable(this)">3. If the material is broken, the full amount will be charged.</li>
-  </ul>
+    /* Bank details and terms layout */
+.footer-details {
+    display: grid;
+    grid-template-columns: 42% 58%;
+    align-items: stretch;
+    width: 100%;
+    margin: 12px 0;
+    box-sizing: border-box;
+}
+
+.footer-details > .tt-bank-panel {
+    padding-right: 15px;
+    border-right: 1px solid #999;
+    box-sizing: border-box;
+}
+
+.footer-details > .terms-and-conditions {
+    padding-left: 15px;
+    margin: 0;
+    box-sizing: border-box;
+}
+
+.footer-details h3 {
+    margin-top: 0;
+    margin-bottom: 8px;
+}
+
+.tt-bank-grid {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.terms-and-conditions ul {
+    padding-left: 18px;
+    margin-top: 0;
+    line-height: 1.5;
+}
+
+.terms-and-conditions li {
+    margin-bottom: 5px;
+}
+
+@media print {
+    .footer-details {
+        break-inside: avoid;
+    }
+}
+</style>
+
+<div class="flex">
+
+    <div class="Advance">
+        <p><strong>GRAND TOTAL :</strong> Rs <%= final %></p>
+
+        <p>
+            <span id="result">
+                <strong></strong>Result will be displayed here
+            </span>
+        </p>
+
+        <% var finalsecurity = 0 %>
+
+        <% receiptEdit.moneyreceipt.forEach(item => { %>
+            <% if (item.inandout === 1) { %>
+                <% totalAmount += item.amount; %>
+            <% } else if (item.inandout === 0) { %>
+                <% totalAmount -= item.amount; %>
+            <% } %>
+        <% }); %>
+
+        <!-- Toggle Checkbox -->
+    </div>
+
+    <div class="checc">
+        <div>For T.T. Timber Trader</div>
+        <div class="sign">Auth signature</div>
+    </div>
+
 </div>
 
-        
-        <hr style="border: 1px solid #333;" />
-        
-        <div class="declaration">
-            <h3>Declaration:</h3>
-            <p>
-                I hereby declare that the above details are correct and true to the best of my knowledge.
-            </p>
+<hr style="border: 1px solid #333;"/>
+
+<!-- BANK DETAILS AND TERMS SIDE BY SIDE -->
+<div class="footer-details">
+
+    <!-- LEFT: BANK DETAILS -->
+    <section class="tt-bank-panel">
+        <h3>Bank Details for Payment</h3>
+
+        <div class="tt-bank-grid">
+            <div><strong>Account Holder:</strong> T.T. Construction</div>
+            <div><strong>Bank:</strong> Sarvo Haryana Gramin Bank</div>
+            <div><strong>Account Number:</strong> 78022100999792</div>
+            <div><strong>IFSC:</strong> PUNB0HGB001</div>
         </div>
-        
+    </section>
+
+    <!-- RIGHT: TERMS AND CONDITIONS -->
+    <div class="terms-and-conditions">
+        <h3>Terms and Conditions:</h3>
+
+        <ul>
+            <li onclick="makeEditable(this)">
+                1. All goods and services are subject to Faridabad jurisdiction.
+            </li>
+
+            <li onclick="makeEditable(this)">
+                2. Payment must be made within 30 days from the invoice date.
+                Late payments will incur an additional fee of 2% per month
+                on the outstanding amount.
+            </li>
+
+            <li onclick="makeEditable(this)">
+                3. If the material is broken, the full amount will be charged.
+            </li>
+        </ul>
+    </div>
+
+</div>
+
+<hr style="border: 1px solid #333;" />
+
+<!-- DECLARATION -->
+<div class="declaration">
+    <h3>Declaration:</h3>
+
+    <p>
+        I hereby declare that the above details are correct and true
+        to the best of my knowledge.
+    </p>
+</div>
+
         <script>
   function makeEditable(li) {
     if (li.querySelector('input') || li.querySelector('textarea')) return;
