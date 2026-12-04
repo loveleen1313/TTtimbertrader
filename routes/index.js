@@ -637,17 +637,88 @@ router.get('/receipts/count-by-phone/:phone', isLoggedIn, async (req, res) => {
 });
 
 
+// Reads ?month=YYYY-MM (a whole calendar month; the current month runs to today) or
+// ?start=YYYY-MM-DD&end=YYYY-MM-DD (end day inclusive). Defaults to the last 30 days.
+// Money dates are stored as local wall-clock time marked UTC, so ranges are built as
+// UTC midnights of local (India) calendar dates.
+function getMoneyDateRange(query) {
+  const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+    moment.utc(s, 'YYYY-MM-DD', true).isValid();
+  const isMonth = s => typeof s === 'string' && /^\d{4}-\d{2}$/.test(s) &&
+    moment.utc(s, 'YYYY-MM', true).isValid();
+
+  const todayStr = moment().tz('Asia/Kolkata').format('YYYY-MM-DD');
+  let startDate, endDate;
+
+  if (isMonth(query.month)) {
+    const m = moment.utc(query.month, 'YYYY-MM');
+    startDate = m.format('YYYY-MM-DD');
+    endDate = m.clone().endOf('month').format('YYYY-MM-DD');
+    if (startDate <= todayStr && endDate > todayStr) endDate = todayStr; // current month: up to today
+  } else {
+    endDate = isDay(query.end) ? query.end : todayStr;
+    startDate = isDay(query.start)
+      ? query.start
+      : moment.utc(endDate).subtract(29, 'days').format('YYYY-MM-DD');
+    if (startDate > endDate) [startDate, endDate] = [endDate, startDate];
+  }
+
+  // Is this a calendar month, either whole or "so far" (1st to today)?
+  const start = moment.utc(startDate);
+  const end = moment.utc(endDate);
+  const sameMonth = start.date() === 1 && start.isSame(end, 'month');
+  const periodKind = !sameMonth ? 'range'
+    : end.isSame(end.clone().endOf('month'), 'day') ? 'month'
+    : endDate === todayStr ? 'mtd'
+    : 'range';
+
+  return {
+    todayStr,
+    startDate,
+    endDate,
+    periodKind,
+    month: periodKind === 'range' ? '' : startDate.slice(0, 7),
+    rangeStart: start.toDate(),
+    rangeEnd: end.clone().add(1, 'day').toDate(),
+    isDefaultRange: !query.start && !query.end && !query.month
+  };
+}
+
 router.get('/totalmoneydate', isLoggedIn, async function(req, res, next) {
   try {
-    const user = await userModel.findOne({
-      username: req.session.passport.user
-    });
+    const { todayStr, startDate, endDate, periodKind, rangeStart, rangeEnd, isDefaultRange } = getMoneyDateRange(req.query);
 
-    const receiptEdit = await moneyinandout.find({});
+    const today = moment.utc(todayStr);
+    const lastMonth = today.clone().subtract(1, 'month');
+    const quickRanges = [
+      { label: 'This month', href: '/totalmoneydate?month=' + today.format('YYYY-MM'),
+        active: periodKind !== 'range' && startDate.slice(0, 7) === today.format('YYYY-MM') },
+      { label: 'Last month', href: '/totalmoneydate?month=' + lastMonth.format('YYYY-MM'),
+        active: periodKind === 'month' && startDate.slice(0, 7) === lastMonth.format('YYYY-MM') },
+      { label: 'Last 30 days', href: '/totalmoneydate', active: isDefaultRange }
+    ];
+
+    // Run both queries in parallel; fetch only the fields the page shows,
+    // as plain objects, newest first.
+    const [user, receiptEdit] = await Promise.all([
+      userModel.findOne({ username: req.session.passport.user })
+        .select('fullname')
+        .lean(),
+      moneyinandout.find({
+        Dateandtimeinandout: { $gte: rangeStart, $lt: rangeEnd }
+      })
+        .select('inandout amount Dateandtimeinandout comment transactionType')
+        .sort({ Dateandtimeinandout: -1, _id: -1 })
+        .lean()
+    ]);
 
     res.render('viewmoneytt', {
       receiptEdit,
-      user
+      user,
+      startDate,
+      endDate,
+      isDefaultRange,
+      quickRanges
     });
 
   } catch (err) {
@@ -658,15 +729,182 @@ router.get('/totalmoneydate', isLoggedIn, async function(req, res, next) {
 
 router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
   try {
-    const receiptEdit = await moneyinandout.find({ });
+    const { todayStr, startDate, endDate, periodKind, month, rangeStart, rangeEnd } = getMoneyDateRange(req.query);
+    const days = moment.utc(endDate).diff(moment.utc(startDate), 'days') + 1;
 
-    await Daybook.create({
-      daybookinandout: 'Cash chart accessed to view total money in and out summary.',
-      Dateandtimedaybook: moment.utc().toDate(),
-      maker: req.user.username  // ✅ correct way to access logged-in user
+    // What to compare against:
+    //  whole month       -> the whole previous month
+    //  month so far      -> the previous month up to the same day (1-4 Dec vs 1-4 Nov)
+    //  any other range   -> the same number of days just before it
+    let prevStart, prevEnd; // prevEnd is exclusive
+    if (periodKind === 'month' || periodKind === 'mtd') {
+      const pm = moment.utc(startDate).subtract(1, 'month');
+      prevStart = pm.toDate();
+      prevEnd = periodKind === 'month'
+        ? rangeStart
+        : pm.clone().add(Math.min(days, pm.daysInMonth()), 'days').toDate();
+    } else {
+      prevStart = moment.utc(startDate).subtract(days, 'days').toDate();
+      prevEnd = rangeStart;
+    }
+
+    const [entries, prevAgg] = await Promise.all([
+      moneyinandout.find({ Dateandtimeinandout: { $gte: rangeStart, $lt: rangeEnd } })
+        .select('inandout amount Dateandtimeinandout transactionType modeofpayment comment')
+        .lean(),
+      moneyinandout.aggregate([
+        { $match: { Dateandtimeinandout: { $gte: prevStart, $lt: prevEnd } } },
+        { $group: { _id: '$inandout', total: { $sum: '$amount' }, count: { $sum: 1 } } }
+      ]),
+      Daybook.create({
+        daybookinandout: 'Cash chart accessed to view total money in and out summary.',
+        Dateandtimedaybook: moment.utc().toDate(),
+        maker: req.user.username
+      })
+    ]);
+
+    const prev = { in: 0, out: 0, count: 0 };
+    for (const g of prevAgg) {
+      prev[g._id == 1 ? 'in' : 'out'] += Number(g.total) || 0;
+      prev.count += g.count;
+    }
+
+    // Bucket size follows the range length so the trend chart stays readable
+    const bucket = days <= 62 ? 'day' : days <= 400 ? 'week' : 'month';
+    const multiYear = startDate.slice(0, 4) !== endDate.slice(0, 4);
+    const bucketStart = m => bucket === 'week' ? m.clone().startOf('isoWeek') : m.clone().startOf(bucket);
+    const bucketLabel = m => bucket === 'month' ? m.format('MMM YYYY')
+      : (bucket === 'week' ? 'w/c ' : '') + m.format(multiYear ? 'D MMM YY' : 'D MMM');
+
+    // Every bucket in the range, so empty days/weeks show as zero instead of disappearing
+    const trendMap = new Map();
+    for (let m = bucketStart(moment.utc(startDate)); m.isBefore(rangeEnd); m.add(1, bucket)) {
+      trendMap.set(m.valueOf(), { label: bucketLabel(m), in: 0, out: 0 });
+    }
+
+    const paymentModeNames = { cash: 'Cash', upi: 'UPI', bank: 'Bank', cheque: 'Cheque' };
+    const byType = {};
+    const byMode = {};
+    const byDay = new Map();            // 'YYYY-MM-DD' -> { in, out }
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(label => ({ label, in: 0, out: 0 }));
+    const totals = { in: 0, out: 0, count: 0, countIn: 0, countOut: 0 };
+    const tx = { in: [], out: [] };
+
+    const add = (map, key, dir, amount) => {
+      if (!map[key]) map[key] = { label: key, in: 0, out: 0, countIn: 0, countOut: 0 };
+      map[key][dir] += amount;
+      map[key][dir === 'in' ? 'countIn' : 'countOut']++;
+    };
+
+    for (const e of entries) {
+      const amount = Number(e.amount) || 0;
+      const dir = e.inandout == 1 ? 'in' : 'out';
+      const m = moment.utc(e.Dateandtimeinandout);
+      totals[dir] += amount;
+      totals.count++;
+      totals[dir === 'in' ? 'countIn' : 'countOut']++;
+
+      const b = trendMap.get(bucketStart(m).valueOf());
+      if (b) b[dir] += amount;
+
+      const dayKey = m.format('YYYY-MM-DD');
+      if (!byDay.has(dayKey)) byDay.set(dayKey, { in: 0, out: 0 });
+      byDay.get(dayKey)[dir] += amount;
+
+      weekdays[m.isoWeekday() - 1][dir] += amount;
+
+      const type = e.transactionType || 'Not set';
+      add(byType, type, dir, amount);
+
+      const modeKey = String(e.modeofpayment || '').trim().toLowerCase();
+      const mode = !modeKey ? 'Not set'
+        : paymentModeNames[modeKey] || modeKey.charAt(0).toUpperCase() + modeKey.slice(1);
+      add(byMode, mode, dir, amount);
+
+      tx[dir].push({ id: String(e._id), date: m.format('D MMM YYYY, HH:mm'), amount, type, mode, comment: e.comment || '' });
+    }
+
+    // Biggest categories first, "Not set" always last
+    const sortCats = map => Object.values(map).sort((a, b) =>
+      (a.label === 'Not set') - (b.label === 'Not set') || (b.in + b.out) - (a.in + a.out));
+
+    // Running balance: net added up bucket by bucket across the range
+    const trend = [...trendMap.values()];
+    let running = 0;
+    for (const t of trend) { running += t.in - t.out; t.running = running; }
+
+    // Day-level highlights
+    const dayLabel = k => moment.utc(k).format('ddd, D MMM YYYY');
+    let bestInDay = null, bestOutDay = null, bestNetDay = null, worstNetDay = null;
+    for (const [k, d] of byDay) {
+      const net = d.in - d.out;
+      if (d.in > 0 && (!bestInDay || d.in > bestInDay.amount)) bestInDay = { label: dayLabel(k), amount: d.in };
+      if (d.out > 0 && (!bestOutDay || d.out > bestOutDay.amount)) bestOutDay = { label: dayLabel(k), amount: d.out };
+      if (!bestNetDay || net > bestNetDay.amount) bestNetDay = { label: dayLabel(k), amount: net };
+      if (!worstNetDay || net < worstNetDay.amount) worstNetDay = { label: dayLabel(k), amount: net };
+    }
+
+    const largest = list => list.sort((a, b) => b.amount - a.amount).slice(0, 8);
+
+    // Quick-range links (Indian financial year runs 1 Apr - 31 Mar)
+    const today = moment.utc(todayStr);
+    const fyStart = moment.utc([today.month() >= 3 ? today.year() : today.year() - 1, 3, 1]);
+    const lastMonth = today.clone().subtract(1, 'month');
+    const presets = [
+      { label: 'This month', month: today.format('YYYY-MM'), start: today.clone().startOf('month'), end: today },
+      { label: 'Last month', month: lastMonth.format('YYYY-MM'), start: lastMonth.clone().startOf('month'), end: lastMonth.clone().endOf('month') },
+      { label: '30 days', start: today.clone().subtract(29, 'days'), end: today },
+      { label: '3 months', start: today.clone().subtract(3, 'months').add(1, 'day'), end: today },
+      { label: '12 months', start: today.clone().subtract(12, 'months').add(1, 'day'), end: today },
+      { label: 'This FY', start: fyStart, end: today },
+      { label: 'Last FY', start: fyStart.clone().subtract(1, 'year'), end: fyStart.clone().subtract(1, 'day') }
+    ].map(p => {
+      const start = p.start.format('YYYY-MM-DD');
+      const end = p.end.format('YYYY-MM-DD');
+      return {
+        label: p.label,
+        href: '/totalmoneychart?' + (p.month ? 'month=' + p.month : 'start=' + start + '&end=' + end),
+        active: start === startDate && end === endDate
+      };
     });
 
-    res.render('viewcashchart', { receiptEdit });
+    // Human label for the period and for what it's compared against
+    const fmtRange = (a, b) => {
+      const s = moment.utc(a), e = moment.utc(b);
+      if (s.isSame(e, 'day')) return s.format('D MMM YYYY');
+      if (s.isSame(e, 'month')) return s.format('D') + ' – ' + e.format('D MMM YYYY');
+      return s.format('D MMM YYYY') + ' – ' + e.format('D MMM YYYY');
+    };
+    const prevEndIncl = moment.utc(prevEnd).subtract(1, 'day');
+    const periodLabel = periodKind === 'month' ? moment.utc(startDate).format('MMMM YYYY')
+      : periodKind === 'mtd' ? moment.utc(startDate).format('MMMM YYYY') + ' so far (' + fmtRange(startDate, endDate) + ')'
+      : fmtRange(startDate, endDate);
+    const compareLabel = periodKind === 'month' ? moment.utc(prevStart).format('MMMM YYYY')
+      : periodKind === 'mtd' ? 'the same days of ' + moment.utc(prevStart).format('MMMM') + ' (' + fmtRange(prevStart, prevEndIncl) + ')'
+      : fmtRange(prevStart, prevEndIncl);
+    const compareShort = periodKind === 'range' ? 'vs previous' : 'vs ' + moment.utc(prevStart).format('MMM');
+
+    res.render('viewcashchart', {
+      startDate,
+      endDate,
+      month,
+      periodLabel,
+      compareLabel,
+      compareShort,
+      days,
+      bucket,
+      presets,
+      totals,
+      prev,
+      activeDays: byDay.size,
+      highlights: { bestInDay, bestOutDay, bestNetDay, worstNetDay },
+      trend,
+      weekdays,
+      byType: sortCats(byType),
+      byMode: sortCats(byMode),
+      largestIn: largest(tx.in),
+      largestOut: largest(tx.out)
+    });
   } catch (err) {
     console.error('Error in /totalmoneychart:', err);
     res.status(500).send("Internal Server Error");

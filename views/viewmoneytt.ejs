@@ -4,12 +4,9 @@
     <%- include('nav bar/navbar.ejs') %>
     <title>ITEM Database</title>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
     <link rel='stylesheet' href='/stylesheets/receipt.css' />
 
-    <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         .date-filter-group {
             display: flex;
@@ -39,6 +36,114 @@
         .date-filter-group button:hover {
             background-color: #0056b3;
         }
+
+        .date-filter-group { flex-wrap: wrap; }
+
+        .date-filter-group .range-quick {
+            padding: 6px 12px;
+            border: 1px solid #ccc;
+            border-radius: 999px;
+            color: #333;
+            background: #fff;
+            font-size: 13px;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .date-filter-group .range-quick:hover { border-color: #007bff; }
+        .date-filter-group .range-quick.active { background: #007bff; border-color: #007bff; color: #fff; }
+
+        .date-filter-group .range-note {
+            color: #555;
+            font-size: 13px;
+        }
+
+        /* Speed: hidden rows leave the layout at once and rows don't animate one by one */
+        .table__body tbody tr,
+        .table__body tbody tr td { transition: none; }
+        .table__body tbody tr.hide { display: none; }
+
+        /* ---------- Phones: entries become compact cards ---------- */
+        @media (max-width: 768px) {
+            main.table {
+                top: calc(8vh + 6px);
+                left: 88px;
+                right: 0;
+                bottom: 0;
+                width: auto;
+                height: auto;
+                max-height: none;
+                border-radius: 14px 0 0 0;
+            }
+
+            .table__header {
+                height: auto;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+                padding: 10px;
+            }
+            .table__header .custom-container { padding: 0; }
+            .table__header .custom-heading { font-size: 20px; padding: 0; }
+            .table__header .input-group,
+            .table__header .input-group:hover { width: 100%; height: 38px; }
+            .date-filter-group { gap: 6px; margin: 0; }
+            .date-filter-group input[type="date"] { width: calc(50% - 3px); padding: 6px; font-size: 13px; }
+            .date-filter-group button { width: 100%; padding: 9px; }
+
+            .table__body { width: 100%; max-height: none; margin: 0; border-radius: 0; background: transparent; overflow: visible; }
+            .table__body table { display: block; }
+
+            /* Sort buttons in one scrollable row */
+            .table__body thead { display: block; position: sticky; top: 0; z-index: 2; }
+            .table__body thead tr { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; background: #fffd; scrollbar-width: none; }
+            .table__body thead tr::-webkit-scrollbar { display: none; }
+            .table__body thead th {
+                position: static; flex: none; padding: 5px 10px; font-size: 12px; white-space: nowrap;
+                border-radius: 999px; background: #eceaf3;
+            }
+            .table__body thead th:first-child, .table__body thead th:last-child { display: none; }
+            .table__body thead th span.icon-arrow { width: 1rem; height: 1rem; font-size: .8rem; margin-left: .2rem; }
+
+            .table__body tbody { display: block; padding: 4px 10px 10px; }
+            .table__body tbody tr {
+                display: grid;
+                grid-template-columns: 1fr auto;
+                grid-template-areas: "date amt" "comment type" "comment action";
+                gap: 2px 12px;
+                margin-bottom: 8px;
+                padding: 10px 12px;
+                border-radius: 12px;
+                background: #fff !important;
+                box-shadow: 0 1px 3px #0001;
+            }
+            .table__body tbody td { padding: 0; min-width: 0 !important; border: 0; }
+            .table__body .c-num { display: none; }
+            .table__body .c-date { grid-area: date; font-size: 12px; color: #666; }
+            .table__body .c-in, .table__body .c-out { grid-area: amt; text-align: right; font-weight: 700; font-size: 15px; }
+            .table__body .c-in:empty, .table__body .c-out:empty { display: none; }
+            .table__body .c-in { color: #1b64be; }
+            .table__body .c-out { color: #b4410f; }
+            .table__body .c-in::before { content: "In ₹"; font-size: 11px; font-weight: 500; margin-right: 2px; }
+            .table__body .c-out::before { content: "Out ₹"; font-size: 11px; font-weight: 500; margin-right: 2px; }
+            .table__body .c-comment { grid-area: comment; font-size: 14px; word-break: break-word; }
+            .table__body .c-type { grid-area: type; text-align: right; font-size: 11px; color: #555; }
+            .table__body .c-action { grid-area: action; text-align: right; white-space: nowrap; }
+            .table__body .c-action a { display: inline-block; padding: 4px 6px; }
+
+            .table__body tfoot { display: block; position: sticky; bottom: 0; }
+            .table__body tfoot tr {
+                display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px;
+                padding: 10px 14px; background: #fff; box-shadow: 0 -2px 8px #0001; font-size: 13px;
+            }
+            .table__body tfoot td { padding: 0; min-width: 0 !important; }
+            .table__body tfoot td:empty { display: none; }
+            .table__body tfoot td:first-child { width: 100%; }
+            #total-in::before { content: "In "; color: #666; font-weight: 400; }
+            #total-out::before { content: "Out "; color: #666; font-weight: 400; }
+            #totalinout::before { content: "Net "; color: #666; font-weight: 400; }
+            #total-in, #total-out, #totalinout { font-weight: 700; }
+        }
     </style>
 </head>
 <body>
@@ -47,7 +152,7 @@
             <div class="custom-container">
                 <h1 class="custom-heading">Money Database</h1>
                  <% if (user.fullname === 'Loveleen Singh Banga' || user.fullname === 'Narinder Singh Banga') { %>
-  <a href="/totalmoneychart" title="View Transaction Chart">
+  <a href="/totalmoneychart?start=<%= startDate %>&end=<%= endDate %>" title="View Transaction Chart">
     <i class="fa-solid fa-chart-simple"></i>
   </a>
 <% } %>
@@ -56,11 +161,15 @@
                 <input type="search" placeholder="Search Data...">
                 <img src="images/search.png" alt="">
             </div>
-            <div class="date-filter-group">
-                <input type="date" id="start-date" placeholder="Start Date">
-                <input type="date" id="end-date" placeholder="End Date">
-                <button id="filter-button">Filter</button>
-            </div>
+            <form class="date-filter-group" method="get" action="/totalmoneydate">
+                <input type="date" id="start-date" name="start" value="<%= startDate %>" required>
+                <input type="date" id="end-date" name="end" value="<%= endDate %>" required>
+                <button type="submit" id="filter-button">Filter</button>
+                <% quickRanges.forEach(function(q) { %>
+                    <a href="<%= q.href %>" class="range-quick<%= q.active ? ' active' : '' %>"><%= q.label %></a>
+                <% }); %>
+                <span class="range-note"><%= receiptEdit.length %> <%= receiptEdit.length === 1 ? 'entry' : 'entries' %></span>
+            </form>
         </section>
         <section class="table__body">
             <table>
@@ -71,33 +180,31 @@
                         <th data-sort-type="numeric">IN <span class="icon-arrow">&UpArrow;</span></th>
                         <th data-sort-type="numeric">OUT <span class="icon-arrow">&UpArrow;</span></th>
                         <th data-sort-type="numeric">Comment <span class="icon-arrow">&UpArrow;</span></th>
+                        <th data-sort-type="string">Type <span class="icon-arrow">&UpArrow;</span></th>
                         <th data-sort-type="string">Action <span class="icon-arrow">&UpArrow;</span></th>
                     </tr>
                 </thead>
                 <tbody>
-                    <% let serialNumber = 1; %>
-                    <% receiptEdit.reverse().forEach(function(post) { %>
-                    <tr>
-                        <td><%= serialNumber++ %></td>
-                        <td class="date-column">
-                            <% 
-                                const rawDate = new Date(post.Dateandtimeinandout);
-                                const options = { 
-                                    timeZone: 'UTC',
-                                    day: 'numeric',
-                                    month: 'short', // Adjust 'short' to 'long' if you want full month names
-                                    year: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit'
-                                };
-                                const formattedDateTime = rawDate.toLocaleString('en-GB', options);
-                            %>
-                            <%= formattedDateTime %>
-                        </td>
-                        <td><%= post.inandout == 1 ? post.amount : '' %></td>
-                        <td><%= post.inandout == 0 ? post.amount : '' %></td>
-                        <td><%= post.comment %></td>
-                        <td>
+                    <%
+                        // One shared date formatter instead of building a new one for every row.
+                        // Rows already arrive newest-first from the route.
+                        const dateFmt = new Intl.DateTimeFormat('en-GB', {
+                            timeZone: 'UTC', day: 'numeric', month: 'short',
+                            year: 'numeric', hour: '2-digit', minute: '2-digit'
+                        });
+                        let serialNumber = 1;
+                    %>
+                    <% receiptEdit.forEach(function(post) {
+                        const ts = post.Dateandtimeinandout ? new Date(post.Dateandtimeinandout).getTime() : NaN;
+                    %>
+                    <tr data-ts="<%= isNaN(ts) ? '' : ts %>">
+                        <td class="c-num"><%= serialNumber++ %></td>
+                        <td class="date-column c-date"><%= isNaN(ts) ? 'Invalid Date' : dateFmt.format(ts) %></td>
+                        <td class="c-in"><%= post.inandout == 1 ? post.amount : '' %></td>
+                        <td class="c-out"><%= post.inandout == 0 ? post.amount : '' %></td>
+                        <td class="c-comment"><%= post.comment %></td>
+                        <td class="c-type"><%= post.transactionType || '-' %></td>
+                        <td class="c-action">
                             <a href="/edit/<%= post._id %>"><i class="fa-solid fa-pen-to-square"></i></a>
                             <a href="#" onclick="confirmDelete('<%= post._id %>')" class="delete-link"><i class="fa-solid fa-trash-can"></i></a>
                         </td>
@@ -111,262 +218,111 @@
                         <td id="total-out"></td>
                         <td id="totalinout"></td>
                         <td></td>
+                        <td></td>
                     </tr>
                 </tfoot>
             </table>
-           
+
         </section>
     </main>
     <script>
-        const search = document.querySelector('.input-group input'),
-            table_rows = document.querySelectorAll('tbody tr'),
-            table_headings = document.querySelectorAll('thead th'),
-            startDateInput = document.getElementById('start-date'),
-            endDateInput = document.getElementById('end-date'),
-            filterButton = document.getElementById('filter-button'),
-            totalInElement = document.getElementById('total-in'),
-            totalOutElement = document.getElementById('total-out'),
-            totalinoutElement = document.getElementById('totalinout');
+        (function () {
+            const search = document.querySelector('.input-group input'),
+                tbody = document.querySelector('.table__body tbody'),
+                table_headings = document.querySelectorAll('thead th'),
+                totalInElement = document.getElementById('total-in'),
+                totalOutElement = document.getElementById('total-out'),
+                totalinoutElement = document.getElementById('totalinout');
 
-        search.addEventListener('input', searchTable);
-        filterButton.addEventListener('click', filterByDate);
-
-        function searchTable() {
-            table_rows.forEach((row, i) => {
-                let table_data = row.textContent.toLowerCase(),
-                    search_data = search.value.toLowerCase();
-
-                row.classList.toggle('hide', table_data.indexOf(search_data) < 0);
-                row.style.setProperty('--delay', i / 25 + 's');
+            // Read every row once, so search, filter and sort never re-read the DOM
+            const rows = Array.from(tbody.rows).map(tr => {
+                const c = tr.cells;
+                return {
+                    tr,
+                    text: tr.textContent.toLowerCase(),
+                    ts: tr.dataset.ts === '' ? NaN : Number(tr.dataset.ts),
+                    amtIn: parseFloat(c[2].textContent) || 0,
+                    amtOut: parseFloat(c[3].textContent) || 0,
+                    cellText: Array.from(c, td => td.textContent.trim().toLowerCase())
+                };
             });
 
-            document.querySelectorAll('tbody tr:not(.hide)').forEach((visible_row, i) => {
-                visible_row.style.backgroundColor = (i % 2 == 0) ? 'transparent' : '#0000000b';
-            });
-        }
-
-        function filterByDate() {
-            const startDate = new Date(startDateInput.value);
-            const endDate = new Date(endDateInput.value);
-
-            let totalIn = 0;
-            let totalOut = 0;
-            let totalinout = 0;
-
-            table_rows.forEach(row => {
-                const dateText = row.querySelector('.date-column').textContent;
-                const rowDate = new Date(dateText);
-                const amountIn = parseFloat(row.querySelector('td:nth-child(3)').textContent.trim()) || 0;
-                const amountOut = parseFloat(row.querySelector('td:nth-child(4)').textContent.trim()) || 0;
-
-                if (isValidDate(rowDate) && startDate <= rowDate && rowDate <= endDate) {
-                    totalIn += amountIn;
-                    totalOut += amountOut;
-                    row.classList.remove('hide');
-                } else {
-                    row.classList.add('hide');
+            function restripe() {
+                let i = 0;
+                for (const r of rows) {
+                    if (!r.tr.classList.contains('hide')) {
+                        r.tr.style.backgroundColor = (i++ % 2 === 0) ? 'transparent' : '#0000000b';
+                    }
                 }
-            });
-
-            totalInElement.textContent = totalIn.toFixed(2);
-            totalOutElement.textContent = totalOut.toFixed(2);
-            totalinoutElement.textContent = (totalIn - totalOut).toFixed(2);
-        }
-
-        function isValidDate(d) {
-            return d instanceof Date && !isNaN(d);
-        }
-
-        table_headings.forEach((head, i) => {
-            let sort_asc = true;
-            head.onclick = () => {
-                table_headings.forEach(head => head.classList.remove('active'));
-                head.classList.add('active');
-
-                document.querySelectorAll('td').forEach(td => td.classList.remove('active'));
-                table_rows.forEach(row => {
-                    row.querySelectorAll('td')[i].classList.add('active');
-                });
-
-                head.classList.toggle('asc', sort_asc);
-                sort_asc = head.classList.contains('asc') ? false : true;
-
-                sortTable(i, sort_asc, head.dataset.sortType);
-            };
-        });
-
-        function sortTable(column, sort_asc, sortType) {
-            [...table_rows].sort((a, b) => {
-                let first_row = a.querySelectorAll('td')[column].textContent.toLowerCase();
-                let second_row = b.querySelectorAll('td')[column].textContent.toLowerCase();
-
-                if (sortType === 'numeric') {
-                    first_row = parseFloat(first_row);
-                    second_row = parseFloat(second_row);
-                } else if (sortType === 'string' && column === 1) {
-                    first_row = new Date(a.querySelectorAll('td')[column].textContent);
-                    second_row = new Date(b.querySelectorAll('td')[column].textContent);
-                }
-
-                return sort_asc ? (first_row > second_row ? 1 : -1) : (first_row > second_row ? -1 : 1);
-            }).map(sorted_row => document.querySelector('tbody').appendChild(sorted_row));
-        }
-
-        function formatDate(dateString) {
-            try {
-                const date = new Date(dateString);
-                const day = ('0' + date.getDate()).slice(-2);
-                const month = ('0' + (date.getMonth() + 1)).slice(-2);
-                const year = date.getFullYear();
-                return `${day}/${month}/${year}`;
-            } catch (error) {
-                console.error('Error formatting date:', error);
-                return '';
             }
-        }
+
+            // Wait until typing pauses before searching
+            let searchTimer;
+            search.addEventListener('input', () => {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(searchTable, 150);
+            });
+
+            function searchTable() {
+                const q = search.value.toLowerCase();
+                for (const r of rows) r.tr.classList.toggle('hide', r.text.indexOf(q) < 0);
+                restripe();
+                updateTotals();
+            }
+
+            // Totals of the rows currently visible (the loaded date range, narrowed by search)
+            function updateTotals() {
+                let totalIn = 0, totalOut = 0;
+                for (const r of rows) {
+                    if (!r.tr.classList.contains('hide')) { totalIn += r.amtIn; totalOut += r.amtOut; }
+                }
+                totalInElement.textContent = totalIn.toFixed(2);
+                totalOutElement.textContent = totalOut.toFixed(2);
+                totalinoutElement.textContent = (totalIn - totalOut).toFixed(2);
+            }
+            updateTotals();
+
+            let activeCol = -1;
+            table_headings.forEach((head, i) => {
+                let sort_asc = true;
+                head.onclick = () => {
+                    table_headings.forEach(h => h.classList.remove('active'));
+                    head.classList.add('active');
+
+                    for (const r of rows) {
+                        if (activeCol >= 0) r.tr.cells[activeCol].classList.remove('active');
+                        r.tr.cells[i].classList.add('active');
+                    }
+                    activeCol = i;
+
+                    head.classList.toggle('asc', sort_asc);
+                    sort_asc = !head.classList.contains('asc');
+
+                    sortTable(i, sort_asc, head.dataset.sortType);
+                };
+            });
+
+            function sortTable(column, sort_asc, sortType) {
+                const key = r => {
+                    if (column === 1) return r.ts;
+                    if (sortType === 'numeric') return parseFloat(r.cellText[column]);
+                    return r.cellText[column];
+                };
+                const keyed = rows.map(r => [key(r), r]);
+                keyed.sort((a, b) => sort_asc ? (a[0] > b[0] ? 1 : -1) : (a[0] > b[0] ? -1 : 1));
+
+                rows.length = 0;
+                const frag = document.createDocumentFragment();
+                for (const [, r] of keyed) { rows.push(r); frag.appendChild(r.tr); }
+                tbody.appendChild(frag); // one DOM update instead of one per row
+                restripe();
+            }
+        })();
 
         function confirmDelete(postId) {
-            var confirmation = confirm("Are you sure you want to delete this item?");
-            if (confirmation) {
+            if (confirm("Are you sure you want to delete this item?")) {
                 window.location.href = "/deletemoney/" + postId;
             }
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            renderCharts();
-        });
-
-        function renderCharts() {
-            const dayWiseCtx = document.getElementById('dayWiseChart').getContext('2d');
-            const weekWiseCtx = document.getElementById('weekWiseChart').getContext('2d');
-            const monthWiseCtx = document.getElementById('monthWiseChart').getContext('2d');
-
-            // Prepare the data for the charts
-            const dayWiseData = getDataForChart('day');
-            const weekWiseData = getDataForChart('week');
-            const monthWiseData = getDataForChart('month');
-
-            // Render the day-wise chart
-            new Chart(dayWiseCtx, {
-                type: 'bar',
-                data: {
-                    labels: dayWiseData.labels,
-                    datasets: [{
-                        label: 'Day-wise Amount',
-                        data: dayWiseData.data,
-                        backgroundColor: 'rgba(75, 192, 192, 0.2)',
-                        borderColor: 'rgba(75, 192, 192, 1)',
-                        borderWidth: 1
-                    }]
-                },
-                options: {
-                    scales: {
-                        y: {
-                            beginAtZero: true
-                        }
-                    }
-                }
-            });
-
-            // Render the week-wise chart
-            new Chart(weekWiseCtx, {
-                type: 'bar',
-                data: {
-                    labels: weekWiseData.labels,
-                    datasets: [{
-                        label: 'Week-wise Amount',
-                        data: weekWiseData.data,
-                        backgroundColor: 'rgba(153, 102, 255, 0.2)',
-                        borderColor: 'rgba(153, 102, 255, 1)',
-                        borderWidth: 1
-                    }]
-                },
-                options: {
-                    scales: {
-                        y: {
-                            beginAtZero: true
-                        }
-                    }
-                }
-            });
-
-            // Render the month-wise chart
-            new Chart(monthWiseCtx, {
-                type: 'bar',
-                data: {
-                    labels: monthWiseData.labels,
-                    datasets: [{
-                        label: 'Month-wise Amount',
-                        data: monthWiseData.data,
-                        backgroundColor: 'rgba(255, 159, 64, 0.2)',
-                        borderColor: 'rgba(255, 159, 64, 1)',
-                        borderWidth: 1
-                    }]
-                },
-                options: {
-                    scales: {
-                        y: {
-                            beginAtZero: true
-                        }
-                    }
-                }
-            });
-        }
-
-        function getDataForChart(type) {
-            const data = {
-                labels: [],
-                data: []
-            };
-
-            <% 
-                const dayWise = {};
-                const weekWise = {};
-                const monthWise = {};
-
-                receiptEdit.forEach(post => {
-                    const date = new Date(post.Dateandtimeinandout);
-                    const day = date.toLocaleDateString('en-GB');
-                    const week = `${date.getFullYear()}-W${Math.ceil(date.getDate() / 7)}`;
-                    const month = `${date.getFullYear()}-${date.getMonth() + 1}`;
-
-                    if (!dayWise[day]) dayWise[day] = 0;
-                    if (!weekWise[week]) weekWise[week] = 0;
-                    if (!monthWise[month]) monthWise[month] = 0;
-
-                    const amount = post.inandout == 1 ? post.amount : -post.amount;
-                    dayWise[day] += amount;
-                    weekWise[week] += amount;
-                    monthWise[month] += amount;
-                });
-
-                function prepareChartData(chartData) {
-                    const labels = [];
-                    const data = [];
-                    for (const key in chartData) {
-                        labels.push(key);
-                        data.push(chartData[key]);
-                    }
-                    return { labels, data };
-                }
-
-                const dayWiseData = prepareChartData(dayWise);
-                const weekWiseData = prepareChartData(weekWise);
-                const monthWiseData = prepareChartData(monthWise);
-            %>
-
-            if (type === 'day') {
-                data.labels = <%- JSON.stringify(dayWiseData.labels) %>;
-                data.data = <%- JSON.stringify(dayWiseData.data) %>;
-            } else if (type === 'week') {
-                data.labels = <%- JSON.stringify(weekWiseData.labels) %>;
-                data.data = <%- JSON.stringify(weekWiseData.data) %>;
-            } else if (type === 'month') {
-                data.labels = <%- JSON.stringify(monthWiseData.labels) %>;
-                data.data = <%- JSON.stringify(monthWiseData.data) %>;
-            }
-
-            return data;
         }
     </script>
     <%- include('nav bar/navbardown.ejs') %>

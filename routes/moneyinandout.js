@@ -10,7 +10,8 @@ const moneyinandoutSchema = new mongoose.Schema({
     
   },
   Dateandtimeinandout: {
-    type: Date,  
+    type: Date,
+    index: true, // date-range lookups (money page, dashboard)
   },
   comment: {
     type: String, 
