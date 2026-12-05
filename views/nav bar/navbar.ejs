@@ -46,7 +46,7 @@
       color: #fff;
     }
     
-    body .dark {
+    body.dark {
       --body-color: #18191a;
       --sidebar-color: #242526;
       --primary-color: #3a3b3c;
@@ -629,16 +629,19 @@ if (searchBtn && sidebar) {
 
 if (modeSwitch && body && modeText) {
 
+    // Remember the choice across pages and reloads
+    const applyTheme = (dark) => {
+        body.classList.toggle("dark", dark);
+        modeText.innerText = dark ? "Light mode" : "Dark mode";
+    };
+    let savedTheme = null;
+    try { savedTheme = localStorage.getItem("tt.theme"); } catch (e) {}
+    if (savedTheme === "dark") applyTheme(true);
+
     modeSwitch.addEventListener("click", () => {
-
-        body.classList.toggle("dark");
-
-        if (body.classList.contains("dark")) {
-            modeText.innerText = "Light mode";
-        } else {
-            modeText.innerText = "Dark mode";
-        }
-
+        const dark = !body.classList.contains("dark");
+        applyTheme(dark);
+        try { localStorage.setItem("tt.theme", dark ? "dark" : "light"); } catch (e) {}
     });
 
 }

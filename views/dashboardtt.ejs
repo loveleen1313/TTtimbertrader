@@ -327,7 +327,11 @@ display:flex;
       </td>
 
       <td>
-        <%= new Date(item.Dateandtimeinandout).toUTCString() %>
+        <% const miWhen = moment.utc(item.Dateandtimeinandout); %>
+        <span class="mi-when" title="<%= miWhen.format('ddd, D MMM YYYY, h:mm A') %>">
+          <span class="mi-time"><%= miWhen.format('h:mm A') %></span>
+          <span class="mi-date"><%= miWhen.format('D MMM') %></span>
+        </span>
       </td>
 
       <!-- Actions -->
@@ -655,111 +659,583 @@ display:flex;
                         
                       </div>
                     </div>
-                  <div class="container">
-                    <h1 class="client-info-title">Add Transaction</h1>
-                    <div class="card">
-                      <div class="card-head">
-                    
-                        <div class="product-detail">
-                            
-                          <form action="/addtransactiondashboard" method="POST">
-                          <div class="flee">
-                            <div>
-                              <h1><label for="datetimee">Date and Time:</label></h1>
-                              <input type="datetime-local" id="datetimee" name="datetimee" required>
-                          </div>
-                          <div>
-                              <h1><label >Works with selects</label></h1>
-                                  <select name="itemCategory" id="floatingSelect" >
-                                      <option  value="1" selected>Credit</option>
-                                      <option value="0">Debit</option>                                     
-                                  </select>
-                         </div>
-                              </div>
-                             
-                              <h1><label for="amounttr">Amount:</label></h1>
-                              <input type="number" id="amounttr" required name="amounttr">
+<%
+  // ---------- Quick Entry data (from the entries this page already loaded) ----------
+  const qeDays = Number(daysAgo) || 0;
+  const qeDayLabel = qeDays === 0 ? 'Today' : qeDays === 1 ? 'Yesterday' : moment.utc().subtract(qeDays, 'days').format('D MMM');
+  const qePlain = t => ({
+    id: String(t._id),
+    inandout: Number(t.inandout),
+    amount: Number(t.amount) || 0,
+    date: t.Dateandtimeinandout ? new Date(t.Dateandtimeinandout).toISOString() : null,
+    comment: (t.comment || '').trim(),
+    mode: t.modeofpayment || 'cash',
+    type: t.transactionType || ''
+  });
+  const qeDay = (receiptEdit || []).map(qePlain);
+  const qeAll = qeDay.concat((last7DaysPayments || []).map(qePlain))
+    .filter(t => t.date)
+    .sort((a, b) => b.date.localeCompare(a.date));
 
-                              <h1><label >Mode of payment :</label></h1>
-                              <select name="modeofpayment" id="modeofpayment" class="styled-select">
-                                <option value="cash" selected>Cash</option>
-                                <option value="paytm">Paytm</option>
-                                <option value="pending">Pending</option>
-                            </select>
-<h1>
-  <label for="transactionType">Transaction Type:</label>
-</h1>
+  const qeSum = { in: 0, out: 0, cash: 0, paytm: 0, pending: 0 };
+  qeDay.forEach(t => {
+    const signed = t.inandout === 1 ? t.amount : -t.amount;
+    if (t.mode === 'pending') qeSum.pending += t.amount;
+    else if (t.mode === 'paytm') qeSum.paytm += signed;
+    else qeSum.cash += signed;
+    if (t.inandout === 1) qeSum.in += t.amount; else qeSum.out += t.amount;
+  });
 
-<select
-  name="transactionType"
-  id="transactionType"
-  class="styled-select"
-  required>
+  // Note suggestions: latest use of each note (receipt-generated notes left out)
+  const qeNoteMap = {};
+  qeAll.forEach(t => {
+    if (!t.comment || /^receipt advance/i.test(t.comment)) return;
+    const k = t.comment.toLowerCase();
+    if (!qeNoteMap[k]) qeNoteMap[k] = { comment: t.comment, inandout: t.inandout, mode: t.mode, type: t.type, amount: t.amount };
+  });
+  const qeNotes = Object.values(qeNoteMap).slice(0, 40);
+  const qeInr = n => (n < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
+%>
+<div class="txn-wrap qe-wrap">
+  <h1 class="client-info-title">Add Transaction</h1>
 
-  <option value="" selected disabled>Select Type</option>
-  <option value="Rent">Rent</option>
-  <option value="Business Sale">Business Sale</option>
-  <option value="Staff & Labour Payments">Staff & Labour Payments</option>
-  <option value="Material Buy">Material Buy</option>
-  <option value="Other">Other</option>
+  <form class="qe" id="addTxnCard" action="/addtransactiondashboard" method="POST" novalidate autocomplete="off">
 
-</select>
+    <!-- Day at a glance -->
+    <div class="qe-today" title="Cash in hand <%= qeInr(qeSum.cash) %> · Paytm <%= qeInr(qeSum.paytm) %> · Pending <%= qeInr(qeSum.pending) %>">
+      <span class="qe-today__day"><%= qeDayLabel %></span>
+      <span><i class="qe-dot qe-dot--in"></i>In <b id="qeSumIn"><%= qeInr(qeSum.in) %></b></span>
+      <span><i class="qe-dot qe-dot--out"></i>Out <b id="qeSumOut"><%= qeInr(qeSum.out) %></b></span>
+      <span class="qe-today__net">Net <b id="qeSumNet"><%= qeInr(qeSum.in - qeSum.out) %></b></span>
+    </div>
+    <div class="qe-today-sub">
+      <span>Cash in hand <b id="qeSumCash"><%= qeInr(qeSum.cash) %></b></span>
+      <span>Paytm <b id="qeSumPaytm"><%= qeInr(qeSum.paytm) %></b></span>
+      <span>Pending <b id="qeSumPending"><%= qeInr(qeSum.pending) %></b></span>
+    </div>
 
+    <!-- Money in / out -->
+    <div class="qe-dir" role="radiogroup" aria-label="Money in or out">
+      <label class="qe-dir__opt qe-dir__opt--in">
+        <input type="radio" name="itemCategory" value="1" checked>
+        <span><i class="fa-solid fa-arrow-down"></i> Money in</span>
+      </label>
+      <label class="qe-dir__opt qe-dir__opt--out">
+        <input type="radio" name="itemCategory" value="0">
+        <span><i class="fa-solid fa-arrow-up"></i> Money out</span>
+      </label>
+    </div>
+
+    <!-- Amount -->
+    <div class="qe-amount">
+      <span class="qe-amount__cur">₹</span>
+      <input id="txnAmount" name="amounttr" type="text" inputmode="decimal" placeholder="Amount" aria-label="Amount" required>
+      <span class="qe-amount__calc" id="qeCalc" hidden></span>
+    </div>
+    <div class="qe-words" id="qeWords" aria-live="polite">You can type sums too, e.g. 1200+350</div>
+
+    <!-- Type -->
+    <div class="qe-label" id="qeTypeLabel">Type</div>
+    <div class="qe-chips" role="radiogroup" aria-labelledby="qeTypeLabel" id="txnTypes">
+      <label><input type="radio" name="transactionType" value="Rent" data-dir="1"><span>Rent</span></label>
+      <label><input type="radio" name="transactionType" value="Business Sale" data-dir="1"><span>Sale</span></label>
+      <label><input type="radio" name="transactionType" value="Staff &amp; Labour Payments" data-dir="0"><span>Labour</span></label>
+      <label><input type="radio" name="transactionType" value="Material Buy" data-dir="0"><span>Material</span></label>
+      <label><input type="radio" name="transactionType" value="Other"><span>Other</span></label>
+    </div>
+
+    <!-- Paid by -->
+    <div class="qe-label" id="qeModeLabel">Paid by</div>
+    <div class="qe-seg" role="radiogroup" aria-labelledby="qeModeLabel">
+      <label><input type="radio" name="modeofpayment" value="cash" checked><span>Cash</span></label>
+      <label><input type="radio" name="modeofpayment" value="paytm"><span>Paytm</span></label>
+      <label><input type="radio" name="modeofpayment" value="pending"><span>Pending</span></label>
+    </div>
+
+    <!-- Note + when -->
+    <div class="qe-row">
+      <input class="qe-note" id="txnComment" name="comment" type="text" maxlength="200" list="qeNotes" placeholder="Note (optional)" aria-label="Note">
+      <button type="button" class="qe-when-btn" id="qeWhenBtn" aria-expanded="false" aria-controls="qeWhenPop" title="Change date and time">
+        <i class="fa-regular fa-clock"></i><span id="qeWhenText">Now</span>
+      </button>
+      <div class="qe-when-pop" id="qeWhenPop" hidden>
+        <input type="datetime-local" id="datetimee" name="datetimee" required aria-label="Date and time">
+        <div class="qe-when-pop__btns">
+          <button type="button" data-when="now">Now</button>
+          <button type="button" data-when="yesterday">Yesterday</button>
+          <button type="button" data-when="done" class="primary">Done</button>
+        </div>
+      </div>
+    </div>
+    <datalist id="qeNotes">
+      <% qeNotes.forEach(function(n) { %><option value="<%= n.comment %>"></option><% }); %>
+    </datalist>
+
+    <div class="qe-alert" id="qeAlert" role="alert" hidden></div>
+
+    <button type="submit" class="qe-submit" id="txnSubmit" title="Ctrl + Enter">
+      <span id="txnSubmitText">Save money in</span>
+    </button>
+
+    <div class="qe-added" id="qeAdded" hidden>
+      <span><i class="fa-solid fa-circle-check"></i> <span id="qeAddedText"></span></span>
+      <span>
+        <button type="button" id="qeUndoLast">Undo last</button>
+        <button type="button" id="qeRefresh">Update table</button>
+      </span>
+    </div>
+  </form>
+
+  <div class="qe-toast" id="txnToast" role="status" hidden></div>
+</div>
+
+<script type="application/json" id="qeData"><%- JSON.stringify({ day: qeDay, notes: qeNotes, isToday: qeDays === 0 }).replace(/</g, '\\u003c') %></script>
 
 <style>
-  .styled-select {
-    width: 200px;                /* Adjust the width of the select box */
-    padding: 10px;               /* Add padding inside the select box */
-    border: 1px solid #ccc;      /* Border around the select box */
-    border-radius: 5px;          /* Rounded corners */
-    background-color: #f7f7f7;   /* Light grey background */
-    font-size: 16px;             /* Font size */
-    color: #333;                 /* Font color */
-    appearance: none;            /* Remove default arrow */
-    -webkit-appearance: none;    /* Remove default arrow in Safari */
-    -moz-appearance: none;       /* Remove default arrow in Firefox */
-    background-image: url('data:image/svg+xml;base64,PHN2ZyB...'); /* Custom arrow icon */
-    background-repeat: no-repeat;
-    background-position: right 10px center;
-    background-size: 12px;       /* Size of the custom arrow icon */
-}
+  .qe-wrap { width: min(400px, 100%); margin: 30px; }
+  .qe {
+    --qe-accent: #695cfe;
+    --qe-accent-soft: #efedff;
+    --qe-in: #1b64be;
+    --qe-out: #c2410c;
+    --qe-ink: #18162b;
+    --qe-ink-2: #5d5a72;
+    --qe-ink-3: #8f8ca3;
+    --qe-line: #e3e1ee;
+    --qe-field: #f5f4fa;
+    position: relative;
+    padding: 14px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, .96);
+    box-shadow: 0 12px 32px rgba(16, 24, 40, .14), 0 1px 2px rgba(16, 24, 40, .06);
+    color: var(--qe-ink);
+    font-family: "Poppins", sans-serif;
+    font-size: 13px;
+    text-align: left;
+  }
+  .qe *, .qe *::before { box-sizing: border-box; }
+  .qe input[type="radio"] { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+  .qe button { font-family: inherit; }
+  .qe input[type="radio"]:focus-visible + span { outline: 3px solid rgba(105, 92, 254, .35); outline-offset: 2px; }
 
-.styled-select:focus {
-    border-color: #66afe9;       /* Border color on focus */
-    box-shadow: 0 0 5px rgba(102, 175, 233, 0.5); /* Shadow on focus */
-    outline: none;               /* Remove default outline */
-}
+  /* Today bar */
+  .qe-today {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: 12px; background: var(--qe-field);
+    font-size: 12px; color: var(--qe-ink-2); white-space: nowrap; overflow: hidden;
+  }
+  .qe-today b { color: var(--qe-ink); font-weight: 600; font-variant-numeric: tabular-nums; display: inline-block; }
+  .qe-today__day { font-weight: 600; color: var(--qe-accent); }
+  .qe-today__net { margin-left: auto; }
+  .qe-today__net b { color: var(--qe-accent); font-weight: 700; }
+  .qe-dot { width: 7px; height: 7px; border-radius: 2px; display: inline-block; margin-right: 4px; vertical-align: 1px; }
+  .qe-dot--in { background: #257de0; }
+  .qe-dot--out { background: #f47230; }
+  .qe-today-sub { display: flex; gap: 12px; margin: 5px 4px 10px; font-size: 11px; color: var(--qe-ink-3); white-space: nowrap; overflow: hidden; }
+  .qe-today-sub b { color: var(--qe-ink-2); font-weight: 600; display: inline-block; }
+  .qe-bump { animation: qeBump .5s ease; }
+  @keyframes qeBump { 40% { transform: scale(1.12); } }
 
-.styled-select option {
-    padding: 10px;               /* Padding inside the options */
-    background-color: #ffffff;   /* Background color of options */
-    color: #333;                 /* Font color of options */
-}
+  /* Direction */
+  .qe-dir { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 12px; background: var(--qe-field); margin-bottom: 8px; }
+  .qe-dir__opt { position: relative; cursor: pointer; }
+  .qe-dir__opt span {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    height: 36px; border-radius: 9px;
+    font-size: 13.5px; font-weight: 600; color: var(--qe-ink-2);
+    transition: background .15s, color .15s;
+  }
+  .qe-dir__opt--in input:checked + span { background: var(--qe-in); color: #fff; }
+  .qe-dir__opt--out input:checked + span { background: var(--qe-out); color: #fff; }
 
-</style>                            
+  /* Amount */
+  .qe-amount {
+    display: flex; align-items: center; height: 50px; padding: 0 12px;
+    border-radius: 12px; border: 1.5px solid var(--qe-line); background: #fff;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .qe-amount:focus-within { border-color: var(--qe-accent); box-shadow: 0 0 0 3px rgba(105, 92, 254, .14); }
+  .qe-amount.is-invalid { border-color: #e2a39b; background: #fff7f6; }
+  .qe-amount__cur { font-size: 20px; font-weight: 600; color: var(--qe-ink-3); margin-right: 6px; }
+  .qe .qe-amount input {
+    flex: 1; min-width: 0; width: auto; height: 100%; margin: 0; padding: 0;
+    border: 0; outline: none; background: transparent; box-shadow: none;
+    font-family: inherit; font-size: 22px; font-weight: 700; color: var(--qe-ink); font-variant-numeric: tabular-nums;
+  }
+  .qe .qe-amount input::placeholder { font-size: 15px; font-weight: 500; color: var(--qe-ink-3); }
+  .qe-amount__calc { font-size: 12.5px; font-weight: 600; color: var(--qe-accent); white-space: nowrap; }
+  .qe-words { min-height: 16px; margin: 4px 3px 8px; font-size: 11px; color: var(--qe-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qe-words.has-value { color: var(--qe-ink-2); }
 
-                             
+  .qe-label { margin: 0 0 4px 2px; font-size: 11px; font-weight: 600; color: var(--qe-ink-3); text-transform: uppercase; letter-spacing: .06em; }
 
-                              <h1><label for="comment">comment:</label></h1>
-                              <input type="text" id="comment" name="comment">
-                              
-                              <input type="submit" value="Submit" class="submit-button">
+  /* Type chips: one row */
+  .qe-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 8px; }
+  .qe-chips label { position: relative; cursor: pointer; }
+  .qe-chips span {
+    display: flex; align-items: center; justify-content: center;
+    height: 32px; border-radius: 9px;
+    border: 1px solid var(--qe-line); background: #fff;
+    font-size: 12.5px; font-weight: 500; color: var(--qe-ink);
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .qe-chips span:hover { border-color: #c9c4f5; }
+  .qe-chips input:checked + span { background: var(--qe-accent-soft); border-color: var(--qe-accent); color: #3b2fd1; font-weight: 600; }
+  .qe-chips.is-invalid span { border-color: #e2a39b; background: #fff7f6; }
 
-                            </div>
-                           
-                          
-                 
-                         
+  /* Paid by */
+  .qe-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; border-radius: 10px; background: var(--qe-field); margin-bottom: 8px; }
+  .qe-seg label { position: relative; cursor: pointer; }
+  .qe-seg span { display: flex; align-items: center; justify-content: center; height: 28px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--qe-ink-2); }
+  .qe-seg input:checked + span { background: #fff; color: var(--qe-ink); font-weight: 600; box-shadow: 0 1px 3px rgba(16, 24, 40, .12); }
 
+  /* Note + when */
+  .qe-row { position: relative; display: flex; gap: 6px; }
+  .qe .qe-note {
+    flex: 1; min-width: 0; width: auto; height: 38px; margin: 0; padding: 0 10px;
+    border: 1.5px solid var(--qe-line); border-radius: 10px; background: var(--qe-field); box-shadow: none;
+    font-family: inherit; font-size: 13px; color: var(--qe-ink); outline: none;
+  }
+  .qe .qe-note:focus { border-color: var(--qe-accent); background: #fff; }
+  .qe-when-btn {
+    flex: none; display: inline-flex; align-items: center; gap: 6px;
+    height: 38px; padding: 0 10px; border-radius: 10px;
+    border: 1.5px solid var(--qe-line); background: #fff;
+    font-size: 12.5px; font-weight: 500; color: var(--qe-ink-2); cursor: pointer; white-space: nowrap;
+  }
+  .qe-when-btn:hover, .qe-when-btn[aria-expanded="true"] { border-color: var(--qe-accent); color: var(--qe-accent); }
+  .qe-when-btn.is-custom { color: var(--qe-accent); border-color: #c9c4f5; background: var(--qe-accent-soft); }
+  .qe-when-pop {
+    position: absolute; right: 0; bottom: 44px; z-index: 5; width: 260px;
+    padding: 10px; border-radius: 12px; background: #fff;
+    box-shadow: 0 12px 30px rgba(16, 24, 40, .2); border: 1px solid var(--qe-line);
+  }
+  .qe .qe-when-pop input {
+    width: 100%; height: 36px; margin: 0; padding: 0 8px;
+    border: 1.5px solid var(--qe-line); border-radius: 8px; background: var(--qe-field); box-shadow: none;
+    font-family: inherit; font-size: 13px; color: var(--qe-ink);
+  }
+  .qe-when-pop__btns { display: flex; gap: 6px; margin-top: 8px; }
+  .qe-when-pop__btns button { flex: 1; height: 30px; border-radius: 8px; border: 1px solid var(--qe-line); background: #fff; font-size: 12px; font-weight: 600; color: var(--qe-ink-2); cursor: pointer; }
+  .qe-when-pop__btns button.primary { background: var(--qe-accent); border-color: var(--qe-accent); color: #fff; }
 
-                                                    
-                          
+  .qe-alert { margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.4; }
+  .qe-alert.err { background: #fdecea; color: #b42318; }
+  .qe-alert.warn { background: #fff4dc; color: #8a5a0b; }
 
-                          </div>
-                          </div>
-                        </form>
-                        
-                      </div>
+  .qe-submit {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; height: 44px; margin-top: 10px;
+    border: 0; border-radius: 12px;
+    background: var(--qe-in); color: #fff;
+    font-size: 14.5px; font-weight: 600; cursor: pointer;
+    transition: background .15s, filter .15s;
+  }
+  .qe-submit:hover { filter: brightness(1.08); }
+  .qe-submit.is-out { background: var(--qe-out); }
+  .qe-submit.is-warn { background: #8a5a0b; }
+  .qe-submit:disabled { opacity: .8; cursor: wait; }
+
+  .qe-added { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12px; color: #0f6b2e; font-weight: 500; }
+  .qe-added[hidden], .qe-added button[hidden] { display: none; }
+  .qe-added button { border: 0; background: none; padding: 2px 4px; font-size: 12px; font-weight: 600; color: var(--qe-accent); cursor: pointer; }
+  .qe-added #qeUndoLast { color: #b42318; }
+
+  /* Toast */
+  .qe-toast {
+    position: fixed; left: 50%; bottom: 26px; z-index: 9999; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 12px;
+    padding: 11px 14px; border-radius: 12px;
+    background: #18162b; color: #fff;
+    font-family: "Poppins", sans-serif; font-size: 13px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .3);
+  }
+  .qe-toast[hidden] { display: none; }
+  .qe-toast i.ok { color: #6ee7a0; }
+  .qe-toast i.err { color: #ff8a80; }
+  .qe-toast button { border: 0; background: rgba(255, 255, 255, .15); color: #fff; font-family: inherit; font-weight: 600; font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; }
+
+  @media (max-width: 768px) { .qe-wrap { margin: 16px 0; } }
+  @media (prefers-reduced-motion: reduce) { .qe *, .qe-toast { animation: none !important; transition: none !important; } }
+</style>
+
+<script>
+  (function () {
+    var form = document.getElementById('addTxnCard');
+    if (!form) return;
+    var data = JSON.parse(document.getElementById('qeData').textContent);
+    var $ = function (id) { return document.getElementById(id); };
+    var amount = $('txnAmount'), amountBox = amount.parentNode, calc = $('qeCalc'), words = $('qeWords');
+    var types = $('txnTypes'), dt = $('datetimee'), note = $('txnComment');
+    var whenBtn = $('qeWhenBtn'), whenPop = $('qeWhenPop'), whenText = $('qeWhenText');
+    var submit = $('txnSubmit'), submitText = $('txnSubmitText'), alertBox = $('qeAlert');
+    var inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    var money = function (n) { return (n < 0 ? '−' : '') + inr.format(Math.abs(n)); };
+    var dirTouched = false, typeTouched = false, modeTouched = false, confirmDuplicate = false, customWhen = false;
+    var added = [], day = data.day.slice();
+    var focusAmount = function () { try { amount.focus({ preventScroll: true }); } catch (e) {} };
+
+    // ---------- helpers ----------
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function toLocalInput(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+    function setWhen(which) {
+      var d = new Date();
+      if (which === 'yesterday') d.setDate(d.getDate() - 1);
+      dt.value = toLocalInput(d);
+      customWhen = which === 'yesterday';
+      showWhen();
+    }
+    function showWhen() {
+      if (!customWhen) { whenText.textContent = 'Now'; whenBtn.classList.remove('is-custom'); return; }
+      var d = new Date(dt.value);
+      whenText.textContent = isNaN(d) ? 'Pick time' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ', ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+      whenBtn.classList.add('is-custom');
+    }
+    function isOut() { return form.querySelector('input[name="itemCategory"]:checked').value === '0'; }
+    function setDir(out) { form.querySelector('input[name="itemCategory"][value="' + (out ? '0' : '1') + '"]').checked = true; }
+    function checked(name) { var el = form.querySelector('input[name="' + name + '"]:checked'); return el ? el.value : ''; }
+    function setRadio(name, value) { form.querySelectorAll('input[name="' + name + '"]').forEach(function (r) { r.checked = r.value === value; }); }
+
+    // Amount: plain numbers or simple sums like 1200+350-50 (digits and + - * / only)
+    function amountValue() {
+      var raw = amount.value.replace(/,/g, '').replace(/[x×]/gi, '*').replace(/÷/g, '/').trim();
+      if (!raw) return 0;
+      if (!/^[\d+\-*/().\s]+$/.test(raw)) return NaN;
+      try {
+        var v = Function('"use strict"; return (' + raw + ')')();
+        return typeof v === 'number' && isFinite(v) ? Math.round(v * 100) / 100 : NaN;
+      } catch (e) { return NaN; }
+    }
+
+    // Indian number words (crore / lakh / thousand)
+    var ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+    var tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+    function two(n) { return n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? '-' + ones[n % 10] : ''); }
+    function three(n) { var h = Math.floor(n / 100), r = n % 100; return (h ? ones[h] + ' hundred' + (r ? ' ' : '') : '') + (r ? two(r) : ''); }
+    function inWords(num) {
+      var n = Math.floor(num), paise = Math.round((num - n) * 100);
+      var parts = [], cr = Math.floor(n / 1e7); n %= 1e7;
+      var lk = Math.floor(n / 1e5); n %= 1e5;
+      var th = Math.floor(n / 1e3); n %= 1e3;
+      if (cr) parts.push(three(cr) + ' crore');
+      if (lk) parts.push(two(lk) + ' lakh');
+      if (th) parts.push(two(th) + ' thousand');
+      if (n) parts.push(three(n));
+      var s = parts.join(' ') + (parts.length ? ' rupees' : '');
+      if (paise) s += (parts.length ? ' and ' : '') + two(paise) + ' paise';
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+
+    function clearAlert() { alertBox.hidden = true; confirmDuplicate = false; submit.classList.remove('is-warn'); }
+    function showAlert(kind, html) { alertBox.className = 'qe-alert ' + kind; alertBox.innerHTML = html; alertBox.hidden = false; }
+
+    // ---------- live UI ----------
+    function refresh() {
+      var v = amountValue(), out = isOut();
+      var isExpr = /[+\-*/x×÷]/i.test(amount.value.replace(/^-/, ''));
+      calc.hidden = !(isExpr && v > 0);
+      calc.textContent = '= ' + money(v || 0);
+      if (v > 0) { words.textContent = inWords(v); words.classList.add('has-value'); }
+      else if (amount.value && isNaN(v)) { words.textContent = 'Use numbers and + − × ÷ only'; words.classList.remove('has-value'); }
+      else { words.textContent = 'You can type sums too, e.g. 1200+350'; words.classList.remove('has-value'); }
+      submit.classList.toggle('is-out', out);
+      if (!confirmDuplicate) submitText.textContent = 'Save ' + (v > 0 ? money(v) + ' ' : '') + (out ? 'money out' : 'money in');
+    }
+
+    function bump(id, text) { var el = $(id); if (el.textContent === text) return; el.textContent = text; el.classList.remove('qe-bump'); void el.offsetWidth; el.classList.add('qe-bump'); }
+    function announce() { document.dispatchEvent(new CustomEvent('qe:day-changed', { detail: day.slice() })); }
+    function renderSummary() {
+      var s = { in: 0, out: 0, cash: 0, paytm: 0, pending: 0 };
+      day.forEach(function (t) {
+        var signed = t.inandout === 1 ? t.amount : -t.amount;
+        if (t.mode === 'pending') s.pending += t.amount; else if (t.mode === 'paytm') s.paytm += signed; else s.cash += signed;
+        if (t.inandout === 1) s.in += t.amount; else s.out += t.amount;
+      });
+      var r = function (n) { return money(Math.round(n)); };
+      bump('qeSumIn', r(s.in)); bump('qeSumOut', r(s.out)); bump('qeSumNet', r(s.in - s.out));
+      bump('qeSumCash', r(s.cash)); bump('qeSumPaytm', r(s.paytm)); bump('qeSumPending', r(s.pending));
+    }
+    function isTodayEntry(iso) {   // stored times are local wall-clock marked UTC
+      var now = new Date();
+      return data.isToday && iso.slice(0, 10) === now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    }
+
+    // ---------- events ----------
+    setWhen('now');
+    whenBtn.addEventListener('click', function () {
+      var open = whenPop.hidden;
+      whenPop.hidden = !open; whenBtn.setAttribute('aria-expanded', String(open));
+    });
+    whenPop.addEventListener('click', function (e) {
+      var w = e.target.dataset && e.target.dataset.when; if (!w) return;
+      if (w === 'now' || w === 'yesterday') setWhen(w);
+      if (w === 'done' || w === 'now') { whenPop.hidden = true; whenBtn.setAttribute('aria-expanded', 'false'); }
+      clearAlert();
+    });
+    dt.addEventListener('change', function () { customWhen = true; showWhen(); });
+    document.addEventListener('click', function (e) {
+      if (!whenPop.hidden && !whenPop.contains(e.target) && !whenBtn.contains(e.target)) { whenPop.hidden = true; whenBtn.setAttribute('aria-expanded', 'false'); }
+    });
+
+    form.querySelectorAll('input[name="itemCategory"]').forEach(function (r) { r.addEventListener('change', function () { dirTouched = true; }); });
+    form.querySelectorAll('input[name="modeofpayment"]').forEach(function (r) { r.addEventListener('change', function () { modeTouched = true; }); });
+    types.addEventListener('change', function (e) {
+      typeTouched = true;
+      types.classList.remove('is-invalid');
+      // Smart default: purchases and wages go out, rent and sales come in (unless you already chose)
+      if (!dirTouched && e.target.dataset.dir) setDir(e.target.dataset.dir === '0');
+    });
+
+    // Picking a note you've used before fills its type, payment mode and direction (and amount if empty)
+    note.addEventListener('change', function () {
+      var key = note.value.trim().toLowerCase();
+      var match = data.notes.find(function (n) { return n.comment.toLowerCase() === key; });
+      if (!match) return;
+      if (!typeTouched && match.type) { setRadio('transactionType', match.type); types.classList.remove('is-invalid'); }
+      if (!modeTouched) setRadio('modeofpayment', match.mode === 'paytm' || match.mode === 'pending' ? match.mode : 'cash');
+      if (!dirTouched) setDir(match.inandout === 0);
+      if (!amount.value) amount.value = String(match.amount);
+      refresh();
+    });
+
+    form.addEventListener('input', function (e) {
+      if (e.target === amount) amountBox.classList.remove('is-invalid');
+      if (e.target !== note) clearAlert();
+      refresh();
+    });
+    form.addEventListener('change', refresh);
+
+    form.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : submit.click(); }
+    });
+
+    // ---------- save ----------
+    function findDuplicate(v, out, type, when) {
+      var t0 = new Date(when + ':00Z').getTime();
+      return day.concat(added.filter(function (a) { return !a.undone; })).some(function (t) {
+        return t.amount === v && (t.inandout === 0) === out && (t.type || '') === type &&
+          t.date && Math.abs(new Date(t.date).getTime() - t0) <= 15 * 60 * 1000;
+      });
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = amountValue(), out = isOut(), type = checked('transactionType');
+      if (!customWhen) setWhen('now');           // "Now" means the moment you press save
+      var problems = [];
+      if (!(v > 0)) { problems.push('Enter an amount above ₹0.'); amountBox.classList.add('is-invalid'); }
+      if (!type) { problems.push('Pick a type.'); types.classList.add('is-invalid'); }
+      if (problems.length) { showAlert('err', problems.join(' ')); if (!(v > 0)) focusAmount(); return; }
+
+      if (!confirmDuplicate && findDuplicate(v, out, type, dt.value)) {
+        confirmDuplicate = true;
+        showAlert('warn', 'Possible duplicate: ' + money(v) + ' ' + (out ? 'out' : 'in') + ' (' + type + ') was already added around this time. Press again to save anyway.');
+        submit.classList.add('is-warn'); submitText.textContent = 'Save anyway';
+        return;
+      }
+
+      var body = new URLSearchParams(new FormData(form));
+      body.set('amounttr', String(v));
+      submit.disabled = true; submitText.textContent = 'Saving…';
+
+      fetch(form.action, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+        credentials: 'same-origin'
+      })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, error: r.redirected ? 'Your session ended. Please sign in again.' : 'Couldn’t save right now.' }; }); })
+        .then(function (res) {
+          if (!res.ok) throw new Error(res.error || 'Couldn’t save right now.');
+          var entry = res.entry;
+          entry.inandout = Number(entry.inandout);
+          entry.date = new Date(entry.date).toISOString();
+          added.unshift(entry);
+          if (isTodayEntry(entry.date)) { day.push(entry); renderSummary(); announce(); }
+          renderAdded();
+          toast('ok', 'Saved ' + money(entry.amount) + ' ' + (entry.inandout === 1 ? 'in' : 'out') + (entry.type ? ' · ' + entry.type : ''), entry.id);
+          // Ready for the next entry: keep direction and payment mode, clear the rest
+          amount.value = ''; note.value = '';
+          setRadio('transactionType', '');
+          dirTouched = typeTouched = false; clearAlert(); setWhen('now');
+          focusAmount();
+        })
+        .catch(function (err) { showAlert('err', err.message); })
+        .finally(function () { submit.disabled = false; refresh(); });
+    });
+
+    // ---------- added summary + undo ----------
+    function renderAdded() {
+      var live = added.filter(function (a) { return !a.undone; });
+      $('qeAdded').hidden = added.length === 0;
+      $('qeAddedText').textContent = live.length + ' added just now';
+      $('qeUndoLast').hidden = live.length === 0;
+    }
+    function undo(id) {
+      fetch('/api/money/' + encodeURIComponent(id) + '/undo', { method: 'POST', headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (!res.ok) throw new Error(res.error || 'Couldn’t undo.');
+          var t = added.find(function (a) { return a.id === id; }); if (t) t.undone = true;
+          var before = day.length;
+          day = day.filter(function (d) { return d.id !== id; });
+          if (day.length !== before) { renderSummary(); announce(); }
+          renderAdded();
+          toast('ok', 'Entry removed.');
+        })
+        .catch(function (err) { toast('err', err.message); });
+    }
+    $('qeUndoLast').addEventListener('click', function () {
+      var last = added.find(function (a) { return !a.undone; }); if (last) undo(last.id);
+    });
+
+    // Reload, keeping the dashboard scrolled where it was
+    $('qeRefresh').addEventListener('click', function () {
+      var scroller = form.closest('.table__body');
+      try { sessionStorage.setItem('qeScroll', JSON.stringify({ y: window.scrollY, panel: scroller ? scroller.scrollTop : 0 })); } catch (e) {}
+      location.reload();
+    });
+    try {
+      var savedScroll = JSON.parse(sessionStorage.getItem('qeScroll') || 'null');
+      if (savedScroll) {
+        sessionStorage.removeItem('qeScroll');
+        window.addEventListener('load', function () {
+          var scroller = form.closest('.table__body');
+          if (scroller) scroller.scrollTop = savedScroll.panel;
+          window.scrollTo(0, savedScroll.y);
+        });
+      }
+    } catch (e) {}
+
+    // ---------- toast ----------
+    var toastTimer;
+    function toast(kind, text, undoId) {
+      var el = $('txnToast');
+      el.innerHTML = '<i class="fa-solid ' + (kind === 'ok' ? 'fa-circle-check ok' : 'fa-circle-exclamation err') + '"></i><span></span>';
+      el.querySelector('span').textContent = text;
+      if (undoId) {
+        var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo';
+        b.addEventListener('click', function () { el.hidden = true; undo(undoId); });
+        el.appendChild(b);
+      }
+      el.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { el.hidden = true; }, 6000);
+    }
+
+    // Message after a save without JavaScript (server redirect with ?txn=)
+    var params = new URLSearchParams(location.search), status = params.get('txn');
+    if (status) {
+      toast(status === 'added' ? 'ok' : 'err',
+        status === 'added' ? 'Transaction added.' : status === 'error' ? 'Couldn’t save right now. Please try again.' : 'Not saved: please check the amount and date.');
+      params.delete('txn');
+      history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash);
+    }
+
+    window.addEventListener('pageshow', function () { submit.disabled = false; refresh(); });
+    refresh();
+  })();
+</script>
                       
                       
                       
@@ -767,210 +1243,304 @@ display:flex;
                  </div>
 
 <%
-    let totalCashIn = 0;
-    let totalCashOut = 0;
-    let totalPaytmIn = 0;
-    let totalPaytmOut = 0;
-    let totalPending = 0;
-
-    receiptEdit.forEach(item => {
-        if (item.modeofpayment === 'pending') {
-            totalPending += Number(item.amount) || 0;
-        } else if (item.modeofpayment === 'cash') {
-            if (item.inandout == 1) totalCashIn += Number(item.amount) || 0;
-            else if (item.inandout == 0) totalCashOut += Number(item.amount) || 0;
-        } else if (item.modeofpayment === 'paytm') {
-            if (item.inandout == 1) totalPaytmIn += Number(item.amount) || 0;
-            else if (item.inandout == 0) totalPaytmOut += Number(item.amount) || 0;
-        }
-    });
-
-    // Existing pie chart net totals
-    totalCashIn = totalCashIn - totalCashOut;
-    totalPaytmIn = totalPaytmIn - totalPaytmOut;
-
-    // Calculate net balance by transaction type
-    const transactionTypeTotals = {};
-
-    receiptEdit.forEach(item => {
-        const type = item.transactionType || 'Other';
-        const amount = Number(item.amount) || 0;
-
-        if (!transactionTypeTotals[type]) {
-            transactionTypeTotals[type] = 0;
-        }
-
-        if (item.inandout == 1) {
-            transactionTypeTotals[type] += amount;
-        } else if (item.inandout == 0) {
-            transactionTypeTotals[type] -= amount;
-        }
-    });
-
-    const transactionLabels = Object.keys(transactionTypeTotals);
-    const transactionBalances = Object.values(transactionTypeTotals);
+  // ---------- "Today at a glance" charts: only the day the dashboard is showing ----------
+  const dcDays = Number(daysAgo) || 0;
+  const dcDayLabel = dcDays === 0 ? 'Today' : dcDays === 1 ? 'Yesterday' : moment.utc().subtract(dcDays, 'days').format('D MMM');
+  const dcDay = (receiptEdit || []).map(t => ({
+    id: String(t._id),
+    inandout: Number(t.inandout),
+    amount: Number(t.amount) || 0,
+    date: t.Dateandtimeinandout ? new Date(t.Dateandtimeinandout).toISOString() : null,
+    comment: (t.comment || '').trim(),
+    mode: t.modeofpayment || 'cash',
+    type: t.transactionType || ''
+  })).filter(t => t.date);
 %>
 
-<!-- Both graphs side by side -->
-<div style="
-    display: flex;
-    flex-wrap: wrap;
-    gap: 25px;
-    align-items: flex-start;
-    margin: 20px 0;
-">
+<section class="dc" id="dashCharts" data-today="<%= dcDays === 0 ? 1 : 0 %>">
+  <div class="dc-head">
+    <div>
+      <div class="dc-eyebrow">Insights</div>
+      <h2 class="dc-title"><%= dcDayLabel %> at a glance</h2>
+    </div>
+  </div>
 
-    <!-- EXISTING PIE CHART: Cash, Paytm, Pending -->
-    <div style="width: 300px; max-width: 100%;">
-        <h3 style="text-align: center; margin-bottom: 10px;">
-            Payment Summary
-        </h3>
+  <!-- Stat strip -->
+  <div class="dc-stats">
+    <div class="dc-stat"><span class="dc-stat__label">Entries</span><b id="dcCount">0</b><small id="dcCountSub">&nbsp;</small></div>
+    <div class="dc-stat"><span class="dc-stat__label"><i class="dc-dot dc-dot--in"></i>Biggest money in</span><b id="dcBigIn">–</b><small id="dcBigInSub">&nbsp;</small></div>
+    <div class="dc-stat"><span class="dc-stat__label"><i class="dc-dot dc-dot--out"></i>Biggest money out</span><b id="dcBigOut">–</b><small id="dcBigOutSub">&nbsp;</small></div>
+    <div class="dc-stat"><span class="dc-stat__label"><i class="fa-regular fa-clock"></i> Pending to collect</span><b id="dcPending">₹0</b><small id="dcPendingSub">&nbsp;</small></div>
+  </div>
 
-        <canvas id="paymentChart" style="width: 300px; height: 300px;"></canvas>
+  <div class="dc-empty-all" id="dcEmpty" hidden>
+    <i class="fa-regular fa-chart-bar"></i>
+    <div><b>No entries yet <%= dcDays === 0 ? 'today' : 'on this day' %>.</b><br>Charts appear as soon as the first entry is added.</div>
+  </div>
+
+  <div class="dc-grid" id="dcGrid">
+    <div class="dc-card">
+      <div class="dc-card-head"><h3>Through the day</h3><p>Money in and out each hour.</p></div>
+      <div class="dc-box" style="height: 230px"><canvas id="dcHourly" role="img" aria-label="Money in and out for each hour of the day"></canvas></div>
     </div>
 
-    <!-- NEW BAR CHART: Transaction Type -->
-    <div style="flex: 1; min-width: 300px; max-width: 650px;">
-        <h3 style="text-align: center; margin-bottom: 10px;">
-            Balance by Transaction Type
-        </h3>
-
-        <canvas id="transactionTypeChart"></canvas>
+    <div class="dc-card">
+      <div class="dc-card-head"><h3>Running balance</h3><p>Net (in − out) as the day went on.</p></div>
+      <div class="dc-box" style="height: 230px"><canvas id="dcRunning" role="img" aria-label="Running net balance through the day"></canvas></div>
     </div>
 
-</div>
+    <div class="dc-card">
+      <div class="dc-card-head"><h3>By payment mode</h3><p>Cash, Paytm and pending.</p></div>
+      <div class="dc-box" style="height: 200px"><canvas id="dcMode" role="img" aria-label="Money in and out by payment mode"></canvas></div>
+    </div>
+
+    <div class="dc-card">
+      <div class="dc-card-head"><h3>By type</h3><p>Rent, sales, labour, material and others.</p></div>
+      <div class="dc-box" style="height: 200px"><canvas id="dcType" role="img" aria-label="Money in and out by transaction type"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<script type="application/json" id="dcData"><%- JSON.stringify(dcDay).replace(/</g, '\\u003c') %></script>
+
+<style>
+  .dc {
+    --dc-surface: rgba(255, 255, 255, .94);
+    --dc-ink: #18162b;
+    --dc-ink-2: #5d5a72;
+    --dc-ink-3: #8f8ca3;
+    --dc-grid: #ebeaf2;
+    --dc-in: #257de0;
+    --dc-out: #f47230;
+    --dc-run: #6a4ce2;
+    --dc-accent: #695cfe;
+    --dc-shadow: 0 10px 28px rgba(16, 24, 40, .10), 0 1px 2px rgba(16, 24, 40, .05);
+    margin: 10px 30px 20px;
+    font-family: "Poppins", sans-serif;
+    color: var(--dc-ink);
+    text-align: left;
+  }
+  body.dark .dc {
+    --dc-surface: rgba(36, 37, 43, .96);
+    --dc-ink: #efefef;
+    --dc-ink-2: #a8a8b3;
+    --dc-ink-3: #7f7f8a;
+    --dc-grid: #34353c;
+    --dc-in: #338ced;
+    --dc-out: #e76624;
+    --dc-run: #9887ef;
+    --dc-accent: #8b80ff;
+    --dc-shadow: 0 10px 28px rgba(0, 0, 0, .35);
+  }
+  .dc * { box-sizing: border-box; }
+  .dc-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 12px; }
+  .dc-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--dc-accent); }
+  .dc-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--dc-ink); }
+
+  .dc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .dc-stat { background: var(--dc-surface); border-radius: 14px; padding: 12px 14px; box-shadow: var(--dc-shadow); min-width: 0; }
+  .dc-stat__label { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dc-ink-2); white-space: nowrap; }
+  .dc-stat b { display: block; margin-top: 2px; font-size: 20px; font-weight: 700; color: var(--dc-ink); font-variant-numeric: tabular-nums; }
+  .dc-stat small { display: block; font-size: 11.5px; color: var(--dc-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .dc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .dc-grid[hidden], .dc-empty-all[hidden] { display: none; }
+  .dc-card { background: var(--dc-surface); border-radius: 18px; padding: 16px 18px; box-shadow: var(--dc-shadow); min-width: 0; }
+  .dc-card-head { margin-bottom: 8px; }
+  .dc-card h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--dc-ink); text-align: left; }
+  .dc-card p { margin: 2px 0 0; font-size: 12px; color: var(--dc-ink-2); }
+  .dc-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 3px; }
+  .dc-dot--in { background: var(--dc-in); }
+  .dc-dot--out { background: var(--dc-out); }
+  .dc-box { position: relative; }
+  .dc-empty-all {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    padding: 36px; border-radius: 18px; background: var(--dc-surface); box-shadow: var(--dc-shadow);
+    color: var(--dc-ink-2); font-size: 13px;
+  }
+  .dc-empty-all i { font-size: 28px; color: var(--dc-accent); }
+  .dc-empty-all b { color: var(--dc-ink); }
+  @media (max-width: 1100px) { .dc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 900px) {
+    .dc { margin: 10px 0 20px; }
+    .dc-grid { grid-template-columns: 1fr; }
+  }
+</style>
 
 <script>
-    // EXISTING PIE CHART — logic preserved
-    var ctx = document.getElementById('paymentChart').getContext('2d');
+  (function () {
+    var root = document.getElementById('dashCharts');
+    if (!root || !window.Chart) return;
+    var day = JSON.parse(document.getElementById('dcData').textContent);
+    var $ = function (id) { return document.getElementById(id); };
+    var inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+    var money = function (n) { return (n < 0 ? '−' : '') + inr.format(Math.abs(n)); };
+    var axisMoney = function (n) {   // ₹ in K / L / Cr
+      var a = Math.abs(n), s = n < 0 ? '−₹' : '₹', f = function (x, u) { return s + (+x.toFixed(1)) + u; };
+      return a >= 1e7 ? f(a / 1e7, 'Cr') : a >= 1e5 ? f(a / 1e5, 'L') : a >= 1e3 ? f(a / 1e3, 'K') : s + a;
+    };
+    var hourLabel = function (h) { return (h % 12 || 12) + (h < 12 ? ' am' : ' pm'); };
+    var TYPE_SHORT = { 'Business Sale': 'Sale', 'Staff & Labour Payments': 'Labour', 'Material Buy': 'Material', '': 'Not set' };
+    var charts = [];
 
-    var paymentChart = new Chart(ctx, {
-        type: 'pie',
+    // ---------- turn the day's entries into chart data ----------
+    function summarize() {
+      // stored times are local wall-clock marked UTC, so read them with UTC getters
+      var hours = day.map(function (t) { return new Date(t.date).getUTCHours(); });
+      // today: stop at the current hour (no flat line into hours that haven't happened yet)
+      var lastHour = root.dataset.today === '1' ? new Date().getHours() : 19;
+      var from = Math.min.apply(null, hours.concat([9])), to = Math.max.apply(null, hours.concat([Math.max(lastHour, from)]));
+      var hourly = [];
+      for (var h = from; h <= to; h++) hourly.push({ label: hourLabel(h), h: h, in: 0, out: 0 });
+      var modes = [{ key: 'cash', label: 'Cash', in: 0, out: 0 }, { key: 'paytm', label: 'Paytm', in: 0, out: 0 }, { key: 'pending', label: 'Pending', in: 0, out: 0 }];
+      var typeMap = {}, bigIn = null, bigOut = null, pending = 0, pendingCount = 0, countIn = 0, countOut = 0;
 
-        data: {
-            labels: ['Cash', 'Paytm', 'Pending'],
+      day.forEach(function (t) {
+        var dir = t.inandout === 1 ? 'in' : 'out';
+        var hr = new Date(t.date).getUTCHours();
+        hourly[hr - from][dir] += t.amount;
+        var m = modes.find(function (x) { return x.key === t.mode; }) || modes[0];
+        m[dir] += t.amount;
+        var tl = TYPE_SHORT[t.type] !== undefined ? TYPE_SHORT[t.type] : t.type;
+        if (!typeMap[tl]) typeMap[tl] = { label: tl, in: 0, out: 0 };
+        typeMap[tl][dir] += t.amount;
+        if (dir === 'in') { countIn++; if (!bigIn || t.amount > bigIn.amount) bigIn = t; }
+        else { countOut++; if (!bigOut || t.amount > bigOut.amount) bigOut = t; }
+        if (t.mode === 'pending') { pending += t.amount; pendingCount++; }
+      });
 
-            datasets: [{
-                label: 'Total Payments',
-                data: [
-                    <%= totalCashIn %>,
-                    <%= totalPaytmIn %>,
-                    <%= totalPending %>
-                ],
+      var running = 0;
+      hourly.forEach(function (b) { running += b.in - b.out; b.running = running; });
+      var types = Object.keys(typeMap).map(function (k) { return typeMap[k]; })
+        .sort(function (a, b) { return (a.label === 'Not set') - (b.label === 'Not set') || (b.in + b.out) - (a.in + a.out); });
+      return { hourly: hourly, modes: modes, types: types, bigIn: bigIn, bigOut: bigOut, pending: pending, pendingCount: pendingCount, countIn: countIn, countOut: countOut };
+    }
 
-                backgroundColor: [
-                    '#A2C2E2',
-                    '#B6E2B6',
-                    '#FFD580'
-                ],
+    function renderStats(s) {
+      var note = function (t) { return t ? (t.comment || t.type || '') + ' · ' + hourLabel(new Date(t.date).getUTCHours()).replace(' ', '') : ' '; };
+      $('dcCount').textContent = String(day.length);
+      $('dcCountSub').textContent = day.length ? s.countIn + ' in · ' + s.countOut + ' out' : ' ';
+      $('dcBigIn').textContent = s.bigIn ? money(s.bigIn.amount) : '–';
+      $('dcBigInSub').textContent = note(s.bigIn);
+      $('dcBigInSub').title = s.bigIn ? s.bigIn.comment : '';
+      $('dcBigOut').textContent = s.bigOut ? money(s.bigOut.amount) : '–';
+      $('dcBigOutSub').textContent = note(s.bigOut);
+      $('dcBigOutSub').title = s.bigOut ? s.bigOut.comment : '';
+      $('dcPending').textContent = money(s.pending);
+      $('dcPendingSub').textContent = s.pendingCount ? s.pendingCount + (s.pendingCount === 1 ? ' entry' : ' entries') : 'Nothing pending';
+    }
 
-                borderColor: [
-                    '#7D9AC4',
-                    '#9BCC9C',
-                    '#E0A800'
-                ],
+    // ---------- draw ----------
+    function build() {
+      charts.forEach(function (c) { c.destroy(); });
+      charts = [];
+      var s = summarize();
+      renderStats(s);
+      var empty = day.length === 0;
+      $('dcEmpty').hidden = !empty;
+      $('dcGrid').hidden = empty;
+      if (empty) return;
 
-                borderWidth: 1
-            }]
-        },
+      var css = getComputedStyle(root);
+      var v = function (n) { return css.getPropertyValue(n).trim(); };
+      var C = { in: v('--dc-in'), out: v('--dc-out'), run: v('--dc-run'), ink: v('--dc-ink'), ink2: v('--dc-ink-2'), grid: v('--dc-grid'), surface: v('--dc-surface') };
+      var dark = document.body.classList.contains('dark');
+      var font = { family: 'Poppins', size: 11.5 };
 
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-
-            plugins: {
-                legend: {
-                    position: 'top'
-                },
-
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            return context.label + ': ₹' +
-                                context.raw.toLocaleString('en-IN');
-                        }
-                    }
-                }
-            }
+      var bar = function (color) {
+        return { backgroundColor: color, borderRadius: 4, borderSkipped: 'start', borderWidth: 0, categoryPercentage: .72, barPercentage: .9 };
+      };
+      var tooltip = {
+        mode: 'index', intersect: false,
+        backgroundColor: dark ? '#0f0f14' : 'rgba(24,22,43,.94)', titleColor: '#fff', bodyColor: '#fff', footerColor: '#ddd',
+        padding: 10, cornerRadius: 10, boxPadding: 4, usePointStyle: true,
+        itemSort: function (a, b) { return a.datasetIndex - b.datasetIndex; },
+        callbacks: {
+          label: function (c) { return ' ' + c.dataset.label + ': ' + money(c.raw); },
+          footer: function (items) {
+            var i = items.find(function (x) { return x.dataset.label === 'In'; });
+            var o = items.find(function (x) { return x.dataset.label === 'Out'; });
+            return i && o ? 'Net: ' + money(i.raw - o.raw) : '';
+          }
         }
-    });
+      };
+      var legend = { position: 'top', align: 'end', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 9, boxHeight: 9, padding: 12, color: C.ink2, font: font } };
+      var moneyAxis = { beginAtZero: true, grid: { color: C.grid, drawTicks: false }, border: { display: false }, ticks: { callback: axisMoney, padding: 6, maxTicksLimit: 5, color: C.ink2, font: font } };
+      var catAxis = { grid: { display: false }, border: { color: C.grid }, ticks: { color: C.ink2, font: font, maxRotation: 0, autoSkipPadding: 8 } };
+      var inOut = function (rows) {
+        return [
+          Object.assign({ label: 'In', data: rows.map(function (r) { return r.in; }) }, bar(C.in)),
+          Object.assign({ label: 'Out', data: rows.map(function (r) { return r.out; }) }, bar(C.out))
+        ];
+      };
 
-
-    // NEW BAR CHART — transaction type net balance
-    var transactionLabels = <%- JSON.stringify(transactionLabels) %>;
-    var transactionBalances = <%- JSON.stringify(transactionBalances) %>;
-
-    var transactionCtx = document
-        .getElementById('transactionTypeChart')
-        .getContext('2d');
-
-    var transactionTypeChart = new Chart(transactionCtx, {
+      // Through the day
+      charts.push(new Chart($('dcHourly'), {
         type: 'bar',
+        data: { labels: s.hourly.map(function (b) { return b.label; }), datasets: inOut(s.hourly) },
+        options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: legend, tooltip: tooltip }, scales: { x: catAxis, y: moneyAxis } }
+      }));
 
+      // Running balance
+      charts.push(new Chart($('dcRunning'), {
+        type: 'line',
         data: {
-            labels: transactionLabels,
-
-            datasets: [{
-                label: 'Net Balance (₹)',
-
-                data: transactionBalances,
-
-                backgroundColor: transactionBalances.map(function(value) {
-                    return value >= 0 ? '#81C784' : '#E57373';
-                }),
-
-                borderColor: transactionBalances.map(function(value) {
-                    return value >= 0 ? '#388E3C' : '#C62828';
-                }),
-
-                borderWidth: 1
-            }]
-        },
-
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-
-            plugins: {
-                legend: {
-                    display: false
-                },
-
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            return 'Net Balance: ₹' +
-                                context.raw.toLocaleString('en-IN');
-                        }
-                    }
-                }
-            },
-
-            scales: {
-                y: {
-                    beginAtZero: true,
-
-                    title: {
-                        display: true,
-                        text: 'Net Balance (₹)'
-                    }
-                },
-
-                x: {
-                    title: {
-                        display: true,
-                        text: 'Transaction Type'
-                    },
-
-                    ticks: {
-                        autoSkip: false,
-                        maxRotation: 35,
-                        minRotation: 0
-                    }
-                }
+          labels: s.hourly.map(function (b) { return b.label; }),
+          datasets: [{
+            label: 'Running net', data: s.hourly.map(function (b) { return b.running; }),
+            borderColor: C.run, borderWidth: 2, tension: 0, stepped: false,
+            pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: C.run, pointBorderColor: C.surface, pointBorderWidth: 2,
+            fill: 'origin',
+            backgroundColor: function (ctx) {
+              var area = ctx.chart.chartArea; if (!area) return 'transparent';
+              var g = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+              g.addColorStop(0, C.run + '50'); g.addColorStop(1, C.run + '00'); return g;
             }
+          }]
+        },
+        options: {
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { callbacks: { label: function (c) { return ' Net so far: ' + money(c.raw); } } }) },
+          scales: {
+            x: catAxis,
+            y: Object.assign({}, moneyAxis, { beginAtZero: true, grid: { drawTicks: false, color: function (c) { return c.tick.value === 0 ? C.ink2 : C.grid; } } })
+          }
         }
+      }));
+
+      // By payment mode and by type (horizontal)
+      function horizontal(id, rows) {
+        charts.push(new Chart($(id), {
+          type: 'bar',
+          data: { labels: rows.map(function (r) { return r.label; }), datasets: inOut(rows) },
+          options: {
+            indexAxis: 'y', maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false, axis: 'y' },
+            plugins: { legend: legend, tooltip: Object.assign({}, tooltip, { axis: 'y' }) },
+            scales: { x: moneyAxis, y: { grid: { display: false }, border: { color: C.grid }, ticks: { color: C.ink, font: font } } }
+          }
+        }));
+      }
+      horizontal('dcMode', s.modes);
+      horizontal('dcType', s.types);
+    }
+
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(build);
+
+    // Redraw when dark mode is switched
+    var wasDark = document.body.classList.contains('dark');
+    new MutationObserver(function () {
+      var isDark = document.body.classList.contains('dark');
+      if (isDark !== wasDark) { wasDark = isDark; build(); }
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+    // Redraw live when the Quick Entry card saves or undoes an entry for this day
+    document.addEventListener('qe:day-changed', function (e) {
+      day = (e.detail || []).map(function (t) { return { id: t.id, inandout: Number(t.inandout), amount: Number(t.amount) || 0, date: t.date, comment: t.comment || '', mode: t.mode || 'cash', type: t.type || '' }; });
+      build();
     });
+  })();
 </script>
 
                       <hr style="border: 1px solid #c9c8c8; margin: 30px 0;">
@@ -4440,5 +5010,110 @@ function getCurrentDateTime() {
 
 
 
+<style id="moneyInfoTable">
+  /* Money Information table: keep all 7 columns inside the card */
+  .container2 .table__body table th,
+  .container2 .table__body table td { padding: .7rem .6rem; }
+  .container2 .table__body table th:last-child,
+  .container2 .table__body table td:last-child { white-space: nowrap; }
+  .container2 .table__body table td:last-child a { margin: 0 2px; }
+  .mi-when { display: inline-flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
+  .mi-time { font-weight: 600; }
+  .mi-date { font-size: 12px; opacity: .65; }
+</style>
+<style id="dashboardDarkTheme">
+  /* ===== Dashboard dark mode (follows the sidebar's dark-mode switch: body.dark) ===== */
+  body.dark main.table {
+    background-color: rgba(16, 16, 22, .74);
+    box-shadow: 0 .6rem 1.6rem #0008;
+    color: #e6e6ee;
+  }
+  body.dark main.table .table__header,
+  body.dark main.table .tablee__header { background-color: rgba(255, 255, 255, .04); color: #e6e6ee; }
+  body.dark main.table .table__body { background-color: rgba(30, 30, 38, .9); }
+
+  /* Text */
+  body.dark main.table,
+  body.dark main.table h1, body.dark main.table h2, body.dark main.table h3, body.dark main.table h4,
+  body.dark main.table label, body.dark main.table strong, body.dark main.table p,
+  body.dark main.table td, body.dark main.table .client-info-title,
+  body.dark main.table .form-label, body.dark main.table .text-gray-700 { color: #e6e6ee; }
+  body.dark main.table .text-blue-500 { color: #8ab4ff; }
+  body.dark main.table .text-red-500 { color: #ff8a80; }
+  body.dark main.table .dashboard-title { filter: brightness(1.35); }
+
+  /* Tables */
+  body.dark main.table thead th { background-color: #2b2b37; color: #d9d9e3; }
+  body.dark main.table tbody tr { background-color: transparent; }
+  body.dark main.table tbody tr:nth-child(even) { background-color: rgba(255, 255, 255, .035); }
+  body.dark main.table tbody tr:hover { background-color: rgba(255, 255, 255, .07) !important; }
+  body.dark main.table table, body.dark main.table th, body.dark main.table td { border-color: #3a3a46; }
+
+  /* Form fields (Quick Entry styles itself) */
+  body.dark main.table :is(input:not([type="radio"]):not([type="checkbox"]):not([type="submit"]):not([type="button"]), select, textarea):not(.qe *) {
+    background-color: #23232c;
+    color: #ececf3;
+    border-color: #3d3d4a;
+    color-scheme: dark;
+  }
+  body.dark main.table :is(input, textarea):not(.qe *)::placeholder { color: #8a8a97; }
+  body.dark main.table :is(input, select, textarea):not(.qe *):focus { border-color: #8b80ff; box-shadow: 0 0 0 3px rgba(139, 128, 255, .2); }
+
+  /* Cards, sections, pop-ups */
+  body.dark main.table .card { border-color: #4a4a58; box-shadow: -11px 11px 1px rgba(0, 0, 0, .45); background-color: rgba(30, 30, 38, .6); }
+  body.dark main.table .card-headerr { background: rgba(255, 255, 255, .05); color: #b9c1ff; box-shadow: 0 8px 16px rgba(0, 0, 0, .3); }
+  body.dark main.table .card-body,
+  body.dark main.table .item { background: #24252b; color: #e6e6ee; }
+  body.dark .modal-content { background-color: #24252b; color: #e6e6ee; border-color: #3d3d4a; }
+  body.dark .autocomplete-dropdown,
+  body.dark .autocomplete-dropdownn,
+  body.dark #newAutocompleteDropdown.new-autocomplete-dropdown { background-color: #24252b; color: #e6e6ee; border-color: #3d3d4a; }
+  body.dark .autocomplete-item:hover,
+  body.dark #newAutocompleteDropdown.new-autocomplete-dropdown li:hover { background-color: #30313a; }
+  body.dark main.table hr { border-color: #3a3a46 !important; }
+
+  /* Tailwind colour classes used on this page */
+  body.dark main.table .bg-white { background-color: #24252b; }
+  body.dark main.table .bg-gray-50,
+  body.dark main.table .bg-gray-200 { background-color: #2b2b34; }
+  body.dark main.table .bg-green-100 { background-color: rgba(34, 197, 94, .14); }
+  body.dark main.table .border-gray-300,
+  body.dark main.table .border-gray-800,
+  body.dark main.table .border { border-color: #3d3d4a; }
+
+  /* Inline-styled bits: Total Amount bar, black text, row numbers */
+  body.dark main.table h1[style*="#ecf0f1"] { background-color: #2b2b37 !important; color: #e6e6ee !important; box-shadow: none !important; }
+  body.dark main.table h1[style*="#ecf0f1"] a { color: #e6e6ee !important; border-color: #4a4a58 !important; }
+  body.dark main.table [style*="color: #000000"], body.dark main.table [style*="color:#000"] { color: #e6e6ee !important; }
+  body.dark main.table .serial-number { background-color: #2b2b37; color: #d9d9e3; border-color: #3a3a46; }
+  /* Quick Entry card */
+  body.dark .qe {
+    --qe-accent: #8b80ff;
+    --qe-accent-soft: #2f2b52;
+    --qe-in: #2f7fdc;
+    --qe-out: #c2410c;
+    --qe-ink: #efefef;
+    --qe-ink-2: #a8a8b3;
+    --qe-ink-3: #7f7f8a;
+    --qe-line: #3a3a46;
+    --qe-field: #2c2d34;
+    background: rgba(36, 37, 43, .97);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+  }
+  body.dark .qe-amount,
+  body.dark .qe-chips span,
+  body.dark .qe-when-btn,
+  body.dark .qe-when-pop,
+  body.dark .qe-when-pop__btns button:not(.primary) { background: #24252b; }
+  body.dark .qe-seg input:checked + span { background: #3a3b45; box-shadow: none; }
+  body.dark .qe .qe-note:focus { background: #24252b; }
+  body.dark .qe-amount.is-invalid,
+  body.dark .qe-chips.is-invalid span { background: #3a2422; }
+  body.dark .qe-chips input:checked + span { color: #d4cfff; }
+  body.dark .qe-alert.err { background: #3a2422; color: #ff8a80; }
+  body.dark .qe-alert.warn { background: #3a2f17; color: #f5c66b; }
+  body.dark .qe-added { color: #6ee7a0; }
+  body.dark .qe input[type="datetime-local"] { color-scheme: dark; }
+</style>
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-clude('nav bar/navbardown.ejs') %>
+<%- include('nav bar/navbardown.ejs') %>

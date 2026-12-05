@@ -325,8 +325,13 @@ router.get('/', function(req, res, next) {
 });
 
 router.get('/login', function(req, res, next) {
+  // Already signed in: skip the form
+  if (req.isAuthenticated && req.isAuthenticated()) return res.redirect('/ttdashboard');
+
   res.render('login', {
-    error: req.flash('error')
+    error: req.flash('error')[0] || '',
+    username: req.flash('username')[0] || '',
+    signedOut: req.query.signedout === '1'
   });
 });
 
@@ -935,6 +940,8 @@ router.post('/login', (req, res, next) => {
       return next(err);
     }
     if (!user) {
+      req.flash('error', 'That username and password don’t match. Please try again.');
+      req.flash('username', String(req.body.username || '').slice(0, 100));
       return res.redirect('/login');
     }
     req.logIn(user, async (err) => {
@@ -976,7 +983,7 @@ router.get('/logout', function(req, res, next) {
     if (err) {
       return next(err);
     }
-    res.redirect('/login');
+    res.redirect('/login?signedout=1');
   });
 });
 
@@ -5889,7 +5896,7 @@ router.post('/moneytransaction/:moneytransaction', isLoggedIn , async (req, res)
 });
 
 
-router.post('/addtransactiondashboard', async (req, res) => {
+router.post('/addtransactiondashboard', isLoggedIn, async (req, res) => {
   try {
     const {
       datetimee,
@@ -5900,47 +5907,77 @@ router.post('/addtransactiondashboard', async (req, res) => {
       transactionType
     } = req.body;
 
-    // Log received input values
-    console.log('Received transaction data:', {
-      datetimee,
-      itemCategory,
-      amounttr,
-      comment,
-      modeofpayment,
-      transactionType
-    });
+    // Validate before saving; bounce back to the dashboard with a message if anything is off
+    const inandout = itemCategory === '1' ? 1 : itemCategory === '0' ? 0 : null;
+    const amount = parseFloat(amounttr);
+    const when = moment.utc(datetimee, 'YYYY-MM-DDTHH:mm', true);
+    const allowedTypes = ['Rent', 'Business Sale', 'Staff & Labour Payments', 'Material Buy', 'Other'];
+    const allowedModes = ['cash', 'paytm', 'pending'];
 
-    // Create new transaction
+    // The Quick Entry card saves in the background and asks for JSON
+    const wantsJson = (req.get('Accept') || '').includes('application/json');
+
+    if (inandout === null || !Number.isFinite(amount) || amount <= 0 || !when.isValid()) {
+      if (wantsJson) return res.status(400).json({ ok: false, error: 'Please check the amount and date.' });
+      return res.redirect('/ttdashboard?txn=invalid');
+    }
+
     const moneyin = await moneyinandout.create({
-      inandout: itemCategory,
-      amount: parseFloat(amounttr),
-
-      Dateandtimeinandout: moment
-        .utc(datetimee, 'YYYY-MM-DDTHH:mm')
-        .toDate(),
-
-      comment: comment,
-      modeofpayment: modeofpayment || 'cash',
-
-      // Save Transaction Type
-      transactionType: transactionType || 'Other'
+      inandout,
+      amount: Math.round(amount * 100) / 100,
+      Dateandtimeinandout: when.toDate(),
+      comment: String(comment || '').trim().slice(0, 200),
+      modeofpayment: allowedModes.includes(modeofpayment) ? modeofpayment : 'cash',
+      transactionType: allowedTypes.includes(transactionType) ? transactionType : 'Other'
     });
 
-    console.log('Transaction created successfully:', {
-      id: moneyin._id,
-      transactionType: moneyin.transactionType
-    });
+    console.log('Transaction created:', { id: moneyin._id, by: req.user && req.user.username });
 
-    res.redirect('/ttdashboard');
+    // Remember what this session added so it can be undone for a short while
+    const recent = (req.session.recentTxns || []).filter(t => Date.now() - t.at < 15 * 60 * 1000);
+    recent.push({ id: String(moneyin._id), at: Date.now() });
+    req.session.recentTxns = recent.slice(-50);
+
+    if (wantsJson) {
+      return res.json({
+        ok: true,
+        entry: {
+          id: String(moneyin._id),
+          inandout: moneyin.inandout,
+          amount: moneyin.amount,
+          date: moneyin.Dateandtimeinandout,
+          comment: moneyin.comment,
+          mode: moneyin.modeofpayment,
+          type: moneyin.transactionType
+        }
+      });
+    }
+    res.redirect('/ttdashboard?txn=added');
 
   } catch (error) {
     console.error('Error creating money transaction:', error);
+    if ((req.get('Accept') || '').includes('application/json')) {
+      return res.status(500).json({ ok: false, error: 'Couldn’t save right now. Please try again.' });
+    }
+    res.redirect('/ttdashboard?txn=error');
+  }
+});
 
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error',
-      error: error.message
-    });
+// Undo for the Quick Entry card: only entries this session added in the last 15 minutes
+router.post('/api/money/:id/undo', isLoggedIn, async (req, res) => {
+  try {
+    const id = String(req.params.id);
+    const recent = (req.session.recentTxns || []).filter(t => Date.now() - t.at < 15 * 60 * 1000);
+    if (!recent.some(t => t.id === id)) {
+      return res.status(403).json({ ok: false, error: 'This entry can no longer be undone here.' });
+    }
+    await moneyinandout.findByIdAndDelete(id);
+    req.session.recentTxns = recent.filter(t => t.id !== id);
+    console.log('Transaction undone:', { id, by: req.user && req.user.username });
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Error undoing money transaction:', error);
+    res.status(500).json({ ok: false, error: 'Couldn’t undo right now.' });
   }
 });
 
