@@ -1025,6 +1025,42 @@ router.get('/ttproductall', isLoggedIn , async function (req, res) {
  
 });
 
+// Everything the receipts list page (receiptall.ejs) shows, and nothing more:
+// plain objects, only the fields the page reads, phone calls only for their count,
+// and returns for both general and farma items (needed for "rent so far").
+function populateReceiptList(query) {
+  const lean = { lean: true };
+  return query
+    .populate({ path: 'receiptclientname', select: 'clientName address phone', options: lean })
+    .populate({ path: 'receiptclientsitename', select: 'clientNamesite phonesite addresssite', options: lean })
+    .populate({
+      path: 'scaffoldingitemreceipt',
+      options: lean,
+      populate: { path: 'returnscaffolding', model: 'scaffoldingin', select: 'Dateandtimescaffoldingreturn', options: lean }
+    })
+    .populate({
+      path: 'generalitemreceipt',
+      options: lean,
+      populate: { path: 'onngoing', model: 'returnitem', select: 'quantity returndateAt mtTick', options: lean }
+    })
+    .populate({
+      path: 'farmaitemreceipt',
+      options: lean,
+      populate: { path: 'onngoing', model: 'farmain', select: 'noofsetsfarma returndateAt mtTick', options: lean }
+    })
+    .populate({ path: 'moneyreceipt', select: 'inandout amount', options: lean })
+    .populate({ path: 'additionalcharges', select: 'additionalchargesName additionalchargesCost', options: lean })
+    .populate({ path: 'phone', select: '_id', options: lean })
+    .lean();
+}
+
+// Load receipts by id in one query, keeping the order of the ids
+async function loadReceiptsInOrder(ids) {
+  const docs = await populateReceiptList(ttreceipt.find({ _id: { $in: ids } }));
+  const byId = new Map(docs.map(d => [String(d._id), d]));
+  return ids.map(id => byId.get(String(id))).filter(Boolean);
+}
+
 router.get('/lastallaccount/:username', isLoggedIn, async function (req, res) {
   try {
     // Find the client by ID (username param is actually an ID here)
@@ -1048,34 +1084,13 @@ router.get('/lastallaccount/:username', isLoggedIn, async function (req, res) {
       maker: req.user.username
     });
 
-    let allproducts = [];
+    // One query for all of the client's receipts (was one query per receipt)
+    const allproducts = await loadReceiptsInOrder(receiptIds);
 
-    // Loop through each receipt ID and retrieve the corresponding receipt data
-    for (const receiptId of receiptIds) {
-      const receipt = await ttreceipt.findById(receiptId)
-        .populate('receiptclientname')
-        .populate('receiptclientsitename')
-        .populate('scaffoldingitemreceipt')
-        .populate({
-          path: 'generalitemreceipt',
-          populate: {
-            path: 'onngoing',
-            model: 'returnitem',
-          }
-        })
-        .populate('moneyreceipt')
-        .populate('additionalcharges')
-        .populate('farmaitemreceipt');
-
-      if (receipt) {
-        allproducts.push(receipt);
-      }
-    }
-
-    // Send the retrieved receipts to the frontend
     res.render('receiptall', {
       allproducts,
-      totalNonFiltered: allproducts.length
+      totalNonFiltered: allproducts.length,
+      pageContext: { kind: 'client', title: client.clientName || 'Client', subtitle: 'All receipts for this client' }
     });
 
   } catch (error) {
@@ -1142,46 +1157,23 @@ router.get('/lastallaccountphone/:phone', isLoggedIn, async function (req, res) 
       maker: req.user.username
     });
 
-    let allproducts = [];
+    // One query for every receipt across all sites (was one query per receipt)
+    const loaded = await loadReceiptsInOrder(receiptRecords.map(r => r.receiptId));
+    const recordById = new Map(receiptRecords.map(r => [String(r.receiptId), r]));
+    const allproducts = loaded.map(receipt => {
+      const record = recordById.get(String(receipt._id)) || {};
+      // Attach the Client document from which this receipt was collected
+      receipt.sourceClientName = record.clientName;
+      receipt.sourceClientAddress = record.address;
+      return receipt;
+    });
 
-    // Retrieve all receipts using the same population
-    // logic as your existing receipt-history route.
-    for (const record of receiptRecords) {
-
-      const receipt = await ttreceipt.findById(record.receiptId)
-        .populate('receiptclientname')
-        .populate('receiptclientsitename')
-        .populate('scaffoldingitemreceipt')
-        .populate({
-          path: 'generalitemreceipt',
-          populate: {
-            path: 'onngoing',
-            model: 'returnitem'
-          }
-        })
-        .populate('moneyreceipt')
-        .populate('additionalcharges')
-        .populate('farmaitemreceipt');
-
-      if (receipt) {
-
-        const receiptData = receipt.toObject();
-
-        // Attach the Client document from which
-        // this receipt was collected.
-        receiptData.sourceClientName = record.clientName;
-        receiptData.sourceClientAddress = record.address;
-
-        allproducts.push(receiptData);
-      }
-    }
-
-    // Render the existing receipt-history page
     res.render('receiptall', {
       allproducts,
       totalNonFiltered: allproducts.length,
       phone,
-      allSites: true
+      allSites: true,
+      pageContext: { kind: 'phone', title: 'Phone ' + phone, subtitle: 'Receipts across ' + clients.length + ' client/site record' + (clients.length === 1 ? '' : 's') }
     });
 
   } catch (error) {
@@ -1327,93 +1319,27 @@ router.post('/toggleMaterialReceived/:id', isLoggedIn, async (req, res) => {
 
 
 router.get('/ttreceiptall', isLoggedIn, async function (req, res) {
-  console.time("TOTAL");
-
   try {
-    console.time("Mongo Query");
+    const open = { final: { $ne: 1 }, dropbox: { $ne: 'on' } };
 
-    // Base query
-    let query = ttreceipt.find({
-      final: { $ne: 1 },
-      dropbox: { $ne: 'on' }
-    })
-    .sort({
-      pinned: -1,
-      _id: -1
-    });
-
-    // Simple populates
-    const simplePopulates = [
-      'receiptclientname',
-      'receiptclientsitename',
-      'scaffoldingitemreceipt',
-      'moneyreceipt',
-      'phone',
-      'additionalcharges',
-      'farmaitemreceipt'
-    ];
-
-    simplePopulates.forEach(field => {
-      query = query.populate({
-        path: field,
-        options: {
-          lean: true,
-          strictPopulate: false
-        }
-      });
-    });
-
-    // Nested populate
-    query = query.populate({
-      path: 'generalitemreceipt',
-      options: {
-        lean: true,
-        strictPopulate: false
-      },
-      populate: {
-        path: 'onngoing',
-        model: 'returnitem',
-        options: {
-          lean: true,
-          strictPopulate: false
-        }
-      }
-    });
-
-    // -------- Measure each query --------
-    console.time("Main Query");
-
-    const allproducts = await query.lean();
-
-    console.timeEnd("Main Query");
-
-    console.time("Count Query");
-
-    const totalNonFiltered = await ttreceipt.countDocuments({
-      $or: [
-        { final: 1 },
-        { dropbox: 'on' }
-      ]
-    });
-
-    console.timeEnd("Count Query");
-
-    console.timeEnd("Mongo Query");
-
-    console.time("EJS Render");
+    // The list and the menu counts load at the same time
+    const [allproducts, flag, transport, dropbox, clear] = await Promise.all([
+      populateReceiptList(ttreceipt.find(open).sort({ pinned: -1, _id: -1 })),
+      ttreceipt.countDocuments({ ...open, flag: 'on' }),
+      ttreceipt.countDocuments({ ...open, transport: 'on' }),
+      ttreceipt.countDocuments({ dropbox: 'on' }),
+      ttreceipt.countDocuments({ final: 1 })
+    ]);
 
     res.render("receiptall", {
       allproducts,
-      totalNonFiltered
+      totalNonFiltered: clear,
+      navCounts: { all: allproducts.length, flag, transport, dropbox, clear },
+      pageContext: { kind: 'open', title: 'Open receipts', subtitle: 'Every receipt that is not cleared or in Dropbox' }
     });
-
-    console.timeEnd("EJS Render");
-
-    console.timeEnd("TOTAL");
 
   } catch (error) {
     console.error(error);
-    console.timeEnd("TOTAL");
     res.status(500).send("Internal Server Error");
   }
 });
@@ -1496,34 +1422,20 @@ router.get('/ttreceiptmonthall', isLoggedIn, async function (req, res) {
     const startDate = new Date(currentYear, currentMonth, 1);
     const endDate = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59); // End of month
 
-    let allproducts = await ttreceipt.find({
+    const allproducts = await populateReceiptList(ttreceipt.find({
       receiptdate: { $gte: startDate, $lte: endDate }
-    })
-      .populate('receiptclientname')
-      .populate('receiptclientsitename')
-      .populate('scaffoldingitemreceipt')
-      .populate({
-        path: 'generalitemreceipt',
-        populate: {
-          path: 'onngoing',
-          model: 'returnitem',
-        }
-      })
-      .populate('moneyreceipt')
-      .populate('additionalcharges')
-      .populate('farmaitemreceipt');
-
-    // Filter the products based on the condition
-    const filteredProducts = allproducts;
-
-    // Count how many were filtered out
-    const totalNonFiltered = allproducts.length - filteredProducts.length;
+    }).sort({ receiptdate: -1 }));
 
     res.render('receiptall', {
-      allproducts: filteredProducts,
-      totalNonFiltered,
+      allproducts,
+      totalNonFiltered: 0,
       currentMonth,
-      currentYear
+      currentYear,
+      pageContext: {
+        kind: 'month',
+        title: startDate.toLocaleString('en-IN', { month: 'long', year: 'numeric' }),
+        subtitle: 'Receipts created this month'
+      }
     });
 
   } catch (error) {
@@ -5383,12 +5295,12 @@ router.post('/updatescaffolding/:id', async (req, res) => {
           'Rate multiple days'
         ),
 
-        numberofdaysscaffolding: getNumber(
+        numberofdayscaffolding: getNumber(
           getValue('numberofdaysscaffolding[]'),
           'Number of days'
         ),
 
-        rateafterdaysscaffolding: getNumber(
+        rateafterdayscaffolding: getNumber(
           getValue('Rentafterdaysscaffolding[]'),
           'Rate after days'
         ),
@@ -5539,8 +5451,8 @@ router.post('/savescaffolding/:id', async (req, res) => {
         breadthscaffolding: breadthscaffolding[i],
 
         rentmultipledayscaffolding: multipledaysscaffolding[i],
-        numberofdaysscaffolding: noofdaysscaffolding[i],
-        rateafterdaysscaffolding: rateafterdaysscaffolding[i],
+        numberofdayscaffolding: noofdaysscaffolding[i],
+        rateafterdayscaffolding: rateafterdaysscaffolding[i],
 
         // EXISTING ITEMS
         cuplock10ftno: cuplock10,
@@ -8200,8 +8112,8 @@ if (
             breadthscaffolding: breadthscaffolding[i],
 
             rentmultipledayscaffolding: multipledayscaffolding[i],
-            numberofdaysscaffolding: noofdaysscaffolding[i],
-            rateafterdaysscaffolding: rateafterdaysscaffolding[i],
+            numberofdayscaffolding: noofdaysscaffolding[i],
+            rateafterdayscaffolding: rateafterdaysscaffolding[i],
 
             // EXISTING ITEMS
 

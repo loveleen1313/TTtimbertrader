@@ -1,254 +1,144 @@
-
 <!DOCTYPE html>
 <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <style>
-            @media print {
-              .print-hidden {
-                display: none;
-              }
-            }
-            
-            .print-button {
-              background-color: #4CAF50; /* Green */
-              border: none;
-              color: white;
-              padding: 15px 32px;
-              text-align: center;
-              text-decoration: none;
-              display: inline-block;
-              font-size: 16px;
-              margin: 4px 2px;
-              cursor: pointer;
-            }
-          </style>
-          
-          <div style="display: flex; flex-direction: column; gap: 10px; align-items: flex-start;">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Receipt <%= receiptEdit.receiptChallannumber %></title>
+  <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+  <style>
+    /* ---------- Screen ---------- */
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0 16px 40px; background: #eef0f4; font-family: Arial, Helvetica, sans-serif; color: #111; }
 
-            <!-- Print and All Receipt Buttons -->
-          <div style="display: flex; gap: 10px;">
-    <button onclick="window.print()" class="styled-button" id="print-button">Print...</button>
-    <button onclick="window.location.href='/ttreceiptall'" class="styled-button">All Receipt</button>
-</div>
+    .toolbar {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+      max-width: 860px; margin: 0 auto 16px; padding: 10px 12px;
+      background: #fff; border: 1px solid #d9dce3; border-top: 0; border-radius: 0 0 12px 12px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .06);
+    }
+    .styled-button {
+      height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #c9ccd4; background: #f7f8fa;
+      font: inherit; font-size: 14px; color: #111; cursor: pointer; white-space: nowrap;
+    }
+    .styled-button:hover { background: #fff; border-color: #333; }
+    .styled-button.primary { background: #1f6f3f; border-color: #1f6f3f; color: #fff; font-weight: bold; }
+    .styled-button.primary:hover { background: #185a33; }
+    .toolbar .sep { width: 1px; height: 24px; background: #d9dce3; margin: 0 4px; }
+    .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; user-select: none; }
+    .switch input { width: 16px; height: 16px; accent-color: #1f6f3f; }
 
-<div style="display: flex; gap: 10px;">
-    <button onclick="window.location.href='/receipt1234'" class="styled-button">Create New Receipt</button>
-  <button
-  onclick="window.open('/printtransport', '_blank')"
-  class="styled-button no-print"
-  title="Print All Transport"
-  style="display: inline-flex; align-items: center; gap: 6px;"
->
-  All Transport
-</button>
+    /* ---------- The bill ---------- */
+    .receipt {
+      max-width: 860px; margin: 0 auto; padding: 24px 28px;
+      background: #fff; border: 1px solid #1f1f1f; font-size: 14px; line-height: 1.4;
+    }
+    .header1 { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .header1 img { width: 64px; height: auto; }
+    #billToggle { font-size: 20px; font-weight: bold; letter-spacing: .5px; border: 2px solid #111; padding: 3px 14px; border-radius: 4px; cursor: pointer; }
+    .phones { text-align: right; font-size: 13px; }
+    .header { text-align: center; font-size: 24px; font-weight: bold; letter-spacing: .5px; margin: 10px 0 6px; }
+    .receipt hr { border: 0; border-top: 2px solid #111; margin: 6px 0; }
+    .address { text-align: center; font-size: 13px; }
 
+    .info { display: flex; justify-content: space-between; gap: 20px; margin: 16px 0 6px; padding: 10px 12px; border: 1px solid #c9ccd4; border-radius: 6px; }
+    .info p { margin: 2px 0; }
+    .info .lbl { font-weight: bold; }
+    .serialinfo { text-align: right; white-space: nowrap; }
+    .serialinfo strong { font-size: 16px; }
 
-<style>
-  @media print {
-  .no-print {
-    display: none !important;
-  }
-}
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13.5px; }
+    th, td { border: 1px solid #555; padding: 6px 8px; text-align: left; vertical-align: top; }
+    thead th { background: #e9ebef; font-weight: bold; white-space: nowrap; }
+    /* numbers right-aligned: Total days, Quantity, Rate, Total */
+    tbody td:nth-child(n+5), thead th:nth-child(n+5) { text-align: right; }
+    tbody td:nth-child(1), thead th:nth-child(1) { text-align: center; width: 34px; }
+    tbody td:nth-child(3), tbody td:nth-child(4) { white-space: nowrap; }
+    tbody tr { page-break-inside: avoid; }
+    tfoot td { font-weight: bold; background: #f6f7f9; text-align: right; }
+    tfoot td[colspan] { text-align: left; font-weight: normal; }
+    .legend { margin-top: 6px; font-size: 12px; color: #444; }
+    .legend span { color: red; }
 
-</style>
-</div>
+    .flex { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-top: 16px; }
+    .Advance { flex: 1; font-size: 15px; }
+    .Advance p { margin: 4px 0; }
+    .Advance h3 { margin: 6px 0; font-size: 16px; }
+    #result { font-style: italic; font-size: 13.5px; }
+    #securitySection { margin-top: 8px; padding: 8px 12px; border: 1px solid #c9ccd4; border-radius: 6px; display: inline-block; }
+    .checc { text-align: center; min-width: 200px; }
+    .sign { margin-top: 56px; padding-top: 6px; border-top: 1px solid #111; }
 
-          <div style="display: flex; gap: 10px;">
-            <% if (receiptEdit.receiptclientname && receiptEdit.receiptclientname.phone) { %>
-                <button onclick="window.location.href='https://wa.me/+91<%= encodeURIComponent(receiptEdit.receiptclientname.phone) %>'" 
-                        class="styled-button">
-                    WhatsApp
-                </button>
-            <% } else { %>
-                <button onclick="alert('Phone number not available'); return false;" class="styled-button">
-                    WhatsApp
-                </button>
-            <% } %>
-        <button onclick="window.location.href='/return/<%= receiptEdit._id %>'" class="styled-button">EDIT</button>
-
-
-</div> 
-        </div>
-        
-        <!-- Improved Button Styling -->
-        <style>
-            .styled-button {
-                background-color: #e1e1e4;
-                color: rgb(0, 0, 0);
-                border: none;
-                padding: 10px 15px;
-                border-radius: 5px;
-                font-size: 15px;
-                cursor: pointer;
-                border: 2px solid #000000;
-                transition: background-color 0.3s ease, transform 0.2s ease;
-                width: 160px; /* Make buttons consistent in width */
-                text-align: left; /* Align text inside button */
-            }
-        
-            .styled-button:hover {
-                background-color: #ffffff;
-                transform: scale(1.01);
-            }
-        </style>
-          
-          <script>
-            // Automatically trigger the print function when the page loads
-            window.onload = function() {
-              document.getElementById('print-button').click();
-            };
-          </script>
-        <style>
-            body {
-            font-family: Arial, sans-serif;
-            margin: 20px;
-            padding: 20px;
-        }
-        img {
-            width: 70px;
-            height: auto; 
-        }
-        .receipt {
-            border: 1px solid #1f1f1f;
-            padding: 20px;
-            max-width: 800px;
-            margin: 0 auto;
-        }
-
-        .header {
-            text-align: center;
-            font-size: 28px;
-            margin-bottom: 20px;
-            margin-top: 10px;
-        }
-
-     
-
-        .info {
-            margin-bottom: 20px;
-            display: flex;
-            font-size: 20px;
-        }
-        .serialinfo {
-          margin-left: 240px;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 20px;
-        }
-
-        th, td {
-            border: 1px solid #000000;
-            padding: 10px;
-            text-align: left;
-            font-size: 20px;
-        }
-
-       
-
-        .total {
-            margin-top: 20px;
-            text-align: right;
-            font-weight: bold;
-            font-size: 20px;
-        }
-        @media print {
-            button {
-                display: none;
-            }
-        }
-    </style>
-    <title>Construction Material Rental Receipt</title>
+    /* ---------- Print ---------- */
+    @page { size: A4; margin: 10mm; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .toolbar, .no-print, .print-hidden, button { display: none !important; }
+      .receipt { max-width: none; border: 1px solid #000; padding: 14px 16px; }
+      #billToggle { cursor: default; }
+      thead th, tfoot td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      #securitySection { display: none !important; }
+      #securitySection.print-visible { display: inline-block !important; }
+    }
+  </style>
 </head>
 <body>
+  <div class="toolbar no-print">
+    <button onclick="window.print()" class="styled-button primary" id="print-button">Print</button>
+    <button onclick="window.location.href='/return/<%= receiptEdit._id %>'" class="styled-button">Edit</button>
+    <% if (receiptEdit.receiptclientname && receiptEdit.receiptclientname.phone) { %>
+      <button onclick="window.open('https://wa.me/+91<%= encodeURIComponent(receiptEdit.receiptclientname.phone) %>', '_blank')" class="styled-button">WhatsApp</button>
+    <% } else { %>
+      <button onclick="alert('Phone number not available'); return false;" class="styled-button">WhatsApp</button>
+    <% } %>
+    <span class="sep"></span>
+    <button onclick="window.location.href='/ttreceiptall'" class="styled-button">All Receipt</button>
+    <button onclick="window.location.href='/receipt1234'" class="styled-button">Create New Receipt</button>
+    <button onclick="window.open('/printtransport', '_blank')" class="styled-button" title="Print All Transport">All Transport</button>
+    <span class="sep"></span>
+    <label class="switch" title="Click to switch the title printed on the bill"><input type="checkbox" id="runningBill"> Running bill</label>
+    <label class="switch"><input type="checkbox" id="toggleSecurity" checked> Show Security/Advance on bill</label>
+  </div>
+
+  <script>
+    // Opens the print window automatically, as before
+    window.onload = function () { document.getElementById('print-button').click(); };
+  </script>
 
     <div class="receipt">
-        <div class="logo">
-
-        </div>
         <div class="header1">
-            <img src="/images/TT-remove.png" alt="">
-           <div id="billToggle" style="font-size: 24px; cursor: pointer;">Final Bill</div>
-
-<script>
-  document.getElementById("billToggle").addEventListener("click", function () {
-    const billText = this;
-    billText.textContent = billText.textContent === "Final Bill" ? "Running Bill" : "Final Bill";
-  });
-</script>
-
-            
-            
-
-            <div>
+            <img src="/images/TT-remove.png" alt="TT">
+            <div id="billToggle" title="Click to switch between Final Bill and Running Bill">Final Bill</div>
+            <div class="phones">
                 <div>Mob : 9971238816</div>
                 <div>Mob : 9315792003</div>
             </div>
         </div>
-        <style>
-            .header1 {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-            }
-            .address {
-        text-align: center;
-    }
-            
-        </style>
-        <div class="header">
-             T.T. TIMBER & SCAFFOLDING TRADERS
-        </div>
+        <div class="header">T.T. TIMBER &amp; SCAFFOLDING TRADERS</div>
         <hr>
-        <div class="address">
-            Deals In: Scaffolding,Construction machine's , Farma , Monkey lift machine etc
-          </div>
-        <div class="address">
-          Office :  J-324 Adarsh Colony opp.Hanuman mandir, N.I.T Faridabad
-        </div>
+        <div class="address">Deals In: Scaffolding, Construction machine's, Farma, Monkey lift machine etc</div>
+        <div class="address">Office : J-324 Adarsh Colony opp. Hanuman mandir, N.I.T Faridabad</div>
+
         <div class="info">
+            <div>
             <% if (receiptEdit.receiptclientsitename) { %>
-                <div>
-                    <p>Customer's Name: <%= receiptEdit.receiptclientname.clientName %> / <%= receiptEdit.receiptclientsitename.clientNamesite %></p>
-                    <p>Phone no: <%= receiptEdit.receiptclientname.phone %> / <%= receiptEdit.receiptclientsitename.phonesite %></p>
-                    <p>Address: <%= receiptEdit.receiptclientname.address %> / <%= receiptEdit.receiptclientsitename.addresssite %></p>
-                  
-                </div>
+                <p><span class="lbl">Customer's Name:</span> <%= receiptEdit.receiptclientname.clientName %> / <%= receiptEdit.receiptclientsitename.clientNamesite %></p>
+                <p><span class="lbl">Phone no:</span> <%= receiptEdit.receiptclientname.phone %> / <%= receiptEdit.receiptclientsitename.phonesite %></p>
+                <p><span class="lbl">Address:</span> <%= receiptEdit.receiptclientname.address %> / <%= receiptEdit.receiptclientsitename.addresssite %></p>
             <% } else { %>
-                <div>
-                    <p>Customer's Name: <%= receiptEdit.receiptclientname.clientName %></p>
-                    <p>Phone no: <%= receiptEdit.receiptclientname.phone %></p>
-                    <p>Address: <%= receiptEdit.receiptclientname.address %></p>
-                </div>
+                <p><span class="lbl">Customer's Name:</span> <%= receiptEdit.receiptclientname.clientName %></p>
+                <p><span class="lbl">Phone no:</span> <%= receiptEdit.receiptclientname.phone %></p>
+                <p><span class="lbl">Address:</span> <%= receiptEdit.receiptclientname.address %></p>
             <% } %>
-            
-        
-        
-        <div class="serialinfo">
-            <p>Serial no: <strong><%= receiptEdit.receiptChallannumber %></p></strong>
-            <p>Bill Date:
-                <% 
-                  // Get the current date
-                  const today = new Date();
-              
-                  // Define the formatting options
-                  const options = { weekday: 'short', year: 'numeric', month: 'short', day: '2-digit' };
-              
-                  // Format today's date
-                  const formattedDate = today.toLocaleDateString('en-US', options);
-                %>
-                <%= formattedDate %>
-              </p>
-              
-            
-              
-              </div>
+            </div>
+            <div class="serialinfo">
+                <p>Serial no: <strong><%= receiptEdit.receiptChallannumber %></strong></p>
+                <p>Bill Date: <%= new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) %></p>
+            </div>
         </div>
 
+        <% // Indian number format for money: 1,09,940 or 1,170.5
+           const money = n => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); %>
         <table>
             <thead>
                 <tr>
@@ -359,7 +249,7 @@
                           <td>
                             
                             <% var bb =  item.Quantity * item.rent * (daysDifference+1) %>
-   <%= parseFloat(bb).toFixed(2) %>
+   <%= money(bb) %>
 
     <% final += bb; %>
                           </td>
@@ -488,7 +378,7 @@
     <% var bb =  item.rent*workingquantity*(days+1) %> <% } else { %>
       <% var bb =  item.rent*workingquantity*(days) %> <% } %> 
 
-    <%= bb %>
+    <%= money(bb) %>
     <% final += bb; %>
     <% if (i < item.onngoing.length) { %>
       <% workingquantity -= item.onngoing[i].quantity %>
@@ -606,14 +496,14 @@
                     </td>
                     <td>
                       <% var bb = item.rentpersetfarma * item.noofsetsfarma * (daysDifference + 1) %>
-                      <%= bb %>
+                      <%= money(bb) %>
                       <% final += bb; %>
                     </td>
                   </tr> 
                   <% } else if (totalin > 0) { %>
                     <% 
                       var checkno;
-                      if (totalin == item.Quantity) {
+                      if (totalin == item.noofsetsfarma) {
                         checkno = item.onngoing.length;
                       } else {
                         checkno = item.onngoing.length + 1;
@@ -724,7 +614,7 @@
     <% var bb =  item.rentpersetfarma*workingquantity*(days+1) %> <% } else { %>
       <% var bb =  item.rentpersetfarma*workingquantity*(days) %> <% } %> 
 
-    <%= bb %>
+    <%= money(bb) %>
     <% final += bb; %>
     <% if (i < item.onngoing.length) { %>
       <% workingquantity = workingquantity - item.onngoing[i].noofsetsfarma %>
@@ -885,12 +775,12 @@
      <% 
      
     
-        bb = item.rentmultipledayscaffolding;
+        bb = item.rentmultipledayscaffolding * item.quantityscaffolding;   // package x sets
      
     
     %>
     <td>
-      <%= bb %><% final += bb; %>
+      <%= money(bb) %><% final += bb; %>
     </td>
     
     
@@ -929,7 +819,7 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
         <%= formattedDate1 %>
     </td>
 
-    <% if(totalDays <= item.numberofdaysscaffolding){ %>
+    <% if(totalDays <= item.numberofdayscaffolding){ %>
 
         <td>
             <%= formattedReturnDate %>
@@ -944,15 +834,15 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
         </td>
 
         <td>
-            <%= item.rentmultipledaysscaffolding %>
+            <%= item.rentmultipledayscaffolding %>
         </td>
 
         <td>
             <%
-                bb = item.rentmultipledaysscaffolding;
+                bb = item.rentmultipledayscaffolding * item.quantityscaffolding;   // package x sets
                 final += bb;
             %>
-            <%= bb %>
+            <%= money(bb) %>
         </td>
 
     <% } else { %>
@@ -988,10 +878,11 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
 
         <td>
             <%
-                bb = item.rentmultipledayscaffolding*item.quantityscaffolding*item.numberofdayscaffolding ;
+                // Package = minimum charge for the package days (per set); extra days are billed on the next row
+                bb = item.rentmultipledayscaffolding * item.quantityscaffolding;   // package x sets
                 final += bb;
             %>
-            <%= bb %>
+            <%= money(bb) %>
         </td>
 
 </tr>
@@ -1070,7 +961,7 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
             final += bb;
         %>
 
-        <%= bb %>
+        <%= money(bb) %>
 
     </td>
 
@@ -1080,7 +971,7 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
 
 <% } %>
        
-    <% if(daysDifference+1 >= item.numberofdayscaffolding && item.returnscaffolding.length == 0 ) { %>
+    <% if(daysDifference+1 > item.numberofdayscaffolding && item.returnscaffolding.length == 0 ) { %>
         <tr>
           <td>
             <%= b %><% b++ %> 
@@ -1138,14 +1029,14 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
      <% 
      
       if (daysDifference + 1 <= item.numberofdayscaffolding) { 
-        bb = item.rentmultipledayscaffolding;
+        bb = item.rentmultipledayscaffolding * item.quantityscaffolding;   // package x sets
       } else { 
         bb = item.rateafterdayscaffolding * item.quantityscaffolding * (daysDifference - item.numberofdayscaffolding + 1);
       }
     
     %>
     <td>
-      <%= bb %><% final += bb; %>
+      <%= money(bb) %><% final += bb; %>
     </td>
     
     
@@ -1246,14 +1137,14 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
    <% 
    
     if (daysDifference + 1 <= item.numberofdayscaffolding) { 
-      bb = item.rentmultipledayscaffolding;
+      bb = item.rentmultipledayscaffolding * item.quantityscaffolding;   // package x sets
     } else { 
       bb = item.rateafterdayscaffolding * item.quantityscaffolding * (daysDifference - 1);
     }
   
   %>
   <td>
-    <%= bb %><% final += bb; %>
+    <%= money(bb) %><% final += bb; %>
   </td>
   
   
@@ -1309,7 +1200,7 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
             if (index > 0) {
                 combinedString += " + ";
             }
-            combinedString += itemmm.additionalchargesName + " (Rs " + itemmm.additionalchargesCost + ")";
+            combinedString += itemmm.additionalchargesName + " (Rs " + money(itemmm.additionalchargesCost) + ")";
             totalCost += parseFloat(itemmm.additionalchargesCost); // Assuming additionalchargesCost is a number or can be parsed as a float
         });
     
@@ -1321,7 +1212,7 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
           <td></td>
             <td colspan="6">Additional charges :  <%= combinedString %></td>
            
-            <td> <%= totalCost %></td>
+            <td> <%= money(totalCost) %></td>
         </tr>
     <% } %>
     
@@ -1335,7 +1226,7 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
         <td></td>
         
           <td><strong>Total:</strong></td>
-     <td id="totalinout"><%= parseFloat(final).toFixed(2) %></td>
+     <td id="totalinout">₹ <%= money(final) %></td>
 
           
       </tr>
@@ -1351,38 +1242,15 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
     </tbody>
             
         </table>
+        <div class="legend"><span>Red end date</span> = item is still with the customer; rent is counted till today.</div>
         <% let totalAmount = 0; %>
 
        
-        <style>
-            .flex {
-                display: flex;
-                
-                align-items: center;
-                
-            }
-            .checc {
-               margin-top:20px;
-                 margin-left: 220px;
-                
-            }
-            .sign {
-                 margin-top: 50px;
-                
-            }
-        .Advance{
-            margin-top: 10px;
-            font-size: 21px;
-            
-         
-        }
-           
-        </style>
         
         <div class="flex">
             <div class="Advance">    <% final = Math.round(final); %>
          
-            <p><strong>TOTAL Rent till date :</strong> Rs <%= Math.round(final) %></p>
+            <p><strong>TOTAL Rent till date :</strong> Rs <%= money(Math.round(final)) %></p>
 
 
                     <p><span id="result">Result will be displayed here</span></p>
@@ -1395,57 +1263,35 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
                             <% totalAmount -= item.amount; %>
                         <% } %>
                     <% }); %>
-                     <!-- Toggle Checkbox -->
-<div class="no-print" style="margin-bottom: 10px;">
-  <input type="checkbox" id="toggleSecurity" checked>
-  <label for="toggleSecurity">Hide Security/Advance</label>
-</div>
-
 
 <div id="securitySection" class="print-visible">
-  <h3>Security/Advance: ₹ <%= totalAmount %></h3>
+  <h3>Security/Advance: ₹ <%= money(totalAmount) %></h3>
   <% let pendingAmount = final - totalAmount; %>
 
   <% if (pendingAmount > 0) { %>
-    <h3>Amount Payable (after Advance): ₹ <%= pendingAmount %></h3>
+    <h3>Amount Payable (after Advance): ₹ <%= money(pendingAmount) %></h3>
   <% } else if (pendingAmount < 0) { %>
-    <h3>Refundable Balance to Customer: ₹ <%= Math.abs(pendingAmount) %></h3>
+    <h3>Refundable Balance to Customer: ₹ <%= money(Math.abs(pendingAmount)) %></h3>
   <% } else { %>
     <h3>No Pending Amount. All Settled</h3>
   <% } %>
 </div>
 
 
-<!-- CSS to Hide Elements during Print -->
-<style>
-  @media print {
-    .no-print {
-      display: none !important;
-    }
-
-    #securitySection {
-      display: none !important;
-    }
-
-    #securitySection.print-visible {
-      display: block !important;
-    }
-  }
-</style>
 
 
 <script>
   document.getElementById('toggleSecurity').addEventListener('change', function () {
     const section = document.getElementById('securitySection');
-
-    if (this.checked) {
-      section.style.display = 'block';
-      section.classList.add('print-visible');
-    } else {
-      section.style.display = 'none';
-      section.classList.remove('print-visible');
-    }
+    section.style.display = this.checked ? '' : 'none';
+    section.classList.toggle('print-visible', this.checked);
   });
+  (function () {
+    const title = document.getElementById('billToggle'), sw = document.getElementById('runningBill');
+    const set = running => { title.textContent = running ? 'Running Bill' : 'Final Bill'; sw.checked = running; };
+    sw.addEventListener('change', () => set(sw.checked));
+    title.addEventListener('click', () => set(title.textContent === 'Final Bill'));
+  })();
 </script>
 
 
@@ -1479,7 +1325,7 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
         
         document.addEventListener('DOMContentLoaded', function () {
         var totalAmount = <%= final %> ;
-        document.getElementById('result').textContent = 'Rupees ' + inWords(totalAmount) + ' Only ';
+        document.getElementById('result').textContent = 'Rupees ' + (inWords(Math.abs(totalAmount)) || 'Zero') + ' Only';
     });
     </script>
 </body>
