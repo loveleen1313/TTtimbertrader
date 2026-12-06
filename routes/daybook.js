@@ -19,6 +19,10 @@ const daybookSchema = new mongoose.Schema({
   },
 });
 
+// Keep the daybook to the last 3 months: MongoDB deletes each entry automatically
+// 90 days after its Dateandtimedaybook (checked about once a minute by the database).
+daybookSchema.index({ Dateandtimedaybook: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
+
 const Daybook = mongoose.model('Daybook', daybookSchema);
 
 module.exports = Daybook;

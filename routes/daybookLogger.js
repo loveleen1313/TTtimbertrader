@@ -1,0 +1,221 @@
+// =====================================================================
+//  Daybook recorder
+//  Writes one Daybook entry for every successful change made through the
+//  routes listed below (who did it, what, which receipt/client, when).
+//  Routes that already write their own Daybook entry are not listed here,
+//  so nothing is recorded twice.
+// =====================================================================
+
+const Daybook = require('./daybook');
+const ttreceipt = require('./reciept');
+const moneyinandout = require('./moneyinandout');
+const Labour = require('./Labour');
+const productModel = require('./product');
+const Client = require('./client');
+const todo = require('./todo');
+const transport = require('./transport');
+const buyitem = require('./buyitem');
+const Sale = require('./Sale');
+const pooja = require('./pooja');
+const generalout = require('./generalout');
+const farmaout = require('./farmaout');
+const scaffoldingout = require('./scaffoldingout');
+const scaffoldingin = require('./scaffoldingin');
+const returnitem = require('./returnitem');
+const farmain = require('./farmain');
+
+// ---------- small helpers ----------
+const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+const first = v => (Array.isArray(v) ? v[0] : v);
+const list = v => (Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v]);
+const filled = v => list(v).filter(x => String(x).trim() !== '');
+const safe = fn => async (...a) => { try { return await fn(...a); } catch (e) { return ''; } };
+
+// "TT/7023 (Gulshan Kumar)"
+const receiptLabel = r => {
+  if (!r) return '';
+  const name = r.receiptclientname && r.receiptclientname.clientName;
+  return (r.receiptChallannumber || 'receipt') + (name ? ' (' + name + ')' : '');
+};
+const receiptById = safe(async id => receiptLabel(await ttreceipt.findById(id).select('receiptChallannumber receiptclientname').populate('receiptclientname', 'clientName').lean()));
+const receiptWith = (field) => safe(async id => receiptLabel(await ttreceipt.findOne({ [field]: id }).select('receiptChallannumber receiptclientname').populate('receiptclientname', 'clientName').lean()));
+const nameOf = (Model, field) => safe(async id => { const d = await Model.findById(id).select(field).lean(); return d ? String(d[field] || '') : ''; });
+
+const moneyInfo = safe(async id => {
+  const m = await moneyinandout.findById(id).lean();
+  if (!m) return '';
+  const r = m.receipt ? await receiptById(m.receipt) : '';
+  return inr(m.amount) + ' ' + (m.inandout == 1 ? 'in' : 'out') + (m.comment ? ' "' + m.comment + '"' : '') + (r ? ' · ' + r : '');
+});
+
+// ---------- what each route did ----------
+// text: what happened   ctx(req): extra detail   before: look up ctx before the change (needed for deletes)
+const A = {
+  // Receipts
+  'GET /deletereceipt/:id': { text: 'Receipt deleted', before: true, ctx: req => receiptById(req.params.id) },
+  'POST /receipt/:id/toggle-pin': { text: 'Receipt pin changed', ctx: req => receiptById(req.params.id) },
+  'POST /editdatereceipt/:id': { text: 'Receipt date changed', ctx: async req => (await receiptById(req.params.id)) + (req.body.receiptDate ? ' → ' + req.body.receiptDate : '') },
+  'POST /Attachorderno/:id': { text: 'Attach order no. set', ctx: async req => (await receiptById(req.params.id)) + ' → ' + (req.body.Attachorderno || '') },
+  'PUT /updateComment/:id': { text: 'Receipt comment changed', ctx: async req => (await receiptById(req.params.id)) + (req.body.comment ? ': "' + req.body.comment + '"' : '') },
+  'POST /clearorder/:id': { text: 'Receipt cleared (account closed)', ctx: async req => (await receiptById(req.params.id)) + (req.body.Finalamount ? ' · final ' + inr(req.body.Finalamount) : '') + (req.body.modeofpayment ? ' · ' + req.body.modeofpayment : '') },
+  'GET /undoclear/:id': { text: 'Receipt clear undone (reopened)', ctx: req => receiptById(req.params.id) },
+  'GET /addtosorted/:id': { text: 'Receipt moved to Sorted', ctx: req => receiptById(req.params.id) },
+  'POST /savedropbox/:id': { text: 'Receipt moved to Dropbox', ctx: req => receiptById(req.params.id) },
+  'POST /api/flag/:id': { text: 'Receipt flag changed', ctx: async req => (await receiptById(req.params.id)) + ' → ' + (req.body.flag === 'on' ? 'flagged' : 'unflagged') },
+  'POST /saveflag/:id': { text: 'Receipt flag saved', ctx: async req => (await receiptById(req.params.id)) + (req.body.flagactual ? ': "' + req.body.flagactual + '"' : '') },
+  'POST /toggleFlag/:id': { text: 'Receipt flag changed', ctx: req => receiptById(req.params.id) },
+  'POST /toggleMaterialReceived/:id': { text: 'Material received changed', ctx: req => receiptById(req.params.id) },
+  'POST /update-material-settlement/:id': { text: 'Material settlement updated', ctx: async req => (await receiptById(req.params.id)) + (req.body.materialSettlementType ? ' → ' + req.body.materialSettlementType : '') + (req.body.materialSettlementAmount ? ' ' + inr(req.body.materialSettlementAmount) : '') },
+  'POST /transport/:id/toggle': { text: 'Transport status changed', ctx: async req => (await receiptById(req.params.id)) + ' → ' + (req.body.transportColor === 'red' ? 'pending' : req.body.transportColor === 'green' ? 'done' : 'off') },
+  'POST /api/update-transportinfo/:id': { text: 'Transport chosen', ctx: async req => (await receiptById(req.params.id)) + ' → ' + (req.body.transportinfo || '') },
+  'POST /saveetransport/:id': { text: 'Transport details saved', ctx: req => receiptById(req.params.id) },
+  'POST /savePhoneCall/:id': { text: 'Phone call noted', ctx: async req => (await receiptById(req.params.id)) + (req.body.phonetalk ? ': "' + String(req.body.phonetalk).slice(0, 120) + '"' : '') },
+  'DELETE /delete-phone-call/:id': { text: 'Phone call deleted', before: true, ctx: req => receiptWith('phone')(req.params.id) },
+
+  // New receipts / items out
+  'POST /ttrecipt': { text: 'Receipt created', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') + (filled(req.body['item[]'] || req.body.item).length ? ' · ' + filled(req.body['item[]'] || req.body.item).length + ' item(s)' : '') },
+  'POST /savedata/:id': { text: 'Items added to receipt', ctx: async req => (await receiptById(req.params.id)) + ' · ' + filled(req.body['item[]']).join(', ') },
+  'POST /savescaffolding/:id': { text: 'Scaffolding added to receipt', ctx: async req => (await receiptById(req.params.id)) + ' · ' + filled(req.body['length[]']).map((l, i) => l + "'×" + (list(req.body['height[]'])[i] || '') + "'").join(', ') },
+  'POST /savefarma/:id': { text: 'Farma added to receipt', ctx: async req => (await receiptById(req.params.id)) + ' · ' + filled(req.body['quantityfarma[]']).length + ' line(s)' },
+
+  // Edits of items out
+  'POST /generalupdatee/:id': { text: 'Item edited', ctx: async req => (await receiptWith('generalitemreceipt')(req.params.id)) + ' · ' + (first(req.body['item[]']) || '') + ' qty ' + (first(req.body['quantity[]']) || '') + ' @ ' + (first(req.body['rent[]']) || '') },
+  'POST /saveupdatefarma/:id': { text: 'Farma edited', ctx: req => receiptWith('farmaitemreceipt')(req.params.id) },
+  'POST /updatescaffolding/:id': { text: 'Scaffolding edited', ctx: async req => (await receiptWith('scaffoldingitemreceipt')(req.params.id)) + ' · ' + (first(req.body['quantityscaffolding[]']) || '') + ' set(s), package ' + inr(first(req.body['ratemultipledayscaffolding[]'])) + ' for ' + (first(req.body['numberofdaysscaffolding[]']) || '?') + ' days, then ' + inr(first(req.body['Rentafterdaysscaffolding[]'])) + '/day' },
+
+  // Deletes of items out
+  'GET /deletegeneral/:id': { text: 'Item deleted from receipt', before: true, ctx: async req => (await receiptWith('generalitemreceipt')(req.params.id)) + ' · ' + (await nameOf(generalout, 'itemoutname')(req.params.id)) },
+  'GET /deletefarma/:id': { text: 'Farma deleted from receipt', before: true, ctx: req => receiptWith('farmaitemreceipt')(req.params.id) },
+  'GET /deletescaffolding/:id': { text: 'Scaffolding deleted from receipt', before: true, ctx: req => receiptWith('scaffoldingitemreceipt')(req.params.id) },
+
+  // Returns
+  'POST /savereturngeneralitem/:id': { text: 'Items returned', ctx: async req => (await receiptById(req.params.id)) + ' · ' + list(req.body['itemname[]']).map((n, i) => [n, list(req.body['quantity[]'])[i]]).filter(x => Number(x[1]) > 0).map(x => x[0] + ' ' + x[1]).join(', ') },
+  'POST /savereturnfarmaitem/:id': { text: 'Farma returned', ctx: async req => (await receiptById(req.params.id)) + ' · ' + list(req.body['quantity[]']).filter(q => Number(q) > 0).reduce((s, q) => s + Number(q), 0) + ' set(s)' },
+  'POST /saveScaffoldingReturn/:id': { text: 'Scaffolding returned', ctx: async req => (await receiptById(req.params.id)) + ' · ' + list(req.body['quantity[]']).filter(q => Number(q) > 0).reduce((s, q) => s + Number(q), 0) + ' set(s)' + (req.body.datetimeshow ? ' on ' + req.body.datetimeshow.replace('T', ' ') : '') },
+  'POST /savereturnscaffoldingitem/:id': { text: 'Scaffolding pieces returned', ctx: req => receiptById(req.params.id) },
+  'GET /deletegeneralitem/:id': { text: 'Item return deleted', before: true, ctx: safe(async req => { const r = await returnitem.findById(req.params.id).select('Itemname quantity receipt').lean(); return r ? (await receiptById(r.receipt)) + ' · ' + (r.Itemname || '') + ' ' + (r.quantity || '') : ''; }) },
+  'GET /deletefarmaitem/:id': { text: 'Farma return deleted', before: true, ctx: safe(async req => { const r = await farmain.findById(req.params.id).select('noofsetsfarma receipt').lean(); return r ? (await receiptById(r.receipt)) + ' · ' + (r.noofsetsfarma || '') + ' set(s)' : ''; }) },
+  'GET /scaffolding/delete/:id': { text: 'Scaffolding return deleted', before: true, ctx: safe(async req => { const r = await scaffoldingin.findById(req.params.id).select('parentOut quantityscaffolding').lean(); return r ? (await receiptWith('scaffoldingitemreceipt')(r.parentOut)) + ' · ' + (r.quantityscaffolding || '') + ' set(s)' : ''; }) },
+
+  // Extra charges
+  'POST /updateadditionalcharges/:id': { text: 'Extra charges added', ctx: async req => (await receiptById(req.params.id)) + ' · ' + list(req.body['Additionalchargesname[]']).map((n, i) => n + ' ' + inr(list(req.body['AdditionalchargesAmount[]'])[i])).join(', ') },
+  'POST /editCHANGEadditionalcharges/:id': { text: 'Extra charge edited', ctx: async req => (await receiptWith('additionalcharges')(req.params.id)) + (req.body.additionalchargesName ? ' · ' + req.body.additionalchargesName + ' ' + inr(req.body.additionalchargesCost) : '') },
+
+  // Money
+  'POST /addtransactiondashboard': { text: 'Money entry added (dashboard)', ctx: async req => inr(req.body.amounttr) + ' ' + (req.body.itemCategory === '0' ? 'out' : 'in') + ' · ' + (req.body.transactionType || '') + ' · ' + (req.body.modeofpayment || 'cash') + (req.body.comment ? ' · "' + req.body.comment + '"' : '') },
+  'POST /api/money/:id/undo': { text: 'Money entry undone', before: true, ctx: req => moneyInfo(req.params.id) },
+  'POST /editmoney/:id': { text: 'Money entry edited', ctx: async req => (await moneyInfo(req.params.id)) },
+  'GET /deletemoney/:id': { text: 'Money entry deleted', before: true, ctx: req => moneyInfo(req.params.id) },
+  'GET /deletemoney/:productId/:receiptId': { text: 'Money entry deleted from receipt', before: true, ctx: req => moneyInfo(req.params.productId) },
+  'POST /addtransactionlabour/:moneytransaction': { text: 'Labour payment / advance added', ctx: async req => (await nameOf(Labour, 'name')(req.params.moneytransaction)) + ' · ' + inr(req.body.amounttr) + (req.body.comment ? ' · "' + req.body.comment + '"' : '') },
+
+  // Sales and purchases
+  'POST /sale': { text: 'Sale bill created', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') + ' · ' + filled(req.body['item[]']).length + ' item(s)' },
+  'POST /client/:id/update': { text: 'Sale bill customer edited', ctx: async req => req.body.name || '' },
+  'GET /deleteclient/:id': { text: 'Sale bill deleted', before: true, ctx: req => nameOf(Sale, 'name')(req.params.id) },
+  'POST /buy': { text: 'Purchase saved', ctx: async req => (req.body.supplier || req.body.supplierName || '') + ' · ' + filled(req.body['item[]']).length + ' item(s)' },
+  'POST /buy/:id/add-payment': { text: 'Purchase payment added', ctx: async req => (await nameOf(buyitem, 'supplier')(req.params.id)) + ' · ' + inr(req.body.paymentAmount) + ' ' + (req.body.paymentMode || '') },
+  'POST /editbuy/:id': { text: 'Purchase edited', ctx: req => nameOf(buyitem, 'supplier')(req.params.id) },
+  'GET /deletebuy/:id': { text: 'Purchase deleted', before: true, ctx: req => nameOf(buyitem, 'supplier')(req.params.id) },
+
+  // Clients
+  'POST /ttclient': { text: 'Client added', ctx: async req => [req.body.clientName, req.body.phone].filter(Boolean).join(' · ') },
+  'POST /saveclient/:id': { text: 'Client edited', ctx: async req => req.body.clientName || (await nameOf(Client, 'clientName')(req.params.id)) },
+
+  // Labour / staff
+  'POST /newlabour': { text: 'Labour added', ctx: async req => [req.body.labourname, req.body.phno].filter(Boolean).join(' · ') },
+  'POST /updatelabour/:id': { text: 'Labour edited', ctx: async req => req.body.clientName || (await nameOf(Labour, 'name')(req.params.id)) },
+  'GET /deleteemployee/:id/': { text: 'Labour deleted', before: true, ctx: req => nameOf(Labour, 'name')(req.params.id) },
+
+  // Stock / products
+  'POST /ttproduct': { text: 'Product added', ctx: async req => req.body.itemName || '' },
+  'POST /edit/:id': { text: 'Product edited', ctx: async req => (req.body.itemName || (await nameOf(productModel, 'itemName')(req.params.id))) + (req.body.WorkingQuantity !== undefined ? ' · working qty ' + req.body.WorkingQuantity : '') },
+  'GET /deleteitem/:id': { text: 'Product deleted', before: true, ctx: req => nameOf(productModel, 'itemName')(req.params.id) },
+  'POST /poojaproduct': { text: 'Pooja item added', ctx: async req => req.body.itemName || '' },
+  'POST /editpoojaitem/:id': { text: 'Pooja item edited', ctx: async req => req.body.itemName || (await nameOf(pooja, 'Itemname')(req.params.id)) },
+  'GET /deletepoojaitem/:id': { text: 'Pooja item deleted', before: true, ctx: req => nameOf(pooja, 'Itemname')(req.params.id) },
+
+  // Transport list
+  'POST /savetransport': { text: 'Transport added', ctx: async req => [req.body.transportName, req.body.phoneNumber, req.body.plateNumber].filter(Boolean).join(' · ') },
+  'GET /deletetransportoffice/:id/': { text: 'Transport deleted', before: true, ctx: req => nameOf(transport, 'name')(req.params.id) },
+
+  // To-do
+  'POST /savetodo': { text: 'To-do added', ctx: async req => req.body.todoactual || '' },
+  'POST /updatetodo/:id': { text: 'To-do updated', ctx: async req => req.body.todoactual || (await nameOf(todo, 'work')(req.params.id)) },
+  'POST /movetodo/:id': { text: 'To-do moved', ctx: req => nameOf(todo, 'work')(req.params.id) },
+  'GET /deletetodoitem/:id': { text: 'To-do deleted', before: true, ctx: req => nameOf(todo, 'work')(req.params.id) },
+
+  // Older receipt forms that are still linked from some pages
+  'POST /ttrecipt2': { text: 'Receipt saved (old form 2)', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') },
+  'POST /recipt': { text: 'Receipt saved (old form)', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') },
+  'POST /receipt123': { text: 'Receipt saved (form 123)', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') },
+  'POST /receipt12': { text: 'Items saved (form 12)', ctx: async req => filled(req.body['item[]']).join(', ') },
+  'POST /receiptfinal': { text: 'Items saved (final form)', ctx: async req => filled(req.body['item[]']).join(', ') },
+  'POST /receiptfinal2': { text: 'Saved (final form 2)' },
+  'POST /receiptfinal3': { text: 'Farma saved (final form 3)', ctx: async req => filled(req.body['quantityfarma[]']).length + ' line(s)' },
+  'POST /sample': { text: 'Saved (sample form)' },
+  'GET /sample2': { text: 'Sample 2 page used (changes stock)' },
+  'POST /sample2': { text: 'Saved (sample 2 form)' },
+  'POST /sample3': { text: 'Saved (sample 3 form)' },
+  'POST /scaf2': { text: 'Saved (scaffolding form 2)' },
+
+  // Accounts
+  'POST /register': { text: 'New user registered', ctx: async req => req.body.username || '' },
+  'POST /upload': { text: 'File uploaded', ctx: async req => req.body.filecaption || '' }
+};
+
+// Match "/deletemoney/abc/def" to "/deletemoney/:productId/:receiptId" etc.
+const compiled = Object.keys(A).map(key => {
+  const [method, path] = key.split(' ');
+  const names = [];
+  const pattern = '^' + path.replace(/\/$/, '').split('/').map(seg => seg.startsWith(':') ? (names.push(seg.slice(1)), '([^/]+)') : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('/') + '/?$';
+  return { key, method, names, re: new RegExp(pattern, 'i') };
+});
+
+function match(req) {
+  const path = req.path;
+  for (const c of compiled) {
+    if (c.method !== req.method) continue;
+    const m = path.match(c.re);
+    if (m) {
+      const params = {};
+      c.names.forEach((n, i) => { params[n] = decodeURIComponent(m[i + 1]); });
+      return { action: A[c.key], params };
+    }
+  }
+  return null;
+}
+
+module.exports = async function daybookLogger(req, res, next) {
+  const hit = match(req);
+  if (!hit) return next();
+
+  const { action, params } = hit;
+  const view = { params, get body() { return req.body || {}; } };   // read the form when needed (file uploads fill it later)
+  let ctxPromise = null;
+  const runCtx = () => (action.ctx ? Promise.resolve(action.ctx(view)).catch(() => '') : Promise.resolve(''));
+
+  // For deletes, read what is being deleted before it is gone
+  if (action.before) {
+    try { ctxPromise = Promise.resolve(await runCtx()); } catch (e) { ctxPromise = Promise.resolve(''); }
+  }
+
+  res.on('finish', async () => {
+    try {
+      if (res.statusCode >= 400) return;                       // only successful changes
+      if (/[?&]txn=(invalid|error)/.test(res.get('Location') || '')) return;
+      const ctx = String(await (ctxPromise || runCtx()) || '').replace(/\s+/g, ' ').replace(/^ · | · $/g, '').trim();
+      await Daybook.create({
+        daybookinandout: action.text + (ctx ? ': ' + ctx : ''),
+        Dateandtimedaybook: new Date(),   // real time, same as the existing login / access entries
+        maker: (req.user && req.user.username) || 'unknown'
+      });
+    } catch (e) {
+      console.error('Daybook log failed for', req.method, req.path, e.message);
+    }
+  });
+
+  next();
+};
+
+module.exports.actions = A;

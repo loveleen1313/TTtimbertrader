@@ -1,5 +1,7 @@
 var express = require('express');
 var router = express.Router();
+// Records every successful change in the Daybook (who, what, which receipt, when)
+router.use(require('./daybookLogger'));
 const userModel = require('./users');
 const postModel = require('./post');
 const productModel = require('./product');
@@ -3739,17 +3741,19 @@ router.get('/changetodoitem/:id', async (req, res) => {
 
 
 
-router.get('/correctscaffolding/:id', async (req, res) => {
+router.get('/correctscaffolding/:id', isLoggedIn, async (req, res) => {
   try {
     const receiptId = req.params.id;
 
-    // Use the correct field to query for the existing product
-    const scaffoldingEdit = await scaffoldingout.findOne({ _id: receiptId });
-
+    // The scaffolding entry, and the receipt it belongs to (for the heading and back links)
+    const [scaffoldingEdit, parentReceipt] = await Promise.all([
+      scaffoldingout.findOne({ _id: receiptId }),
+      ttreceipt.findOne({ scaffoldingitemreceipt: receiptId }).select('receiptChallannumber').lean()
+    ]);
 
     if (scaffoldingEdit) {
-      res.render('updatescaffolding', { scaffoldingEdit }); // Pass the product information as an object
-    } 
+      res.render('updatescaffolding', { scaffoldingEdit, parentReceipt, saved: req.query.saved === '1' });
+    }
     else
      {
       res.status(404).send('Product not found');
@@ -5028,7 +5032,7 @@ router.post('/saveetransport/:id', async (req, res) => {
 
 
 
-router.post('/updatescaffolding/:id', async (req, res) => {
+router.post('/updatescaffolding/:id', isLoggedIn, async (req, res) => {
 
   const session = await mongoose.startSession();
 
@@ -5329,7 +5333,7 @@ router.post('/updatescaffolding/:id', async (req, res) => {
 
     });
 
-    res.redirect(`/correctscaffolding/${receiptId}`);
+    res.redirect(`/correctscaffolding/${receiptId}?saved=1`);
 
   } catch (error) {
 

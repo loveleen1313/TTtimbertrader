@@ -2,7 +2,6 @@
 
     <title>ITEM Database</title>
 
-    <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
 
     <link rel='stylesheet' href='/stylesheets/receipt.css' />
 
@@ -652,404 +651,171 @@ input[type="submit"]:hover {
 
 
 
-<main class="table">
-
-  <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
-
-  <section class="table__header">
-
-      <h1>Receipt No: #TT/1313</h1>      &#x20;
-
-  </section>
-
-
-
-  <section class="table__body">
-
-
-
-    <div class="header-container">
-
-      <h1>Scaffolding items</h1>
-
-
-
-    </div>
-
-
-
-
-
-
-
-    <form action="/updatescaffolding/<%= scaffoldingEdit._id %>" method="POST">
-
-
-
-
-
-
-
-
-
-    <div id="form-rows">
-
-       <div class="form-row">
-
-
-
-         <div id="linehorizontal" class="flex-container">
-
-          <div id="Wrapper">
-
-            <label for="length">Length:</label>
-
-            <input type="text" name="length[]" value="<%= scaffoldingEdit.lengthoutscaffolding %>">
-
-          </div>
-
-
-
-
-
-           <div id="Wrapper">
-
-           <label for="height">Height:</label>
-
-           <input type="text" name="height[]" value="<%= scaffoldingEdit.heightoutscaffolding %>" >
-
-           </div>
-
-           <%
-
-           const dateObj = new Date(scaffoldingEdit.Dateandtimescaffolding);
-
-
-
-           // Manually format the date to 'YYYY-MM-DDTHH:MM' without timezone conversion
-
-           const year = dateObj.getFullYear();
-
-           const month = ('0' + (dateObj.getMonth() + 1)).slice(-2); // Ensure 2 digits for month
-
-           const day = ('0' + dateObj.getDate()).slice(-2); // Ensure 2 digits for day
-
-           const hours = ('0' + dateObj.getHours()).slice(-2); // Ensure 2 digits for hours
-
-           const minutes = ('0' + dateObj.getMinutes()).slice(-2); // Ensure 2 digits for minutes
-
-
-
-           const formattedDateTime = `${year}-${month}-${day}T${hours}:${minutes}`; // Format as YYYY-MM-DDTHH:MM
-
-         %>
-
-
-
-         <div id="Wrapper">
-
-           <label for="datetime">Date and Time:</label>
-
-           <input type="datetime-local" id="datetimee" name="datetimee[]" value="<%= formattedDateTime %>">
-
-         </div>
-
-
-
-
-
-
-
-           <div id="Wrapper">
-
-           <label for="quantityscaffolding">Quantity:</label>
-
-           <input type="number" name="quantityscaffolding[]" value="<%= scaffoldingEdit.quantityscaffolding %>">
-
-           </div>
-
-
-
-        <div id="Wrapper">
-
-         <label for="breadthscaffolding">Breadth:</label>
-
-         <input type="number" name="breadthscaffolding[]" value="<%= scaffoldingEdit.breadthscaffolding %>">
-
-      </div>
-
-       </div>
-
-
-
-
-
-       <div id="linehorizontal" class="flex-container">
-
-
-
-        <div id="Wrapper">
-
-         <label for="ratemultipledayscaffolding">Rate (multiple days):</label>
-
-         <input type="number" name="ratemultipledayscaffolding[]" value="<%= scaffoldingEdit.rentmultipledayscaffolding %>">
-
-      </div> <div id="Wrapper">
-
-
-
-         <label for="numberofdaysscaffolding">No of Days:</label>
-
-         <input type="number" name="numberofdaysscaffolding[]"value="<%= scaffoldingEdit.numberofdayscaffolding %>" >
-
-
-
-         </div><div id="Wrapper">
-
-         <label for="Rentafterdaysscaffolding">Rate (after days):</label>
-
-         <input type="number" name="Rentafterdaysscaffolding[]" value="<%= scaffoldingEdit.rateafterdayscaffolding %>">
-
-         </div>
-
-
-
-         <div id="options-container">
-
-
-
-           <div id="checkbox-container">
-
-
-
-             <div class="checkbox-row">
-
-              <div class="checkbox-item">
-
-                <input type="checkbox" id="Labourup" name="Labourup[]" class="checkbox-input" <%= scaffoldingEdit.labourfitting ? 'checked' : '' %> >
-
-                <label for="Labourup">Include Labour up</label>
-
-              </div>
-
-
-
-
-
-
-
-               <div class="checkbox-item">
-
-                 <input type="checkbox" id="Labourdown" name="Labourdown[]" value="Labourdown"  class="checkbox-input" <%= scaffoldingEdit.labourremoving ? 'checked' : '' %>>
-
-                 <label for="Labourdown">Include Labour down</label>
-
-               </div>
-
-             </div>
-
-
-
-             <div class="checkbox-row">
-
-               <div class="checkbox-item">
-
-                 <input type="checkbox" id="Transportup" name="Transportup[]" value="Transportup"  class="checkbox-input"  <%= scaffoldingEdit.transportgoing ? 'checked' : '' %>>
-
-                 <label for="Transportup">Include Transport up</label>
-
-               </div>
-
-               <div class="checkbox-item">
-
-                 <input type="checkbox" id="Transportdown" name="Transportdown[]" value="Transportdown"  class="checkbox-input"  <%= scaffoldingEdit.transportcoming ? 'checked' : '' %>>
-
-                 <label for="Transportdown">Include Transport down</label>
-
-               </div>
-
-             </div>
-
-
-
-           </div>
-
-
-
-         </div>
-
-</div>
-
-
-
-
-
-<div id="linehorizontal" class="flex-container">
-
-   <div id="Wrapper">
-
-       <label class="stock-label" for="Cuplock10ftscaffolding">Cuplock 10ft:</label>
-
-       <input type="number" name="Cuplock10ftscaffolding[]" value="<%= scaffoldingEdit.cuplock10ftno %>">
-
-     </div>
-
-
-
-
-
-
-
-      <div id="Wrapper">
-
-       <label class="stock-label" for="Cuplock5ftscaffolding">Cuplock 5ft:</label>
-
-       <input type="number" name="Cuplock5ftscaffolding[]" value="<%= scaffoldingEdit.cuplock5ftno %>">
-
-     </div>
-
-
-
-
-
-
-
-         <div id="Wrapper">
-
-           <label class="stock-label" for="Ledger5ftscaffolding">Ledger 5ft:</label>
-
-           <input type="number" name="ledger5ftscaffolding[]" value="<%= scaffoldingEdit.ledger5ftno %>">
-
-         </div>
-
-
-
-         <div id="Wrapper">
-
-            <label class="stock-label" for="Ledger3ftscaffolding">Ledger 3ft:</label>
-
-            <input type="number" name="ledger3ftscaffolding[]" value="<%= scaffoldingEdit.ledger3ftno %>">
-
-          </div>
-
-
-
-         <div id="Wrapper">
-
-           <label class="stock-label" for="Pin">Pin:</label>
-
-           <input type="number" name="pinscaffolding[]" value="<%= scaffoldingEdit.pinscaffoldingno %>">
-
-         </div>
-
-         <!-- Base Jack -->
-         <div id="Wrapper">
-           <label class="stock-label" for="Basejackscaffolding">Base Jack:</label>
-           <input type="number" name="Basejackscaffolding[]" value="<%= scaffoldingEdit.basejackno || 0 %>">
-         </div>
-
-
-
-       </div>
-
-
-
-         <div id="linehorizontal" class="flex-container">
-
-           <div id="Wrapper">
-
-               <label class="stock-label" for="Cuplock8ftscaffolding">Cuplock 8ft:</label>
-
-               <input type="number" name="Cuplock8ftscaffolding[]"  value="<%= scaffoldingEdit.cuplock8ftno %>">
-
-             </div>
-
-
-
-       <div id="Wrapper">
-
-           <label class="stock-label" for="Ledger6.5ftscaffolding">Ledger 6.5ft:</label>
-
-           <input type="number" name="ledger6.5ftscaffolding[]" value="<%= scaffoldingEdit.ledger6ft5inchno %>">
-
-         </div>
-
-
-
-       <div id="Wrapper">
-
-           <label class="stock-label" for="Wheel">Wheel:</label>
-
-           <input type="number" name="wheelscaffolding[]" value="<%= scaffoldingEdit.wheelscaffolding %>" >
-
-         </div>
-
-       <div id="Wrapper">
-
-           <label class="stock-label" for="WoodenChali">Wooden Chali:</label>
-
-           <input type="number" name="Woodernchali[]" value="<%= scaffoldingEdit.woodernchaliscaffolding %>">
-
-         </div>
-
-
-
-
-
-
-
-
-
-       <div id="Wrapper">
-
-           <label class="stock-label" for="SteelChali">Steel Chali:</label>
-
-           <input type="number" name="Steelchali[]" value="<%= scaffoldingEdit.steelchalscaffolding %>">
-
-         </div>
-
-         <!-- Ledger 1.5ft -->
-         <div id="Wrapper">
-           <label class="stock-label" for="ledger1.5ftscaffolding">Ledger 1.5ft:</label>
-           <input type="number" name="ledger1.5ftscaffolding[]" value="<%= scaffoldingEdit.ledger1_5ftno || 0 %>">
-         </div>
-
-
-
-       </div>
-
-         <hr>
-
-
-
-       </div>
-
-     </div>
-
-
-
-      <br><br>
-
-
-
-
-
-      <p id="result"></p>
-
-      <input type="submit" value="Submit">
-
-    </form>
-
-  </section>
-
-
-
-
-
-  </div>
-
+<%
+  const s = scaffoldingEdit;
+  // Date box shows the stored time exactly (stored as wall-clock time marked UTC; saved back the same way)
+  const scDate = new Date(s.Dateandtimescaffolding);
+  const p2 = n => ('0' + n).slice(-2);
+  const scDateValue = isNaN(scDate) ? '' : scDate.getUTCFullYear() + '-' + p2(scDate.getUTCMonth() + 1) + '-' + p2(scDate.getUTCDate()) + 'T' + p2(scDate.getUTCHours()) + ':' + p2(scDate.getUTCMinutes());
+  const scMissing = !(Number(s.numberofdayscaffolding) > 0) || s.rateafterdayscaffolding == null;
+  const v = x => (x === undefined || x === null) ? '' : x;
+  const pieces = [
+    ['Cuplock10ftscaffolding[]', 'Cuplock 10ft', s.cuplock10ftno],
+    ['Cuplock8ftscaffolding[]', 'Cuplock 8ft', s.cuplock8ftno],
+    ['Cuplock5ftscaffolding[]', 'Cuplock 5ft', s.cuplock5ftno],
+    ['ledger6.5ftscaffolding[]', 'Ledger 6.5ft', s.ledger6ft5inchno],
+    ['ledger5ftscaffolding[]', 'Ledger 5ft', s.ledger5ftno],
+    ['ledger3ftscaffolding[]', 'Ledger 3ft', s.ledger3ftno],
+    ['ledger1.5ftscaffolding[]', 'Ledger 1.5ft', s.ledger1_5ftno],
+    ['pinscaffolding[]', 'Pin', s.pinscaffoldingno],
+    ['Basejackscaffolding[]', 'Base Jack', s.basejackno],
+    ['wheelscaffolding[]', 'Wheel', s.wheelscaffolding],
+    ['Woodernchali[]', 'Wooden Chali', s.woodernchaliscaffolding],
+    ['Steelchali[]', 'Steel Chali', s.steelchalscaffolding]
+  ];
+%>
+<main class="table scf-frame">
+  <div class="scf">
+
+    <!-- Header -->
+    <header class="scf-head">
+      <div>
+        <div class="scf-eyebrow">Edit scaffolding</div>
+        <h1 class="scf-title">Receipt <%= parentReceipt ? parentReceipt.receiptChallannumber : '' %></h1>
+        <div class="scf-sub">Scaffolding <%= v(s.lengthoutscaffolding) %>' × <%= v(s.heightoutscaffolding) %>' · <%= v(s.quantityscaffolding) %> set<%= Number(s.quantityscaffolding) === 1 ? '' : 's' %></div>
+      </div>
+      <% if (parentReceipt) { %>
+        <div class="scf-links">
+          <a class="scf-btn" href="/addscaffolding/<%= parentReceipt._id %>">← Back to receipt</a>
+          <a class="scf-btn" href="/print3/<%= parentReceipt._id %>" target="_blank" rel="noopener">View bill</a>
+        </div>
+      <% } %>
+    </header>
+
+    <% if (saved) { %><div class="scf-banner scf-banner--ok">✓ Saved. The bill now uses these values.</div><% } %>
+    <% if (scMissing) { %><div class="scf-banner scf-banner--warn">⚠ <b>No of Days</b> and/or <b>Rate (after days)</b> are missing, so this bill can't be worked out correctly. Fill them in below and press <b>Save changes</b>.</div><% } %>
+
+    <form action="/updatescaffolding/<%= s._id %>" method="POST" class="scf-form" id="scfForm">
+
+      <!-- 1. Details -->
+      <section class="scf-card">
+        <h2><span>1</span> Scaffolding details</h2>
+        <div class="scf-grid scf-grid--5">
+          <label class="scf-field"><span>Length (ft)</span><input type="text" name="length[]" value="<%= v(s.lengthoutscaffolding) %>" required></label>
+          <label class="scf-field"><span>Height (ft)</span><input type="text" name="height[]" value="<%= v(s.heightoutscaffolding) %>" required></label>
+          <label class="scf-field"><span>Breadth (ft)</span><input type="number" step="any" min="0" name="breadthscaffolding[]" value="<%= v(s.breadthscaffolding) %>"></label>
+          <label class="scf-field"><span>Sets (quantity)</span><input type="number" min="0" id="scSets" name="quantityscaffolding[]" value="<%= v(s.quantityscaffolding) %>"></label>
+          <label class="scf-field"><span>Date &amp; time out</span><input type="datetime-local" id="datetimee" name="datetimee[]" value="<%= scDateValue %>"></label>
+        </div>
+      </section>
+
+      <!-- 2. Rent -->
+      <section class="scf-card">
+        <h2><span>2</span> Rent</h2>
+        <div class="scf-grid scf-grid--3">
+          <label class="scf-field"><span>Package rate (₹ per set)</span><input type="number" step="any" min="0" id="scRate" name="ratemultipledayscaffolding[]" value="<%= v(s.rentmultipledayscaffolding) %>"></label>
+          <label class="scf-field"><span>No of Days in package</span><input type="number" min="1" step="1" required id="scDays" name="numberofdaysscaffolding[]" value="<%= v(s.numberofdayscaffolding) %>" class="<%= Number(s.numberofdayscaffolding) > 0 ? '' : 'sc-missing' %>"></label>
+          <label class="scf-field"><span>Rate after days (₹ per set per day)</span>
+            <div class="scf-inline">
+              <input type="number" step="any" min="0" required id="scAfter" name="Rentafterdaysscaffolding[]" value="<%= v(s.rateafterdayscaffolding) %>" class="<%= s.rateafterdayscaffolding == null ? 'sc-missing' : '' %>">
+              <button type="button" class="scf-mini" id="scFill" title="Fill as package rate ÷ No of Days">= package ÷ days</button>
+            </div>
+          </label>
+        </div>
+        <div class="sc-preview" id="scPreview"></div>
+      </section>
+
+      <!-- 3. Labour & transport -->
+      <section class="scf-card">
+        <h2><span>3</span> Labour &amp; transport</h2>
+        <div class="scf-checks">
+          <label><input type="checkbox" name="Labourup[]" value="Labourup" <%= s.labourfitting ? 'checked' : '' %>> Labour up (fitting)</label>
+          <label><input type="checkbox" name="Labourdown[]" value="Labourdown" <%= s.labourremoving ? 'checked' : '' %>> Labour down (removing)</label>
+          <label><input type="checkbox" name="Transportup[]" value="Transportup" <%= s.transportgoing ? 'checked' : '' %>> Transport up (going)</label>
+          <label><input type="checkbox" name="Transportdown[]" value="Transportdown" <%= s.transportcoming ? 'checked' : '' %>> Transport down (coming)</label>
+        </div>
+      </section>
+
+      <!-- 4. Pieces -->
+      <section class="scf-card">
+        <h2><span>4</span> Pieces issued <small>Changing a count adjusts stock automatically</small></h2>
+        <div class="scf-grid scf-grid--6">
+          <% pieces.forEach(function (pc) { %>
+            <label class="scf-field scf-field--piece"><span><%= pc[1] %></span><input type="number" min="0" name="<%= pc[0] %>" value="<%= v(pc[2]) %>" placeholder="0"></label>
+          <% }); %>
+        </div>
+      </section>
+
+      <div class="scf-actions">
+        <% if (parentReceipt) { %><a class="scf-btn" href="/addscaffolding/<%= parentReceipt._id %>">Cancel</a><% } %>
+        <button type="submit" class="scf-save" id="scfSave">Save changes</button>
+      </div>
+    </form>
+  </div>
 </main>
 
+<style>
+  /* Frame: Tailwind's .table class (display: table) pushed this panel off-screen; pin it like other pages */
+  main.table.scf-frame { display: block; right: calc(4vw + 20px); left: auto; overflow: hidden; background: #f4f5fa; backdrop-filter: none; }
+  .scf { height: 100%; overflow-y: auto; padding: 20px 24px 0; font-family: "Poppins", "Segoe UI", sans-serif; color: #1c1b29; }
+  .scf * { box-sizing: border-box; }
+
+  .scf-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .scf-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #5b4ee6; }
+  .scf-title { margin: 2px 0 0; font-size: 22px; font-weight: 700; color: #1c1b29; }
+  .scf-sub { font-size: 13px; color: #5f5d70; }
+  .scf-links { display: flex; gap: 8px; }
+  .scf-btn { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid #d9d8e3; background: #fff; color: #1c1b29; font-size: 13.5px; text-decoration: none; }
+  .scf-btn:hover { border-color: #5b4ee6; color: #5b4ee6; }
+
+  .scf-banner { margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
+  .scf-banner--ok { background: #e6f4ea; color: #137333; border: 1px solid #b7dfc1; }
+  .scf-banner--warn { background: #fff4dc; color: #7a4d00; border: 1px solid #f1d08a; }
+
+  .scf-card { background: #fff; border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 4px 14px rgba(16, 24, 40, .05); }
+  .scf-card h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 15px; font-weight: 600; color: #1c1b29; }
+  .scf-card h2 span { width: 22px; height: 22px; border-radius: 50%; background: #5b4ee6; color: #fff; font-size: 12px; display: grid; place-items: center; }
+  .scf-card h2 small { margin-left: 6px; font-size: 12px; font-weight: 400; color: #8e8ca0; }
+
+  .scf-grid { display: grid; gap: 12px; }
+  .scf-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .scf-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .scf-grid--6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .scf-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .scf-field > span { font-size: 12.5px; font-weight: 500; color: #5f5d70; }
+  .scf .scf-field input {
+    width: 100%; height: 40px; margin: 0; padding: 0 11px;
+    border: 1.5px solid #e1e0ea; border-radius: 9px; background: #fafafd;
+    font: inherit; font-size: 14px; color: #1c1b29; outline: none; box-shadow: none;
+  }
+  .scf .scf-field input:focus { border-color: #5b4ee6; background: #fff; box-shadow: 0 0 0 3px rgba(91, 78, 230, .14); }
+  .scf .scf-field--piece input { text-align: center; font-weight: 600; }
+  .scf .scf-field input.sc-missing { border-color: #f2a600; background: #fffbea; }
+  .scf-inline { display: flex; gap: 6px; }
+  .scf-mini { flex: none; height: 40px; padding: 0 10px; border-radius: 9px; border: 1px solid #5b4ee6; background: #fff; color: #5b4ee6; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .scf-mini:hover { background: #efedff; }
+  .sc-preview { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #f1f0fb; border-left: 4px solid #5b4ee6; font-size: 14px; color: #1c1b29; }
+
+  .scf-checks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .scf-checks label { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1.5px solid #e1e0ea; border-radius: 10px; font-size: 13.5px; cursor: pointer; background: #fafafd; }
+  .scf-checks label:has(input:checked) { border-color: #5b4ee6; background: #efedff; }
+  .scf-checks input { width: 17px; height: 17px; margin: 0; accent-color: #5b4ee6; }
+
+  .scf-actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 10px; margin: 0 -24px; padding: 12px 24px; background: rgba(244, 245, 250, .96); border-top: 1px solid #e1e0ea; }
+  .scf-save { height: 42px; padding: 0 26px; border: 0; border-radius: 10px; background: #5b4ee6; color: #fff; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+  .scf-save:hover { filter: brightness(1.08); }
+  .scf-save:disabled { opacity: .7; cursor: wait; }
+
+  @media (max-width: 1200px) { .scf-grid--5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .scf-grid--6 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .scf-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 768px) {
+    main.table.scf-frame { top: calc(8vh + 6px); left: 88px; right: 0; bottom: 0; width: auto; height: auto; max-height: none; border-radius: 12px 0 0 0; }
+    .scf { padding: 14px 12px 0; }
+    .scf-grid--5, .scf-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .scf-grid--6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .scf-checks { grid-template-columns: 1fr; }
+    .scf-actions { margin: 0 -12px; padding: 10px 12px; }
+  }
+</style>
 
 
 
@@ -1078,7 +844,7 @@ input[type="submit"]:hover {
 
 
 
-    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+
 
 
 
@@ -1091,518 +857,32 @@ input[type="submit"]:hover {
 
 
     <script>
-
-
-
-        let rowCounter = 1;&#x20;
-
-
-
-        function addRow() {
-
-          const formRows = document.getElementById('form-rows');
-
-          const newRow = document.createElement('div');
-
-          newRow.className = 'form-row';
-
-          newRow.innerHTML = `
-
-
-
-          <div id="linehorizontal" class="flex-container">
-
-
-
-            <div id="Wrapper">
-
-            <label for="length">Length:</label>
-
-            <input type="text" name="length[]" >
-
-            </div>
-
-
-
-            <div id="Wrapper">
-
-            <label for="height">Height:</label>
-
-            <input type="text" name="height[]">
-
-            </div>
-
-
-
-             <div id="Wrapper">
-
-            <label for="datetime${rowCounter}">Date and Time:</label>
-
-            <input type="datetime-local" id="datetime${rowCounter}" name="datetime[]" >
-
-            </div>
-
-
-
-            <div id="Wrapper">
-
-            <label for="quantityscaffolding">Quantity:</label>
-
-            <input type="text" name="quantityscaffolding[]" value="1">
-
-            </div>
-
-
-
-            <div id="Wrapper">
-
-              <label for="breadthscaffolding">Breadth:</label>
-
-              <input type="text" name="breadthscaffolding[]" value="3">
-
-            </div>
-
-
-
-            </div>
-
-            <div id="linehorizontal" class="flex-container">
-
-              <div id="Wrapper">
-
-              <label for="ratemultipledayscaffolding">Rate (multiple days):</label>
-
-              <input type="number" name="ratemultipledayscaffolding[]" >
-
-              </div>
-
-
-
-            <div id="Wrapper">
-
-            <label for="numberofdaysscaffolding">No of Days:</label>
-
-            <input type="number" name="numberofdaysscaffolding[]" >
-
-            </div>
-
-
-
-            <div id="Wrapper">
-
-            <label for="Rentafterdaysscaffolding">Rate (after days):</label>
-
-            <input type="number" name="Rentafterdaysscaffolding[]" >
-
-            </div>
-
-
-
-            <div id="options-container">
-
-    <div id="checkbox-container">
-
-
-
-        <div class="checkbox-row">
-
-            <div class="checkbox-item">
-
-                <input type="checkbox" id="Labourup${rowCounter}" name="Labourup[]" value="Labourup" checked class="checkbox-input">
-
-                <label for="Labourup${rowCounter}" class="checkbox-label">Include Labour up</label>
-
-            </div>
-
-            <div class="checkbox-item">
-
-                <input type="checkbox" id="Labourdown${rowCounter}" name="Labourdown[]" value="Labourdown" checked class="checkbox-input">
-
-                <label for="Labourdown${rowCounter}" class="checkbox-label">Include Labour down</label>
-
-            </div>
-
-        </div>
-
-
-
-        <div class="checkbox-row">
-
-            <div class="checkbox-item">
-
-                <input type="checkbox" id="Transportup${rowCounter}" name="Transportup[]" value="Transportup" checked class="checkbox-input">
-
-                <label for="Transportup${rowCounter}" class="checkbox-label">Include Transport up</label>
-
-            </div>
-
-            <div class="checkbox-item">
-
-                <input type="checkbox" id="Transportdown${rowCounter}" name="Transportdown[]" value="Transportdown" checked class="checkbox-input">
-
-                <label for="Transportdown${rowCounter}" class="checkbox-label">Include Transport down</label>
-
-            </div>
-
-        </div>
-
-
-
-    </div>
-
-</div>
-
-
-
-</div>
-
-
-
-            </div>
-
-
-
-
-
-
-
-<div id="linehorizontal" class="flex-container">
-
-<div id="Wrapper">
-
-            <label for="Cuplock10ftscaffolding">Cuplock 10ft:</label>
-
-            <input type="number" name="Cuplock10ftscaffolding[]" >
-
-            </div><div id="Wrapper">
-
-            <label for="Cuplock5ftscaffolding">Cuplock 5ft:</label>
-
-            <input type="number" name="Cuplock5ftscaffolding[]" >
-
-          </div><div id="Wrapper">
-
-            <label for="ledger5ftscaffolding">ledger 5ft:</label>
-
-            <input type="number" name="ledger5ftscaffolding[]" >
-
-          </div><div id="Wrapper">
-
-            <label for="ledger3ftscaffolding">ledger 3ft:</label>
-
-            <input type="number" name="ledger3ftscaffolding[]" >
-
-          </div><div id="Wrapper">
-
-            <label for="pinscaffolding">Pin:</label>
-
-            <input type="number" name="pinscaffolding[]" >
-
-          </div>
-          <div id="Wrapper">
-            <label for="Basejackscaffolding">Base Jack:</label>
-            <input type="number" name="Basejackscaffolding[]">
-          </div>
-          </div>
-
-
-
-<div id="linehorizontal" class="flex-container">
-
-<div id="Wrapper">
-
-            <label for="Cuplock8ftscaffolding">Cuplock 8ft:</label>
-
-            <input type="number" name="Cuplock8ftscaffolding[]" >
-
-            </div><div id="Wrapper">
-
-            <label for="ledger6.5ftscaffolding">ledger 6.5ft:</label>
-
-            <input type="number" name="ledger6.5ftscaffolding[]" >
-
-            </div><div id="Wrapper">
-
-            <label for="wheelscaffolding">Wheel:</label>
-
-            <input type="number" name="wheelscaffolding[]">
-
-          </div><div id="Wrapper">
-
-            <label for="Woodernchali">Woodern chali:</label>
-
-            <input type="number" name="Woodernchali[]" >
-
-          </div><div id="Wrapper">
-
-            <label for="Steelchali">Steel chali:</label>
-
-            <input type="number" name="Steelchali[]" >
-
-          </div>
-          <div id="Wrapper">
-            <label for="ledger1.5ftscaffolding">Ledger 1.5ft:</label>
-            <input type="number" name="ledger1.5ftscaffolding[]">
-          </div>
-          </div>
-
-            <hr>
-
-          `;
-
-          formRows.appendChild(newRow);
-
-
-
-          // Update the new datetime input value
-
-          const newDatetimeInput = newRow.querySelector(`input[type="datetime-local"]`);
-
-          newDatetimeInput.value = getCurrentDateTime();
-
-
-
-          rowCounter++; // Increment the counter for the next ID
-
-        }
-
-
-
-        function deleteRow() {
-
-          const formRows = document.getElementById('form-rows');
-
-          const rows = formRows.getElementsByClassName('form-row');
-
-          if (rows.length > 1) {
-
-            formRows.removeChild(rows[rows.length - 1]);
-
-          }
-
-        }
-
-
-
-        // Add an event listener to calculate amount when input values change
-
-        document.addEventListener('input', function(event) {
-
-          const target = event.target;
-
-          if (target.tagName.toLowerCase() === 'input' && target.type === 'text') {
-
-            calculateAmount(target);
-
-          }
-
-        });
-
-
-
-        function calculateAmount(input) {
-
-          const row = input.closest('.form-row');
-
-          const heightInput = row.querySelector('#Wrapper input[name="height[]"]');
-
-          const lengthInput = row.querySelector('input[name="length[]"]');
-
-          const Cuplock10ftInput = row.querySelector('input[name="Cuplock10ftscaffolding[]"]');
-
-          const Cuplock5ftInput = row.querySelector('input[name="Cuplock5ftscaffolding[]"]');
-
-          const ledger5ftInput = row.querySelector('input[name="ledger5ftscaffolding[]"]');
-
-          const ledger3ftInput = row.querySelector('input[name="ledger3ftscaffolding[]"]');
-
-          const pinInput = row.querySelector('input[name="pinscaffolding[]"]');
-
-
-
-          // Check if both height and length inputs have values
-
-          if (heightInput.value && lengthInput.value) {
-
-            const height = parseFloat(heightInput.value);
-
-            const length = parseFloat(lengthInput.value);
-
-
-
-            var lastDigit = length % 10;
-
-            var lastDigit2 = parseFloat(height) - 5;
-
-
-
-            let cuplock10ft, cuplock5ft, ledger5ft, ledger3ft, pin;
-
-
-
-            if (length % 5 == 0 && height % 5 == 0) {
-
-              if (height % 10 == 0)&#x20;
-
-              {
-
-                cuplock10ft = (((parseFloat(length) / 5) + 1) * 2) * (height / 10);
-
-                pin = (((parseFloat(length) / 5) + 1) * 2) * ((height / 10) - 1);
-
-                console.log(1);
-
-              }&#x20;
-
-
-
-              else if (height % 5 == 0 && height % 10 !== 0)&#x20;
-
-              {
-
-                cuplock10ft = (((parseFloat(length) / 5) + 1) * 2) * ((height-5) / 10);
-
-                cuplock5ft = (((parseFloat(length) / 5) + 1) * 2);
-
-              }
-
-              ledger5ft = ((parseFloat(length) / 5) * 4) * (height / 10);
-
-              ledger3ft = (((parseFloat(length) / 5) * 2) * (height / 10)) + ((height / 10) * 2);
-
-            }  &#x20;
-
-            else if ((lastDigit == 3 || lastDigit == 8) && height % 5 == 0) {
-
-              if (height % 10 == 0) {
-
-                cuplock10ft = ((((parseFloat(length) + 2) / 5) + 1) * 2) * (height / 10);
-
-                pin = (((parseFloat(length) / 5) + 1) * 2) * ((height - 10) / 10);
-
-              }&#x20;
-
-
-
-              else if (height % 5 == 0 && height % 10 !== 0)
-
-              {
-
-                cuplock10ft = ((((parseFloat(length) + 2) / 5) + 1) * 2) * ((height - 5) / 10);
-
-                pin = cuplock10ft;
-
-                cuplock5ft = ((((parseFloat(length) + 2) / 5) + 1) * 2);
-
-              }
-
-              ledger5ft = (((parseFloat(length) - 3) / 5) * 4) * (height / 10);
-
-              var diffe = ((((parseFloat(length) + 2)) / 5) * 4) * (height / 10) - ledger5ft;
-
-              ledger3ft = ((((parseFloat(length) - 3) / 5) * 2) * (height / 10)) + ((height / 10) * 2) + ((height / 10) * 6);
-
-            }&#x20;
-
-            else if (length % 6.5 == 0 && length !== 65) {
-
-              cuplock10ft = (((parseFloat(length) / 6.5) + 1) * 2) * (lastDigit2 / 10);
-
-            }
-
-
-
-            Cuplock10ftInput.value = isNaN(cuplock10ft) ? '' : cuplock10ft;
-
-    Cuplock5ftInput.value = isNaN(cuplock5ft) ? '' : cuplock5ft;
-
-    ledger5ftInput.value = isNaN(ledger5ft) ? '' : ledger5ft;
-
-    ledger3ftInput.value = isNaN(ledger3ft) ? '' : ledger3ft;
-
-    pinInput.value = isNaN(pin) ? '' : pin;
-
-  }
-
-   else {
-
-
-
-    Cuplock10ftInput.value = '';
-
-    Cuplock5ftInput.value = '';
-
-    ledger5ftInput.value = '';
-
-    ledger3ftInput.value = '';
-
-    pinInput.value = '';
-
-  }
-
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-        $(document).ready(function() {
-
-      // Function to toggle the visibility of the form
-
-      function toggleForm() {
-
-        $("#form-rows").slideToggle();
-
-      }
-
-
-
-      // Attach click event to the button
-
-      $("#toggle-form-button").click(toggleForm);
-
-    });
-
-      </script>
+  // Prevent double submit
+  (function () { var f = document.getElementById('scfForm'), b = document.getElementById('scfSave'); if (f && b) f.addEventListener('submit', function () { b.disabled = true; b.textContent = 'Saving…'; }); })();
+
+  // Live bill preview for the package fields, and the "package ÷ days" helper
+  (function () {
+    var rate = document.getElementById('scRate'), days = document.getElementById('scDays'),
+        after = document.getElementById('scAfter'), sets = document.getElementById('scSets'),
+        box = document.getElementById('scPreview'), fill = document.getElementById('scFill');
+    if (!rate || !days || !after || !box) return;
+    var inr = function (n) { return '₹' + (Math.round(n * 100) / 100).toLocaleString('en-IN'); };
+    function update() {
+      var r = parseFloat(rate.value), d = parseInt(days.value, 10), a = parseFloat(after.value), q = parseFloat(sets && sets.value) || 0;
+      days.classList.toggle('sc-missing', !(d > 0));
+      after.classList.toggle('sc-missing', after.value === '');
+      if (!(r >= 0) || !(d > 0) || !(a >= 0)) { box.textContent = 'Fill Rate (multiple days), No of Days and Rate (after days) to see what the bill will charge.'; return; }
+      box.innerHTML = '<b>Bill:</b> ' + inr(r) + ' × ' + q + ' set' + (q === 1 ? '' : 's') + ' = <b>' + inr(r * q) + '</b> for the first ' + d + ' day' + (d === 1 ? '' : 's') +
+        ', then ' + inr(a) + ' × ' + q + ' = <b>' + inr(a * q) + '</b> per extra day.';
+    }
+    fill.addEventListener('click', function () {
+      var r = parseFloat(rate.value), d = parseInt(days.value, 10);
+      if (r >= 0 && d > 0) { after.value = (r / d).toFixed(2); update(); } else { alert('Enter Rate (multiple days) and No of Days first.'); }
+    });
+    [rate, days, after, sets].forEach(function (el) { if (el) el.addEventListener('input', update); });
+    update();
+  })();
+</script>
 
 
 
