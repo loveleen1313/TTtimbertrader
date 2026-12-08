@@ -1,4 +1,4 @@
-<%- include('nav bar/navbar.ejs') %>
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
     <title>ITEM Database</title>
     <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
     <link rel='stylesheet' href='/stylesheets/receipt.css' />
@@ -2611,7 +2611,130 @@ document.addEventListener("input", function (e) {
     
     document.getElementById('datetimefarma').value = getCurrentDateTime();
             </script>
-  
+
+<style id="receiptPhone">
+  /* ===== Phone layout (with mobile-shell.css from the navbar) ===== */
+  @media (max-width: 768px) {
+    body.m-nav .table__header h1 { font-size: 20px; font-weight: 700; }
+    body.m-nav #myForm .table__body { padding: 0; }
+    body.m-nav #myForm .p-6 { padding: 14px; }
+
+    /* General items: each row becomes a small card instead of a 7-column table */
+    body.m-nav #myForm table thead { display: none; }
+    body.m-nav #myForm table,
+    body.m-nav #myForm table tbody { display: block; width: 100%; margin: 0; }
+    body.m-nav #form-rows tr.form-row {
+      display: grid;
+      grid-template-columns: 34px 1fr 1fr;
+      grid-template-areas:
+        "num date date"
+        "num item item"
+        "num qty  rent"
+        "num amt  del";
+      gap: 8px;
+      width: auto;
+      margin: 0 0 10px;
+      padding: 10px;
+      border: 1px solid rgba(0, 0, 0, .08);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .85);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, .06);
+    }
+    body.m-nav #form-rows tr.form-row td { display: block; width: auto; padding: 0; min-width: 0; position: relative; border: 0; background: none; }
+    body.m-nav #form-rows tr.form-row td:nth-child(1) { grid-area: num; align-self: start; text-align: center; font-weight: 700; padding-top: 10px; }
+    body.m-nav #form-rows tr.form-row td:nth-child(2) { grid-area: date; }
+    body.m-nav #form-rows tr.form-row td:nth-child(3) { grid-area: item; }
+    body.m-nav #form-rows tr.form-row td:nth-child(4) { grid-area: qty; }
+    body.m-nav #form-rows tr.form-row td:nth-child(5) { grid-area: rent; }
+    body.m-nav #form-rows tr.form-row td:nth-child(6) { grid-area: amt; }
+    body.m-nav #form-rows tr.form-row td:nth-child(7) { grid-area: del; display: flex; justify-content: flex-end; align-items: center; }
+    body.m-nav #form-rows tr.form-row input {
+      width: 100%;
+      min-height: 42px;
+      padding: 8px 10px;
+      border: 1px solid #d6d3e4;
+      margin: 0;
+      border-radius: 10px;
+      background: #fff;
+    }
+    body.m-nav #form-rows .autocomplete-dropdown { left: 0; right: 0; width: auto; max-height: 240px; overflow-y: auto; }
+
+    /* Transport + additional charges rows */
+    body.m-nav #Additionalcharges-section tr {
+      display: grid;
+      grid-template-columns: 1fr 1fr 34px;
+      gap: 8px;
+      padding: 10px 0;
+    }
+    body.m-nav #Additionalcharges-section td { display: block; width: auto; padding: 0; min-width: 0; border: 0; }
+    body.m-nav #Additionalcharges-section td:first-child { grid-column: 1 / -1; }
+    body.m-nav #Additionalcharges-section td:first-child:empty { display: none; }
+    body.m-nav #Additionalcharges-section td:last-child { display: flex; align-items: center; justify-content: center; }
+    body.m-nav #Additionalcharges-section input,
+    body.m-nav #Additionalcharges-section select {
+      width: 100%;
+      min-height: 42px;
+      padding: 8px 10px !important;
+      border: 1px solid #d6d3e4 !important;
+      border-radius: 10px !important;
+      background: #fff;
+    }
+    body.m-nav #plus-icon { font-size: 20px; padding: 8px; }
+
+    /* Advance amount rows: [+] [label] / [amount] [mode] */
+    body.m-nav #advance-section tr {
+      display: grid;
+      grid-template-columns: 44px 1fr 96px;
+      grid-template-areas: "add label label" "add amt mode";
+      gap: 6px 8px;
+      align-items: center;
+      padding: 10px 0;
+    }
+    body.m-nav #advance-section td { display: block; width: auto; padding: 0; min-width: 0; border: 0; }
+    body.m-nav #advance-section td:nth-child(1) { grid-area: add; }
+    body.m-nav #advance-section td:nth-child(2),
+    body.m-nav #advance-section td:nth-child(n+6) { display: none; }
+    body.m-nav #advance-section td:nth-child(3) { grid-area: label; font-weight: 600; font-size: 14px; }
+    body.m-nav #advance-section td:nth-child(4) { grid-area: amt; }
+    body.m-nav #advance-section td:nth-child(5) { grid-area: mode; }
+    body.m-nav #advance-section td:nth-child(1) button { width: 42px; height: 42px; border-radius: 10px; background: #fff; border: 1px solid #d6d3e4; }
+    body.m-nav #advance-section input,
+    body.m-nav #advance-section select { width: 100%; min-height: 42px; margin: 0; padding: 8px 10px; border: 1px solid #d6d3e4; border-radius: 10px; background: #fff; }
+    body.m-nav #totalRow:not([style*="none"]) { display: block !important; padding: 8px 0; }
+    body.m-nav #totalRow td { display: inline; width: auto; padding: 0; border: 0; }
+
+    body.m-nav .header-container { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    body.m-nav .header-container h1 { font-size: 20px; }
+
+    /* Farma / scaffolding calculators */
+    body.m-nav #toggle-form-buttonn,
+    body.m-nav #toggle-form-button { width: calc(100% - 24px); }
+    body.m-nav .flex-container { flex-wrap: wrap; gap: 8px; }
+    body.m-nav #Wrapper,
+    body.m-nav #Wrapperrr { width: auto; flex: 1 1 140px; min-width: 0; }
+    body.m-nav .add-buttonnn,
+    body.m-nav .delete-buttonnn { padding: 10px 14px; margin: 6px; }
+
+    /* Big, easy-to-hit submit */
+    body.m-nav #submitButton {
+      display: block;
+      margin: 0 !important;
+      position: sticky;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      width: 100%;
+      min-height: 52px;
+      border: 0;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #695cfe, #8a5cf6);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      box-shadow: 0 10px 24px rgba(105, 92, 254, .38);
+      z-index: 5;
+    }
+  }
+</style>
+
 
 
 

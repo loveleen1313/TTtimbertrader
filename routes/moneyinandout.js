@@ -34,6 +34,10 @@ transactionType: {
     type : mongoose.Schema.Types.ObjectId,
     ref: 'ttreceipt',
   },
+
+  // Set on payments to a worker (labour page): who, and what kind of payment
+  labour: { type: mongoose.Schema.Types.ObjectId, ref: 'Labour' },
+  labourKind: { type: String, enum: ['advance', 'salary', 'bonus'] },
 });
 
 const moneyinandout = mongoose.model('moneyinandout', moneyinandoutSchema);

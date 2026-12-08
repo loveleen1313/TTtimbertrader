@@ -328,6 +328,66 @@
       color: var(--text-color);
     }
 
+    /* ===== Pending tasks in the top strip + sidebar badge ===== */
+    .homee .textt { position: relative; }
+    .tt-tasks { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); z-index: 150; }
+    .tt-tasks-btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      height: 40px; padding: 0 14px;
+      border: 1px solid rgba(255, 255, 255, .25); border-radius: 999px;
+      background: rgba(255, 255, 255, .12); color: #fff;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      transition: background .15s;
+    }
+    .tt-tasks-btn:hover, .tt-tasks-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .24); }
+    .tt-tasks-btn:focus-visible { outline: 3px solid rgba(255, 255, 255, .6); outline-offset: 2px; }
+    .tt-tasks-count, .nav-badge {
+      min-width: 20px; height: 20px; padding: 0 6px;
+      display: inline-grid; place-items: center;
+      border-radius: 999px; background: #fff; color: #3b2fc9;
+      font-size: 11.5px; font-weight: 700; line-height: 1;
+    }
+    .tt-tasks-count.alert, .nav-badge.alert { background: #ef4444; color: #fff; }
+    .tt-tasks-count[hidden], .nav-badge[hidden] { display: none; }
+    .sidebar .nav-badge { position: absolute; left: 36px; top: 5px; min-width: 18px; height: 18px; font-size: 10.5px; background: #695cfe; color: #fff; }
+    .sidebar .nav-badge.alert { background: #ef4444; }
+    .sidebar li a.tooltip { position: relative; }
+    .tt-tasks-panel {
+      position: absolute; right: 0; top: calc(100% + 10px);
+      width: 360px; max-width: calc(100vw - 20px);
+      border-radius: 18px; background: #fff; color: #18162b;
+      box-shadow: 0 24px 60px rgba(10, 6, 30, .35);
+      overflow: hidden; font-size: 14px;
+    }
+    .tt-tasks-panel[hidden] { display: none; }
+    .tt-tp-head { padding: 14px 16px 10px; border-bottom: 1px solid #efedf6; }
+    .tt-tp-head b { display: block; font-size: 15px; }
+    .tt-tp-head span { font-size: 12px; color: #6b6880; }
+    .tt-tp-list { list-style: none; margin: 0; padding: 6px; max-height: 340px; overflow-y: auto; }
+    .tt-tp-list li { height: auto; margin: 0; }
+    .tt-tp-list a { display: block; padding: 9px 10px; border-radius: 10px; color: #18162b; text-decoration: none; }
+    .tt-tp-list a:hover { background: #f4f3fb; }
+    .tt-tp-name { display: block; font-weight: 600; font-size: 13.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tt-tp-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; font-size: 11.5px; color: #6b6880; }
+    .tt-tp-tag { padding: 0 7px; border-radius: 999px; background: #f1f0f7; font-weight: 600; }
+    .tt-tp-tag.late, .tt-tp-tag.high { background: #fdecea; color: #c0262d; }
+    .tt-tp-tag.new { background: #efedff; color: #695cfe; }
+    .tt-tp-tag.back { background: #ede9fe; color: #6d28d9; }
+    .tt-tp-tag.doing { background: #fff4df; color: #a15c07; }
+    .tt-tp-empty { padding: 22px 16px; text-align: center; color: #6b6880; font-size: 13px; }
+    .tt-tp-foot { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-top: 1px solid #efedf6; background: #faf9fe; }
+    .tt-tp-foot a { color: #695cfe; font-weight: 600; font-size: 13px; text-decoration: none; }
+    .tt-tp-new { padding: 6px 12px; border-radius: 999px; background: #695cfe; color: #fff !important; }
+    body.dark .tt-tasks-panel { background: #242526; color: #e6e6ee; }
+    body.dark .tt-tp-list a { color: #e6e6ee; }
+    body.dark .tt-tp-list a:hover { background: #2f3033; }
+    body.dark .tt-tp-head, body.dark .tt-tp-foot { border-color: #3a3b3c; }
+    body.dark .tt-tp-foot { background: #1e1f20; }
+    body.dark .tt-tp-tag { background: #3a3b3c; }
+
+    /* Phone-only controls; mobile-shell.css shows them on small screens */
+    .m-nav-btn, .m-nav-brand, .m-nav-backdrop { display: none; }
+
 
  /* Tooltip container */
 .tooltip {
@@ -380,12 +440,16 @@
 
  
   <link href='https://unpkg.com/boxicons@2.1.1/css/boxicons.min.css' rel='stylesheet'>
+  <% if (typeof mobileNav !== 'undefined' && mobileNav) { %>
+  <!-- Phone layout: slide-out menu, full-width page (only on pages that ask for it) -->
+  <link rel='stylesheet' href='/stylesheets/mobile-shell.css'>
+  <% } %>
 
   
 </head>
 
-<body>
-  <nav class="sidebar close">
+<body<% if (typeof mobileNav !== 'undefined' && mobileNav) { %> class="m-nav"<% } %>>
+  <nav class="sidebar close" id="appSidebar">
     <header>
       <div class="image-text">
         <span class="image">
@@ -466,9 +530,17 @@
           </li>
           <li class="nav-link">
             <a href="/todo" class="tooltip">
-              <i class='bx bx-wallet icon'></i>
-              <span class="text nav-text">Todo</span>
-              <span class="tooltiptext">Todo</span>
+              <i class='bx bx-task icon'></i>
+              <span class="text nav-text">Tasks</span>
+              <span class="nav-badge" id="navTaskBadge" hidden></span>
+              <span class="tooltiptext">Tasks</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/labouraccount" class="tooltip">
+              <i class='bx bx-group icon'></i>
+              <span class="text nav-text">Labour</span>
+              <span class="tooltiptext">Labour &amp; attendance</span>
             </a>
           </li>
 
@@ -529,12 +601,34 @@
   </nav>
 
   <section class="homee">
-    <div class="textt"> 
-        <div style="margin-left: 97%; color: var(--body-color);">
+    <div class="textt">
+        <button type="button" class="m-nav-btn" id="mNavBtn" aria-label="Open menu" aria-controls="appSidebar" aria-expanded="false"><i class='bx bx-menu'></i></button>
+        <a href="/ttdashboard" class="m-nav-brand"><img src="/images/TT-remove.png" alt=""><span>TT Timber Trader</span></a>
+        <!-- Pending tasks: count + quick list (filled in by the script below) -->
+        <div class="tt-tasks" id="ttTasks">
+          <button type="button" class="tt-tasks-btn" id="ttTasksBtn" aria-haspopup="true" aria-expanded="false" aria-controls="ttTasksPanel" title="Your pending tasks">
+            <i class="fa-solid fa-list-check" aria-hidden="true"></i>
+            <span class="tt-tasks-label">Tasks</span>
+            <span class="tt-tasks-count" id="ttTasksCount" hidden></span>
+          </button>
+          <div class="tt-tasks-panel" id="ttTasksPanel" role="dialog" aria-label="Pending tasks" hidden>
+            <div class="tt-tp-head">
+              <b id="ttTpTitle">Pending for you</b>
+              <span id="ttTpSub"></span>
+            </div>
+            <ul class="tt-tp-list" id="ttTpList"></ul>
+            <div class="tt-tp-foot">
+              <a href="/todo">Open all tasks</a>
+              <a href="/addtodo" class="tt-tp-new"><i class="fa-solid fa-plus" aria-hidden="true"></i> New task</a>
+            </div>
+          </div>
+        </div>
+        <div class="m-nav-user" style="margin-left: 97%; color: var(--body-color);">
             <a href="/labouraccount"><i class="fa-solid fa-circle-user"></i></a>
         </div>
     </div>
 </section>
+<div class="m-nav-backdrop" id="mNavBackdrop" hidden></div>
 
 
 
@@ -626,6 +720,83 @@ if (searchBtn && sidebar) {
     });
 
 }
+
+// Phone menu: the sidebar slides in over the page
+(function () {
+  const btn = document.getElementById('mNavBtn');
+  const backdrop = document.getElementById('mNavBackdrop');
+  if (!btn || !sidebar || !body.classList.contains('m-nav')) return;
+  const setOpen = (open) => {
+    sidebar.classList.toggle('m-open', open);
+    body.classList.toggle('m-nav-open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    if (backdrop) backdrop.hidden = !open;
+  };
+  btn.addEventListener('click', () => setOpen(!sidebar.classList.contains('m-open')));
+  if (backdrop) backdrop.addEventListener('click', () => setOpen(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
+  sidebar.addEventListener('click', (e) => { if (e.target.closest('a[href]:not([href="#"])')) setOpen(false); });
+  window.matchMedia('(min-width: 769px)').addEventListener('change', (e) => { if (e.matches) setOpen(false); });
+})();
+
+// Pending tasks: count in the top strip and on the sidebar link, quick list on click
+(function () {
+  const wrap = document.getElementById('ttTasks');
+  const btn = document.getElementById('ttTasksBtn');
+  const panel = document.getElementById('ttTasksPanel');
+  if (!wrap || !btn || !panel) return;
+  const count = document.getElementById('ttTasksCount');
+  const badge = document.getElementById('navTaskBadge');
+  const list = document.getElementById('ttTpList');
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  fetch('/todo/summary', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+    .then(r => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
+    .then(d => {
+      if (!d) { wrap.hidden = true; return; }
+      const urgent = d.overdue > 0 || d.fresh > 0;
+      [count, badge].forEach(b => {
+        if (!b) return;
+        b.hidden = !d.pending;
+        b.textContent = d.pending > 99 ? '99+' : d.pending;
+        b.classList.toggle('alert', urgent);
+      });
+      const bits = [];
+      if (d.fresh) bits.push(d.fresh + ' new');
+      if (d.overdue) bits.push(d.overdue + ' overdue');
+      if (d.waiting) bits.push(d.waiting + ' waiting');
+      document.getElementById('ttTpTitle').textContent = d.pending ? 'Pending for you · ' + d.pending : 'Pending for you';
+      document.getElementById('ttTpSub').textContent = bits.join(' · ') || (d.pending ? 'Most urgent first' : '');
+      btn.title = d.pending ? d.pending + ' pending tasks' : 'No pending tasks';
+      list.innerHTML = '';
+      if (!d.items.length) { list.appendChild(el('li', 'tt-tp-empty', 'All caught up. Nothing pending.')); return; }
+      d.items.forEach(t => {
+        const a = el('a'); a.href = '/todo?view=' + t.view + '#task-' + t.id;
+        a.appendChild(el('span', 'tt-tp-name', t.name));
+        const meta = el('span', 'tt-tp-meta');
+        if (t.pinned) meta.appendChild(el('span', 'tt-tp-tag new', '📌 Pinned'));
+        if (t.fresh) meta.appendChild(el('span', 'tt-tp-tag new', 'New'));
+        if (t.back) meta.appendChild(el('span', 'tt-tp-tag back', 'Back from waiting'));
+        if (t.overdue) meta.appendChild(el('span', 'tt-tp-tag late', 'Overdue ' + t.due));
+        else if (t.due) meta.appendChild(el('span', 'tt-tp-tag', 'Due ' + t.due));
+        if (t.high) meta.appendChild(el('span', 'tt-tp-tag high', 'High'));
+        if (t.status === 2) meta.appendChild(el('span', 'tt-tp-tag doing', 'In progress'));
+        meta.appendChild(el('span', '', 'from ' + t.from));
+        a.appendChild(meta);
+        const li = el('li'); li.appendChild(a); list.appendChild(li);
+      });
+      if (d.pending > d.items.length) {
+        const li = el('li'); const a = el('a', 'tt-tp-more', '+ ' + (d.pending - d.items.length) + ' more'); a.href = '/todo'; li.appendChild(a); list.appendChild(li);
+      }
+    })
+    .catch(() => { wrap.hidden = true; });
+
+  const setOpen = open => { panel.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+  btn.addEventListener('click', e => { e.stopPropagation(); setOpen(panel.hidden); });
+  document.addEventListener('click', e => { if (!wrap.contains(e.target)) setOpen(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
+})();
 
 if (modeSwitch && body && modeText) {
 

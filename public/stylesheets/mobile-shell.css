@@ -1,0 +1,167 @@
+/*
+  Phone layout for pages that include the navbar with { mobileNav: true }.
+  Everything here is scoped to body.m-nav and small screens, so desktop is unchanged.
+  - The sidebar becomes a slide-out menu opened from the top bar.
+  - The floating glass panel (main.table) becomes a normal full-width page that scrolls.
+*/
+
+@media (max-width: 768px) {
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+  body.m-nav {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 0 10px max(18px, env(safe-area-inset-bottom)) !important;
+    overflow-x: hidden;
+    background-attachment: scroll;
+  }
+  body.m-nav.m-nav-open { overflow: hidden; }
+
+  /* ---------- Top bar ---------- */
+  body.m-nav .homee,
+  body.m-nav .sidebar.close ~ .homee {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    width: 100%;
+    height: auto;
+    z-index: 90;
+    background: transparent;
+  }
+  body.m-nav .homee .textt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 12px 0;
+    border-radius: 0 0 18px 18px;
+    background: rgba(24, 22, 72, .92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 6px 20px rgba(10, 6, 30, .25);
+    font-size: 22px;
+  }
+  body.m-nav .m-nav-btn {
+    display: grid;
+    place-items: center;
+    width: 42px; height: 42px;
+    flex: none;
+    border: 0;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .12);
+    color: #fff;
+    font-size: 26px;
+    cursor: pointer;
+  }
+  body.m-nav .m-nav-btn:active { background: rgba(255, 255, 255, .22); }
+  body.m-nav .m-nav-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: #fff;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  body.m-nav .m-nav-brand img {
+    width: 30px; height: 30px;
+    padding: 3px;
+    border-radius: 9px;
+    background: #fff;
+    object-fit: contain;
+  }
+  body.m-nav .m-nav-brand span { overflow: hidden; text-overflow: ellipsis; }
+  body.m-nav .tt-tasks { position: static; transform: none; margin-left: auto; }
+  body.m-nav .tt-tasks-btn { height: 38px; padding: 0 11px; gap: 6px; }
+  body.m-nav .tt-tasks-label { display: none; }
+  body.m-nav .tt-tasks-panel {
+    position: fixed;
+    top: calc(62px + env(safe-area-inset-top));
+    left: 10px; right: 10px;
+    width: auto;
+  }
+  body.m-nav .m-nav-user {
+    margin-left: 8px !important;
+    display: grid;
+    place-items: center;
+  }
+  body.m-nav .m-nav-user a { color: #fff; font-size: 26px; line-height: 1; }
+
+  /* ---------- Slide-out menu ---------- */
+  body.m-nav .sidebar,
+  body.m-nav .sidebar.close {
+    width: min(280px, 84vw);
+    padding-top: max(10px, env(safe-area-inset-top));
+    transform: translateX(-105%);
+    transition: transform .25s ease;
+    z-index: 120;
+    box-shadow: none;
+  }
+  body.m-nav .sidebar.m-open {
+    transform: none;
+    box-shadow: 12px 0 40px rgba(10, 6, 30, .35);
+  }
+  body.m-nav .sidebar .text { opacity: 1 !important; }
+  body.m-nav .sidebar header .toggle { display: none; }
+  body.m-nav .sidebar .menu { margin-top: 20px; }
+  body.m-nav .sidebar li { height: 46px; margin-top: 4px; }
+  body.m-nav .sidebar .text { font-size: 15px; }
+  body.m-nav .m-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: rgba(10, 6, 30, .45);
+  }
+  body.m-nav .m-nav-backdrop[hidden] { display: none; }
+
+  /* ---------- Page panel ---------- */
+  body.m-nav main.table {
+    display: block !important;   /* Tailwind's .table would make it display:table and grow to its content */
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: calc(66px + env(safe-area-inset-top)) 0 0 !important;
+    overflow: visible !important;
+    border-radius: 16px;
+  }
+  body.m-nav main.table > .form-conntainer {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  body.m-nav .table__header {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+  }
+  body.m-nav .table__body {
+    width: 100%;
+    max-height: none;
+    margin: 8px 0;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Tables scroll sideways inside their box instead of pushing the page wider */
+  body.m-nav main.table table { font-size: 13px; }
+  body.m-nav main.table th,
+  body.m-nav main.table td { padding: .6rem .55rem; }
+  body.m-nav main.table td:not(:first-of-type) { min-width: 0; }
+
+  /* Nothing wider than the screen */
+  body.m-nav main.table img,
+  body.m-nav main.table canvas,
+  body.m-nav main.table input,
+  body.m-nav main.table select,
+  body.m-nav main.table textarea { max-width: 100%; }
+
+  /* 16px fields stop iPhone zooming in on focus */
+  body.m-nav main.table input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+  body.m-nav main.table select,
+  body.m-nav main.table textarea { font-size: 16px; }
+}

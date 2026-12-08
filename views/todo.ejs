@@ -1,529 +1,778 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Task Board | TT Timber Trader</title>
-
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Tasks | TT Timber Trader</title>
+    <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
     <link rel="stylesheet" href="/stylesheets/receipt.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/tasks.css">
 
-    <style>
-        :root {
-            --page-bg: #f3f6fb;
-            --surface: #ffffff;
-            --text: #172033;
-            --muted: #687386;
-            --border: #e3e8f0;
-            --blue: #2563eb;
-            --blue-dark: #1d4ed8;
-            --todo: #64748b;
-            --waiting: #d97706;
-            --complete: #059669;
-            --shadow: 0 8px 26px rgba(15, 23, 42, 0.06);
-        }
+<%
+  const me = String(currentUser._id);
+  const idOf = v => (v && v._id ? String(v._id) : v ? String(v) : '');
+  const nameOf = u => (u ? (u.fullname || u.username || 'Someone') : 'Someone');
+  const shortName = u => (idOf(u) === me ? 'You' : nameOf(u));
+  const initials = u => {
+    const parts = nameOf(u).trim().split(/\s+/);
+    return ((parts[0] || '?')[0] + ((parts[1] || '')[0] || '')).toUpperCase();
+  };
+  const palette = ['#695cfe', '#0ea5e9', '#f97316', '#10b981', '#e11d48', '#8b5cf6', '#0d9488', '#ca8a04'];
+  const colorOf = u => { let h = 0; for (const c of idOf(u)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return palette[h % palette.length]; };
 
-        * { box-sizing: border-box; }
+  const statusOf = t => ([1, 2, 3, 4].includes(Number(t.work)) ? Number(t.work) : 1);
+  const isTeam = t => !!t.forAll || (!t.assignedTo && !t.assignedBy);
+  const isMine = t => !isTeam(t) && idOf(t.assignedTo) === me;
+  const isGiven = t => !isTeam(t) && idOf(t.assignedBy) === me && idOf(t.assignedTo) !== me;
+  const canManage = t => !t.assignedBy || idOf(t.assignedBy) === me;
+  const canWork = t => canManage(t) || isTeam(t) || idOf(t.assignedTo) === me;
 
-        body {
-            margin: 0;
-            min-width: 320px;
-            background: #f4f6fb !important;
-            color: var(--text);
-            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        }
+  const all = Array.isArray(alltodo) ? alltodo : [];
+  const isLate = t => [1, 2].includes(statusOf(t)) && t.dueDate && istDate(t.dueDate) < todayIST;
+  const isToday = t => [1, 2].includes(statusOf(t)) && t.dueDate && istDate(t.dueDate) === todayIST;
+  const isOpen = t => [1, 2].includes(statusOf(t));
+  const plusDays = n => { const d = new Date(todayIST + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const weekAhead = plusDays(7);
 
-        /*
-          The shared navbar has a fixed top bar and a left sidebar.
-          Give the board its own space so the heading never sits underneath the navbar.
-        */
-        main.todo-page {
-            display: block;
-            position: relative;
-            z-index: 1;
-            width: auto !important;
-            max-width: none !important;
-            min-height: calc(100vh - 150px);
-            margin: 0 28px 0 108px !important;
-            padding: 104px 0 48px !important;
-            background: transparent;
-        }
+  // "Today": what needs me now. Each task sits in the first group it fits.
+  const forMe = all.filter(t => isMine(t) || isTeam(t));
+  const todayGroups = [
+    { key: 'late', title: 'Overdue', icon: 'fa-regular fa-calendar-xmark', test: t => isOpen(t) && isLate(t) },
+    { key: 'today', title: 'Due today', icon: 'fa-regular fa-sun', test: t => isOpen(t) && isToday(t) },
+    { key: 'plate', title: 'On my plate', icon: 'fa-solid fa-thumbtack', hint: 'Pinned, started, or back from waiting', test: t => isOpen(t) && (t.pinned || statusOf(t) === 2 || t.backFromWait) },
+    { key: 'soon', title: 'Next 7 days', icon: 'fa-regular fa-calendar', test: t => isOpen(t) && t.dueDate && istDate(t.dueDate) > todayIST && istDate(t.dueDate) <= weekAhead },
+    { key: 'others', title: 'Others are late on', icon: 'fa-solid fa-paper-plane', hint: 'Work you gave that is past its date', pool: 'given', test: t => isOpen(t) && isLate(t) },
+    { key: 'done', title: 'Done today', icon: 'fa-regular fa-circle-check', test: t => statusOf(t) === 3 && t.completedAt && istDate(t.completedAt) === todayIST }
+  ];
+  const placed = new Set();
+  todayGroups.forEach(g => {
+    const pool = g.pool === 'given' ? all.filter(isGiven) : forMe;
+    g.items = pool.filter(t => !placed.has(String(t._id)) && g.test(t));
+    g.items.forEach(t => placed.add(String(t._id)));
+  });
+  const todayList = todayGroups.flatMap(g => g.items);
+  const todayOpen = todayGroups.filter(g => ['late', 'today', 'plate'].includes(g.key)).reduce((n, g) => n + g.items.length, 0);
+  const doneToday = todayGroups.find(g => g.key === 'done').items.length;
 
-        .todo-topbar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 22px;
-            flex-wrap: wrap;
-            margin: 0 0 22px;
-        }
+  const lists = { today: todayList, mine: all.filter(isMine), given: all.filter(isGiven), team: all.filter(isTeam) };
+  const openCount = l => l.filter(isOpen).length;
+  const shown = lists[view] || lists.mine;
+  const unseenSet = new Set(unseen || []);
+  // Pinned, then overdue and back-from-waiting, then high priority, then the rest (newest first)
+  const rank = t => (t.pinned ? 0 : 4) + (isLate(t) || t.backFromWait ? 0 : 2) + (t.priority === 'high' ? 0 : 1);
+  // Tags used in this tab, most used first
+  const tagCount = new Map();
+  shown.forEach(t => (t.tags || []).forEach(g => tagCount.set(g, (tagCount.get(g) || 0) + 1)));
+  const tagsHere = [...tagCount.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(e => e[0]);
+  const peopleForPreview = (users || []).map(u => ({ _id: String(u._id), username: u.username, fullname: u.fullname }));
+  const col = s => {
+    const items = shown.filter(t => statusOf(t) === s);
+    if (s === 4) return items.sort((a, b) => new Date(a.waitUntil || 0) - new Date(b.waitUntil || 0));
+    if (s === 3) return items.sort((a, b) => new Date(b.completedAt || 0) - new Date(a.completedAt || 0));
+    return items.sort((a, b) => rank(a) - rank(b));
+  };
+  const counts = { 1: col(1).length, 2: col(2).length, 4: col(4).length, 3: col(3).length };
+  const total = shown.length;
+  const pct = n => (total ? (n / total * 100).toFixed(2) : 0);
+  const donePct = total ? Math.round(counts[3] / total * 100) : 0;
+  const back = '/todo?view=' + view + (showAllDone ? '&done=all' : '');
 
-        .todo-title-wrap { min-width: 220px; }
-        .todo-eyebrow {
-            margin: 0 0 6px;
-            color: var(--blue);
-            font-size: 12px;
-            font-weight: 800;
-            letter-spacing: .12em;
-            text-transform: uppercase;
-        }
-        .todo-title {
-            margin: 0;
-            font-size: clamp(26px, 3vw, 36px);
-            line-height: 1.15;
-            font-weight: 800;
-            letter-spacing: -.04em;
-        }
-        .todo-subtitle {
-            margin: 9px 0 0;
-            color: var(--muted);
-            font-size: 14px;
-        }
+  const views = [
+    { key: 'today', label: 'Today', icon: 'fa-sun', count: todayOpen },
+    { key: 'mine', label: 'For me', icon: 'fa-inbox' },
+    { key: 'given', label: 'Given by me', short: 'Given', icon: 'fa-paper-plane' },
+    { key: 'team', label: 'Everyone', icon: 'fa-users' }
+  ];
+  const subtitles = {
+    today: 'What needs you now: overdue, due today, pinned and started work, with the week ahead.',
+    mine: 'Work given to you, and your own tasks. Only you and the person who gave it can see these.',
+    given: 'Work you gave to others. Only you and that person can see each one.',
+    team: 'Tasks given to everyone. The whole team can see and work on these.'
+  };
+  const columns = [
+    { s: 1, title: 'To do', dot: 'todo', empty: 'Nothing waiting to start.', icon: 'fa-regular fa-clipboard' },
+    { s: 2, title: 'In progress', dot: 'doing', empty: 'Nothing in progress.', icon: 'fa-regular fa-hourglass-half' },
+    { s: 4, title: 'Waiting', dot: 'wait', empty: 'Nothing on hold.', icon: 'fa-regular fa-calendar', hint: 'Comes back to To do on its date' },
+    { s: 3, title: 'Done', dot: 'done', empty: 'Nothing finished yet.', icon: 'fa-regular fa-circle-check' }
+  ];
 
-        .todo-toolbar {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-        .todo-search {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            width: min(320px, 78vw);
-            min-height: 44px;
-            padding: 0 14px;
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            background: var(--surface);
-            box-shadow: 0 2px 8px rgba(15, 23, 42, .02);
-        }
-        .todo-search i { color: #8a94a6; }
-        .todo-search input {
-            width: 100%;
-            border: 0;
-            outline: 0;
-            background: transparent;
-            color: var(--text);
-            font: inherit;
-            font-size: 14px;
-        }
-        .todo-search input::placeholder { color: #9aa3b2; }
+  // "Given by me": how far each person has got
+  const people = [];
+  if (view === 'given') {
+    const byPerson = new Map();
+    lists.given.forEach(t => {
+      const k = idOf(t.assignedTo);
+      if (!byPerson.has(k)) byPerson.set(k, { user: t.assignedTo, total: 0, done: 0, late: 0, waiting: 0 });
+      const p = byPerson.get(k);
+      p.total++;
+      if (statusOf(t) === 3) p.done++;
+      if (statusOf(t) === 4) p.waiting++;
+      if (isLate(t)) p.late++;
+    });
+    people.push(...[...byPerson.values()].sort((a, b) => (b.total - b.done) - (a.total - a.done)));
+  }
+%>
 
-        .add-task-btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 9px;
-            min-height: 44px;
-            padding: 0 17px;
-            border-radius: 12px;
-            background: var(--blue);
-            color: #fff !important;
-            text-decoration: none !important;
-            font-size: 14px;
-            font-weight: 750;
-            box-shadow: 0 5px 12px rgba(37, 99, 235, .2);
-            transition: background .18s ease, transform .18s ease;
-            white-space: nowrap;
-        }
-        .add-task-btn:hover { background: var(--blue-dark); transform: translateY(-1px); }
+<% function person(u) { %>
+  <span class="t-person<%= idOf(u) === me ? ' me' : '' %>">
+    <span class="av" style="background: <%= colorOf(u) %>" aria-hidden="true"><%= initials(u) %></span>
+    <b title="<%= nameOf(u) %>"><%= shortName(u) %></b>
+  </span>
+<% } %>
 
-        .todo-summary {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 14px;
-            margin-bottom: 20px;
-        }
-        .summary-card {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            min-width: 0;
-            padding: 17px 18px;
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            background: var(--surface);
-            box-shadow: var(--shadow);
-        }
-        .summary-icon {
-            display: grid;
-            place-items: center;
-            width: 44px;
-            height: 44px;
-            flex: 0 0 44px;
-            border-radius: 13px;
-            font-size: 17px;
-        }
-        .summary-icon.todo { color: var(--todo); background: #eef2f7; }
-        .summary-icon.waiting { color: var(--waiting); background: #fff4df; }
-        .summary-icon.complete { color: var(--complete); background: #dcfce9; }
-        .summary-label { color: var(--muted); font-size: 12px; font-weight: 700; }
-        .summary-number { margin-top: 2px; font-size: 25px; font-weight: 800; line-height: 1.1; }
+<% function card(t) {
+     const s = statusOf(t);
+     const steps = Array.isArray(t.subtasks) ? t.subtasks : [];
+     const notes = Array.isArray(t.notes) ? t.notes : [];
+     const doneSteps = steps.filter(x => x.done).length;
+     const stepPct = steps.length ? Math.round(doneSteps / steps.length * 100) : 0;
+     const self = !isTeam(t) && idOf(t.assignedBy) === idOf(t.assignedTo);
+     const fresh = unseenSet.has(String(t._id));
+     const tags = Array.isArray(t.tags) ? t.tags : [];
+     const search = [t.name, t.details, t.waitReason, isTeam(t) ? 'everyone' : nameOf(t.assignedTo), nameOf(t.assignedBy)]
+       .concat(steps.map(x => x.text), notes.map(n => n.text), tags.map(g => '#' + g)).join(' ').toLowerCase();
+%>
+  <article class="t-card<%= t.priority === 'high' ? ' prio-high' : '' %><%= s === 3 ? ' is-done' : '' %><%= s === 4 ? ' is-waiting' : '' %><%= fresh ? ' is-new' : '' %><%= t.pinned ? ' is-pinned' : '' %>"
+           id="task-<%= t._id %>" data-id="<%= t._id %>" data-status="<%= s %>" data-search="<%= search %>"
+           data-tags="<%= tags.join(' ') %>" data-name="<%= t.name %>"<%= canWork(t) ? ' data-can="1"' : '' %>>
+    <button type="button" class="t-pin" aria-pressed="<%= t.pinned ? 'true' : 'false' %>" title="<%= t.pinned ? 'Unpin' : 'Pin to the top (only for you)' %>" aria-label="<%= t.pinned ? 'Unpin task' : 'Pin task' %>"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></button>
+    <% if (fresh || t.backFromWait || t.priority !== 'normal' && t.priority || (t.dueDate && s !== 3) || t.repeat) { %>
+      <div class="t-tags">
+        <% if (fresh) { %><span class="t-tag new"><i class="fa-solid fa-star" aria-hidden="true"></i>New for you</span><% } %>
+        <% if (t.backFromWait) { %><span class="t-tag back"><i class="fa-solid fa-bell" aria-hidden="true"></i>Back from waiting</span><% } %>
+        <% if (t.priority === 'high') { %><span class="t-tag high"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i>High</span><% } %>
+        <% if (t.priority === 'low') { %><span class="t-tag low"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i>Low</span><% } %>
+        <% if (t.dueDate && s !== 3) { %>
+          <span class="t-tag<%= isLate(t) ? ' late' : isToday(t) ? ' today' : '' %>">
+            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+            <%= isLate(t) ? 'Overdue · ' + niceDate(t.dueDate) : isToday(t) ? 'Due today' : 'Due ' + niceDate(t.dueDate) %>
+          </span>
+        <% } %>
+        <% if (t.repeat && repeatLabels[t.repeat]) { %>
+          <span class="t-tag repeat" title="When this is done, the next one is made by itself"><i class="fa-solid fa-repeat" aria-hidden="true"></i><%= repeatLabels[t.repeat] %></span>
+        <% } %>
+      </div>
+    <% } %>
 
-        .task-board {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            align-items: start;
-            gap: 16px;
-        }
-        .task-column {
-            min-width: 0;
-            overflow: hidden;
-            border: 1px solid #e1e7f0;
-            border-radius: 15px;
-            background: #eef2f8;
-            box-shadow: 0 5px 18px rgba(15, 23, 42, .035);
-        }
-        .column-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            padding: 14px 16px;
-            border-bottom: 1px solid #e1e7f0;
-            background: #fff;
-        }
-        .column-heading {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin: 0;
-            font-size: 14px;
-            font-weight: 850;
-            letter-spacing: .04em;
-        }
-        .status-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-        .status-dot.todo { background: var(--todo); }
-        .status-dot.waiting { background: var(--waiting); }
-        .status-dot.complete { background: var(--complete); }
-        .column-count {
-            display: inline-grid;
-            place-items: center;
-            min-width: 28px;
-            height: 26px;
-            padding: 0 8px;
-            border-radius: 8px;
-            background: #eef2f7;
-            color: #465166;
-            font-size: 12px;
-            font-weight: 800;
-        }
-        .task-list {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            min-height: 112px;
-            padding: 11px;
-        }
-        .task-card {
-            padding: 13px 14px;
-            border: 1px solid #e7ebf2;
-            border-radius: 13px;
-            background: var(--surface);
-            box-shadow: 0 3px 10px rgba(15, 23, 42, .035);
-            transition: transform .16s ease, box-shadow .16s ease;
-        }
-        .task-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 18px rgba(15, 23, 42, .08);
-        }
-        .task-name {
-            margin: 0;
-            color: #202b3f;
-            font-size: 14px;
-            line-height: 1.55;
-            font-weight: 650;
-            overflow-wrap: anywhere;
-            white-space: pre-wrap;
-        }
-        .task-card-footer {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            margin-top: 15px;
-            padding-top: 12px;
-            border-top: 1px solid #eef1f5;
-        }
-        .task-status-label {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            color: var(--muted);
-            font-size: 11px;
-            font-weight: 750;
-        }
-        .task-actions { display: flex; align-items: center; gap: 7px; }
-        .task-action {
-            display: inline-grid;
-            place-items: center;
-            width: 33px;
-            height: 33px;
-            border: 1px solid var(--border);
-            border-radius: 9px;
-            background: #fff;
-            color: #657084 !important;
-            text-decoration: none !important;
-            font-size: 13px;
-            transition: background .16s ease, color .16s ease, border-color .16s ease;
-        }
-        .task-action.edit:hover { color: var(--blue) !important; border-color: #bfdbfe; background: #eff6ff; }
-        .task-action.delete:hover { color: #dc2626 !important; border-color: #fecaca; background: #fef2f2; }
-        .move-task-form {
-            display: inline-flex;
-            margin: 0;
-        }
-        button.task-action.move {
-            padding: 0;
-            cursor: pointer;
-            font-family: inherit;
-            appearance: none;
-            -webkit-appearance: none;
-        }
-        .task-action.move:hover {
-            color: var(--blue) !important;
-            border-color: #bfdbfe;
-            background: #eff6ff;
-        }
-        .empty-column {
-            padding: 26px 12px;
-            color: #8b95a6;
-            text-align: center;
-            font-size: 13px;
-        }
-        .empty-column i { display: block; margin-bottom: 10px; font-size: 22px; color: #b1bac8; }
-        .no-search-results {
-            display: none;
-            padding: 28px 16px;
-            color: var(--muted);
-            text-align: center;
-            font-size: 14px;
-        }
-        .no-search-results i { display: block; margin-bottom: 9px; font-size: 24px; color: #a7b0bf; }
+    <h3 class="t-name"><%= t.name || 'Untitled task' %></h3>
+    <% if (t.details) { %><p class="t-details"><%= t.details %></p><% } %>
+    <% if (tags.length) { %>
+      <div class="t-labels"><% tags.forEach(g => { %><button type="button" class="t-label" data-tag="<%= g %>" title="Show only #<%= g %>">#<%= g %></button><% }) %></div>
+    <% } %>
 
-        @media (max-width: 1150px) {
-            main.todo-page {
-                margin-left: 100px !important;
-                margin-right: 20px !important;
-            }
-            .task-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .task-column[data-column="complete"] { grid-column: 1 / -1; }
-        }
+    <% if (s === 4 && t.waitUntil) { const left = daysLeft(t.waitUntil); %>
+      <div class="t-wait">
+        <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+        <span>
+          <b>Waiting until <%= niceDate(t.waitUntil) %></b>
+          <small><%= left <= 1 ? 'Back in To do tomorrow' : 'Back in To do in ' + left + ' days' %><% if (t.waitReason) { %> · <%= t.waitReason %><% } %></small>
+        </span>
+      </div>
+    <% } else if (t.backFromWait && t.waitReason) { %>
+      <div class="t-wait done-wait"><i class="fa-solid fa-bell" aria-hidden="true"></i><span><small>Was waiting for: <%= t.waitReason %></small></span></div>
+    <% } %>
 
-        @media (max-width: 760px) {
-            main.todo-page {
-                margin: 0 14px 0 82px !important;
-                padding-top: 92px !important;
-            }
-            .todo-topbar { align-items: stretch; }
-            .todo-title-wrap { min-width: 0; }
-            .todo-toolbar { width: 100%; }
-            .todo-search { flex: 1 1 100%; width: 100%; }
-            .add-task-btn { flex: 0 0 auto; }
-            .task-board { grid-template-columns: 1fr; }
-            .task-column[data-column="complete"] { grid-column: auto; }
-            .task-list { min-height: 82px; }
-        }
+    <div class="t-people">
+      <% if (isTeam(t)) { %>
+        <span class="t-everyone"><i class="fa-solid fa-users" aria-hidden="true"></i> Everyone</span>
+        <% if (t.assignedBy) { %><span class="lbl">· from</span><% person(t.assignedBy) %><% } %>
+      <% } else if (self) { %>
+        <% person(t.assignedTo) %><span class="lbl">· own task <i class="fa-solid fa-lock" title="Only you can see this" aria-label="Private"></i></span>
+      <% } else { %>
+        <span class="lbl">From</span><% person(t.assignedBy) %>
+        <i class="fa-solid fa-arrow-right arrow" aria-label="to"></i>
+        <% person(t.assignedTo) %>
+        <% if (idOf(t.assignedBy) === me) { %>
+          <span class="t-seen<%= t.seenAt ? ' yes' : '' %>" title="<%= t.seenAt ? 'Seen ' + ago(t.seenAt) : 'Not opened yet' %>">
+            <i class="fa-solid <%= t.seenAt ? 'fa-check-double' : 'fa-check' %>" aria-hidden="true"></i><%= t.seenAt ? 'Seen' : 'Not seen' %>
+          </span>
+        <% } %>
+      <% } %>
+    </div>
 
-        @media (max-width: 480px) {
-            main.todo-page {
-                margin: 0 10px 0 72px !important;
-                padding-top: 88px !important;
-            }
-            .todo-summary { grid-template-columns: 1fr; gap: 9px; }
-            .summary-card { padding: 12px 14px; }
-            .todo-title { font-size: 27px; }
-            .add-task-btn { min-width: 100%; }
-        }
-    </style>
-</head>
-<body>
-    <%- include('nav bar/navbar.ejs') %>
+    <% if (steps.length || (canWork(t) && s !== 3)) { %>
+      <details class="t-steps"<%= steps.length && s !== 3 && steps.length <= 6 ? ' open' : '' %>>
+        <summary>
+          <% if (steps.length) { %>
+            <span class="t-step-count"><%= doneSteps %>/<%= steps.length %> steps</span>
+            <span class="t-progress" aria-hidden="true"><span style="width: <%= stepPct %>%"></span></span>
+          <% } else { %>
+            <span><i class="fa-solid fa-list-check" aria-hidden="true"></i> Add steps</span>
+          <% } %>
+          <i class="fa-solid fa-chevron-down chev" aria-hidden="true"></i>
+        </summary>
+        <ul class="t-step-list">
+          <% steps.forEach(st => { %>
+            <li class="t-step<%= st.done ? ' done' : '' %>" data-sid="<%= st._id %>">
+              <label>
+                <input type="checkbox" <%= st.done ? 'checked' : '' %> <%= canWork(t) ? '' : 'disabled' %>>
+                <span class="txt"><%= st.text %>
+                  <% if (st.done && st.doneBy) { %><span class="by">✓ <%= shortName(st.doneBy) %></span><% } %>
+                </span>
+              </label>
+              <% if (canWork(t)) { %>
+                <button type="button" class="rm" title="Remove step" aria-label="Remove step"><i class="fa-solid fa-xmark"></i></button>
+              <% } %>
+            </li>
+          <% }) %>
+        </ul>
+        <% if (canWork(t) && s !== 3) { %>
+          <form class="t-addstep" method="POST" action="/todo/<%= t._id %>/subtask">
+            <input type="hidden" name="back" value="<%= back %>">
+            <input type="text" name="text" maxlength="300" placeholder="Add a step…" aria-label="New step" autocomplete="off" enterkeyhint="done">
+            <button type="submit">Add</button>
+          </form>
+        <% } %>
+      </details>
+    <% } %>
 
-    <main class="todo-page">
-        <% const tasks = Array.isArray(alltodo) ? alltodo.slice().reverse() : []; %>
-        <% const todoTasks = tasks.filter(task => Number(task.work) === 1); %>
-        <% const waitingTasks = tasks.filter(task => Number(task.work) === 2); %>
-        <% const completeTasks = tasks.filter(task => Number(task.work) === 3); %>
+    <% if (notes.length || canWork(t)) { %>
+      <details class="t-notes"<%= notes.length && s !== 3 && notes.length <= 3 ? ' open' : '' %>>
+        <summary>
+          <i class="fa-regular fa-comment-dots" aria-hidden="true"></i>
+          <span class="t-note-count"><%= notes.length ? notes.length + (notes.length === 1 ? ' note' : ' notes') : 'Add a note' %></span>
+          <% if (notes.length) { const last = notes[notes.length - 1]; %>
+            <span class="t-note-last">· <%= shortName(last.by) %>, <%= ago(last.at) %></span>
+          <% } %>
+          <i class="fa-solid fa-chevron-down chev" aria-hidden="true"></i>
+        </summary>
+        <ul class="t-note-list">
+          <% notes.forEach(n => { %>
+            <li class="t-note<%= idOf(n.by) === me ? ' mine' : '' %>">
+              <span class="av sm" style="background: <%= colorOf(n.by) %>" aria-hidden="true"><%= initials(n.by) %></span>
+              <div><b><%= shortName(n.by) %></b> <small><%= ago(n.at) %></small><p><%= n.text %></p></div>
+            </li>
+          <% }) %>
+        </ul>
+        <% if (canWork(t)) { %>
+          <form class="t-addnote" method="POST" action="/todo/<%= t._id %>/note">
+            <input type="hidden" name="back" value="<%= back %>">
+            <input type="text" name="text" maxlength="1000" placeholder="Write a note for <%= isTeam(t) ? 'everyone' : idOf(t.assignedBy) === me && !self ? shortName(t.assignedTo) : self ? 'yourself' : shortName(t.assignedBy) %>…" aria-label="New note" autocomplete="off" enterkeyhint="send">
+            <button type="submit" aria-label="Send note"><i class="fa-solid fa-paper-plane"></i></button>
+          </form>
+        <% } %>
+      </details>
+    <% } %>
 
-        <header class="todo-topbar">
-            <div class="todo-title-wrap">
-                <p class="todo-eyebrow">TT Timber Trader · Work Planner</p>
-                <h1 class="todo-title">Task Board</h1>
-                <p class="todo-subtitle">Keep track of tasks, follow-ups, and completed work.</p>
+    <div class="t-foot">
+      <span class="t-when">
+        <% if (s === 3 && t.completedAt) { %>Done <%= niceDate(t.completedAt) %>
+        <% } else if (t.createdAt) { %>Given <%= ago(t.createdAt) %><% } %>
+      </span>
+      <div class="t-actions">
+        <% if (canWork(t)) { %>
+          <details class="t-menu">
+            <summary class="t-icon" title="More" aria-label="More actions"><i class="fa-solid fa-ellipsis"></i></summary>
+            <div class="t-menu-pop">
+              <% if (s !== 3) { %>
+                <button type="button" class="t-wait-open" data-id="<%= t._id %>" data-name="<%= t.name %>"><i class="fa-regular fa-calendar-plus"></i><%= s === 4 ? 'Change wait date' : 'Wait for a few days…' %></button>
+              <% } %>
+              <% if (s === 2 || s === 4) { %>
+                <form method="POST" action="/movetodo/<%= t._id %>"><input type="hidden" name="back" value="<%= back %>"><input type="hidden" name="to" value="1">
+                  <button type="submit"><i class="fa-solid fa-arrow-left"></i><%= s === 4 ? 'Stop waiting (back to To do)' : 'Back to To do' %></button></form>
+              <% } %>
+              <a href="/changetodoitem/<%= t._id %>"><i class="fa-solid fa-pen"></i><%= canManage(t) ? 'Edit / history' : 'Steps / history' %></a>
+              <% if (canManage(t)) { %>
+                <form method="POST" action="/deletetodoitem/<%= t._id %>" onsubmit="return confirm('Delete this task? Everyone on it will lose it.');">
+                  <input type="hidden" name="back" value="<%= back %>">
+                  <button type="submit" class="danger"><i class="fa-solid fa-trash-can"></i>Delete</button>
+                </form>
+              <% } %>
             </div>
+          </details>
+          <form method="POST" action="/movetodo/<%= t._id %>">
+            <input type="hidden" name="back" value="<%= back %>">
+            <% if (s === 1) { %>
+              <input type="hidden" name="to" value="2">
+              <button type="submit" class="t-move"><i class="fa-solid fa-play" aria-hidden="true"></i>Start</button>
+            <% } else if (s === 2 || s === 4) { %>
+              <input type="hidden" name="to" value="3">
+              <button type="submit" class="t-move finish"><i class="fa-solid fa-check" aria-hidden="true"></i>Done</button>
+            <% } else { %>
+              <input type="hidden" name="to" value="1">
+              <button type="submit" class="t-move"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i>Reopen</button>
+            <% } %>
+          </form>
+        <% } %>
+      </div>
+    </div>
+  </article>
+<% } %>
 
-            <div class="todo-toolbar">
-                <label class="todo-search" for="todoSearch">
-                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                    <input id="todoSearch" type="search" placeholder="Search tasks..." autocomplete="off">
-                </label>
-                <a href="/addtodo" class="add-task-btn">
-                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                    Add Task
-                </a>
-            </div>
-        </header>
+<main class="table tasks">
+  <div class="tasks-wrap">
+    <header class="t-head">
+      <div>
+        <p class="t-eyebrow">Team work planner</p>
+        <h1 class="t-title">Tasks</h1>
+        <p class="t-sub"><%= subtitles[view] %></p>
+      </div>
+      <a href="/addtodo<%= view === 'team' ? '?to=all' : '' %>" class="t-btn t-newbtn" title="New task with steps, details and more"><i class="fa-solid fa-plus" aria-hidden="true"></i>New task</a>
+    </header>
 
-        <section class="todo-summary" aria-label="Task summary">
-            <article class="summary-card">
-                <div class="summary-icon todo"><i class="fa-solid fa-list-check" aria-hidden="true"></i></div>
-                <div><div class="summary-label">TODO</div><div class="summary-number" id="todoSummaryCount"><%= todoTasks.length %></div></div>
-            </article>
-            <article class="summary-card">
-                <div class="summary-icon waiting"><i class="fa-regular fa-clock" aria-hidden="true"></i></div>
-                <div><div class="summary-label">WAITING</div><div class="summary-number" id="waitingSummaryCount"><%= waitingTasks.length %></div></div>
-            </article>
-            <article class="summary-card">
-                <div class="summary-icon complete"><i class="fa-solid fa-check-double" aria-hidden="true"></i></div>
-                <div><div class="summary-label">COMPLETE</div><div class="summary-number" id="completeSummaryCount"><%= completeTasks.length %></div></div>
-            </article>
-        </section>
+    <% if (message) { %>
+      <div class="t-alert" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><%= message %></div>
+    <% } %>
 
-        <section class="task-board" id="taskBoard" aria-label="Tasks grouped by status">
-            <!-- TODO COLUMN -->
-            <section class="task-column" data-column="todo">
-                <header class="column-header">
-                    <h2 class="column-heading"><span class="status-dot todo"></span> TODO</h2>
-                    <span class="column-count"><%= todoTasks.length %></span>
-                </header>
-                <div class="task-list">
-                    <% if (todoTasks.length) { %>
-                        <% todoTasks.forEach(task => { %>
-                            <article class="task-card" data-task-name="<%= String(task.name || '').toLowerCase() %>">
-                                <h3 class="task-name"><%= task.name || 'Untitled task' %></h3>
-                                <div class="task-card-footer">
-                                    <span class="task-status-label"><span class="status-dot todo"></span> To do</span>
-                                    <div class="task-actions">
-                                        <a class="task-action edit" href="/changetodoitem/<%= task._id %>" title="Edit task" aria-label="Edit task"><i class="fa-solid fa-pen-to-square"></i></a>
-                                        <form class="move-task-form" method="POST" action="/movetodo/<%= task._id %>">
-                                            <button type="submit" class="task-action move" title="Move to Waiting" aria-label="Move task to Waiting">
-                                                <i class="fa-solid fa-arrow-right"></i>
-                                            </button>
-                                        </form>
-                                        <a class="task-action delete" href="/deletetodoitem/<%= task._id %>" title="Delete task" aria-label="Delete task" onclick="return confirm('Are you sure you want to delete this task?');"><i class="fa-solid fa-trash-can"></i></a>
-                                    </div>
-                                </div>
-                            </article>
-                        <% }); %>
-                    <% } else { %>
-                        <div class="empty-column"><i class="fa-regular fa-clipboard"></i>No tasks to do yet.</div>
-                    <% } %>
-                </div>
-            </section>
+    <!-- Quick add: one line, read the same way here (preview) and on the server -->
+    <form class="t-quick" id="quickForm" method="POST" action="/todo/quick" autocomplete="off">
+      <input type="hidden" name="view" value="<%= view %>">
+      <div class="t-quick-row">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+        <input id="quickText" name="text" type="text" maxlength="400" required enterkeyhint="done"
+               aria-label="Quick add a task" aria-describedby="quickHelp"
+               placeholder="<%= view === 'team' ? 'Add for everyone…' : view === 'today' ? 'Add for today…' : 'Add a task…' %>  e.g. Pay electricity bill tomorrow !high #home">
+        <kbd class="t-kbd" title="Press Q anywhere to jump here">Q</kbd>
+        <button type="submit" class="t-btn">Add</button>
+      </div>
+      <div class="t-quick-preview" id="quickPreview" aria-live="polite" hidden></div>
+      <p class="t-quick-help" id="quickHelp">
+        Add a date at the end: <b>today</b>, <b>tomorrow</b>, <b>fri</b>, <b>in 3 days</b>, <b>15/12</b>.
+        <b>!high</b> for urgent, <b>#bank</b> to tag, <b>@name</b> to give it to someone, <b>@all</b> for everyone, <b>every month</b> to repeat.
+      </p>
+    </form>
+    <script type="application/json" id="quickPeople"><%- JSON.stringify({ today: todayIST, me, view, people: peopleForPreview, repeats: repeatLabels }).replace(/</g, '\\u003c') %></script>
 
-            <!-- WAITING COLUMN -->
-            <section class="task-column" data-column="waiting">
-                <header class="column-header">
-                    <h2 class="column-heading"><span class="status-dot waiting"></span> WAITING</h2>
-                    <span class="column-count"><%= waitingTasks.length %></span>
-                </header>
-                <div class="task-list">
-                    <% if (waitingTasks.length) { %>
-                        <% waitingTasks.forEach(task => { %>
-                            <article class="task-card" data-task-name="<%= String(task.name || '').toLowerCase() %>">
-                                <h3 class="task-name"><%= task.name || 'Untitled task' %></h3>
-                                <div class="task-card-footer">
-                                    <span class="task-status-label"><span class="status-dot waiting"></span> Waiting</span>
-                                    <div class="task-actions">
-                                        <a class="task-action edit" href="/changetodoitem/<%= task._id %>" title="Edit task" aria-label="Edit task"><i class="fa-solid fa-pen-to-square"></i></a>
-                                        <form class="move-task-form" method="POST" action="/movetodo/<%= task._id %>">
-                                            <button type="submit" class="task-action move" title="Move to Complete" aria-label="Move task to Complete">
-                                                <i class="fa-solid fa-arrow-right"></i>
-                                            </button>
-                                        </form>
-                                        <a class="task-action delete" href="/deletetodoitem/<%= task._id %>" title="Delete task" aria-label="Delete task" onclick="return confirm('Are you sure you want to delete this task?');"><i class="fa-solid fa-trash-can"></i></a>
-                                    </div>
-                                </div>
-                            </article>
-                        <% }); %>
-                    <% } else { %>
-                        <div class="empty-column"><i class="fa-regular fa-hourglass-half"></i>Nothing waiting right now.</div>
-                    <% } %>
-                </div>
-            </section>
+    <div class="t-bar">
+      <nav class="t-tabs" aria-label="Which tasks">
+        <% views.forEach(v => { %>
+          <a class="t-tab<%= view === v.key ? ' active' : '' %>" href="/todo?view=<%= v.key %>"<%= view === v.key ? ' aria-current="page"' : '' %>>
+            <i class="fa-solid <%= v.icon %>" aria-hidden="true"></i><% if (v.short) { %><span class="long"><%= v.label %></span><span class="short"><%= v.short %></span><% } else { %><%= v.label %><% } %>
+            <span class="n" title="Open tasks"><%= v.count != null ? v.count : openCount(lists[v.key]) %></span>
+          </a>
+        <% }) %>
+      </nav>
+      <label class="t-search">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input id="taskSearch" type="search" placeholder="Search tasks, notes, #tags or people…" autocomplete="off" aria-label="Search tasks">
+        <kbd class="t-kbd" title="Press / anywhere to search">/</kbd>
+      </label>
+    </div>
 
-            <!-- COMPLETE COLUMN -->
-            <section class="task-column" data-column="complete">
-                <header class="column-header">
-                    <h2 class="column-heading"><span class="status-dot complete"></span> COMPLETE</h2>
-                    <span class="column-count"><%= completeTasks.length %></span>
-                </header>
-                <div class="task-list">
-                    <% if (completeTasks.length) { %>
-                        <% completeTasks.forEach(task => { %>
-                            <article class="task-card" data-task-name="<%= String(task.name || '').toLowerCase() %>">
-                                <h3 class="task-name"><%= task.name || 'Untitled task' %></h3>
-                                <div class="task-card-footer">
-                                    <span class="task-status-label"><span class="status-dot complete"></span> Completed</span>
-                                    <div class="task-actions">
-                                        <a class="task-action edit" href="/changetodoitem/<%= task._id %>" title="Edit task" aria-label="Edit task"><i class="fa-solid fa-pen-to-square"></i></a>
-                                        <a class="task-action delete" href="/deletetodoitem/<%= task._id %>" title="Delete task" aria-label="Delete task" onclick="return confirm('Are you sure you want to delete this task?');"><i class="fa-solid fa-trash-can"></i></a>
-                                    </div>
-                                </div>
-                            </article>
-                        <% }); %>
-                    <% } else { %>
-                        <div class="empty-column"><i class="fa-solid fa-circle-check"></i>No completed tasks yet.</div>
-                    <% } %>
-                </div>
-            </section>
-        </section>
+    <% if (tagsHere.length) { %>
+      <div class="t-tagbar" role="group" aria-label="Filter by tag">
+        <span class="lbl"><i class="fa-solid fa-tags" aria-hidden="true"></i> Tags</span>
+        <% tagsHere.forEach(g => { %><button type="button" class="t-label" data-tag="<%= g %>">#<%= g %> <small><%= tagCount.get(g) %></small></button><% }) %>
+      </div>
+    <% } %>
 
-        <div class="no-search-results" id="noSearchResults" role="status">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            No tasks match your search.
+    <% if (view === 'today') { const planned = todayOpen + doneToday; const tp = planned ? Math.round(doneToday / planned * 100) : 0; %>
+    <section class="t-overview" aria-label="Today's progress">
+      <div class="t-overview-top">
+        <div>
+          <b><%= planned ? doneToday + ' of ' + planned + ' done today' : 'Nothing planned for today' %></b>
+          <span><%= todayOpen ? todayOpen + ' still to go' : planned ? 'All clear. Nice work!' : 'Add something above, or pin a task to keep it here.' %></span>
         </div>
-    </main>
+        <% const lateN = todayGroups[0].items.length; if (lateN) { %>
+          <span class="t-tag late"><i class="fa-regular fa-calendar-xmark" aria-hidden="true"></i><%= lateN %> overdue</span>
+        <% } %>
+      </div>
+      <div class="t-stack" role="img" aria-label="<%= tp %>% of today's tasks done">
+        <% if (planned) { %><span class="seg done" style="width: <%= tp %>%"></span><% } %>
+      </div>
+    </section>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const searchInput = document.getElementById('todoSearch');
-            const taskCards = Array.from(document.querySelectorAll('.task-card'));
-            const columns = Array.from(document.querySelectorAll('.task-column'));
-            const noResults = document.getElementById('noSearchResults');
+    <% const filled = todayGroups.filter(g => g.items.length); %>
+    <% if (!filled.length) { %>
+      <div class="t-today-empty">
+        <i class="fa-regular fa-sun" aria-hidden="true"></i>
+        <b>A clear day</b>
+        <span>Nothing is overdue, due today or pinned. Type a task above to plan your day.</span>
+      </div>
+    <% } %>
+    <% filled.forEach(g => { %>
+      <section class="t-group t-group-<%= g.key %>" aria-labelledby="grp-<%= g.key %>">
+        <header class="t-col-head">
+          <h2 id="grp-<%= g.key %>"><i class="<%= g.icon %>" aria-hidden="true"></i><%= g.title %><% if (g.hint) { %> <small><%= g.hint %></small><% } %></h2>
+          <span class="count"><%= g.items.length %></span>
+        </header>
+        <div class="t-grid">
+          <% g.items.forEach(card); %>
+        </div>
+      </section>
+    <% }) %>
+    <% } else { %>
 
-            if (!searchInput) return;
+    <!-- Progress across this tab -->
+    <section class="t-overview" aria-label="Progress">
+      <div class="t-overview-top">
+        <div>
+          <b><%= donePct %>% done</b>
+          <span><%= counts[3] %> of <%= total %> <%= total === 1 ? 'task' : 'tasks' %> finished</span>
+        </div>
+        <% const late = shown.filter(isLate).length; if (late) { %>
+          <span class="t-tag late"><i class="fa-regular fa-calendar-xmark" aria-hidden="true"></i><%= late %> overdue</span>
+        <% } %>
+      </div>
+      <div class="t-stack" role="img" aria-label="<%= counts[1] %> to do, <%= counts[2] %> in progress, <%= counts[4] %> waiting, <%= counts[3] %> done">
+        <% if (total) { %>
+          <span class="seg todo" style="width: <%= pct(counts[1]) %>%"></span>
+          <span class="seg doing" style="width: <%= pct(counts[2]) %>%"></span>
+          <span class="seg wait" style="width: <%= pct(counts[4]) %>%"></span>
+          <span class="seg done" style="width: <%= pct(counts[3]) %>%"></span>
+        <% } %>
+      </div>
+      <div class="t-legend">
+        <% columns.forEach(c => { %>
+          <a href="#col-<%= c.s %>"><span class="dot <%= c.dot %>"></span><%= c.title %> <b><%= counts[c.s] %></b></a>
+        <% }) %>
+      </div>
+    </section>
 
-            searchInput.addEventListener('input', () => {
-                const query = searchInput.value.trim().toLocaleLowerCase();
-                let visibleTotal = 0;
+    <% if (people.length) { %>
+      <section class="t-people-bars" aria-label="Progress by person">
+        <% people.forEach(p => { const pp = p.total ? Math.round(p.done / p.total * 100) : 0; %>
+          <button type="button" class="t-pbar" data-filter="<%= nameOf(p.user).toLowerCase() %>" title="Show only <%= nameOf(p.user) %>'s tasks">
+            <span class="av" style="background: <%= colorOf(p.user) %>" aria-hidden="true"><%= initials(p.user) %></span>
+            <span class="t-pbar-body">
+              <span class="t-pbar-top"><b><%= nameOf(p.user) %></b><small><%= p.done %>/<%= p.total %> done<% if (p.late) { %> · <em><%= p.late %> overdue</em><% } %><% if (p.waiting) { %> · <%= p.waiting %> waiting<% } %></small></span>
+              <span class="t-progress"><span style="width: <%= pp %>%"></span></span>
+            </span>
+          </button>
+        <% }) %>
+      </section>
+    <% } %>
 
-                taskCards.forEach(card => {
-                    const name = (card.dataset.taskName || card.textContent).toLocaleLowerCase();
-                    const matches = name.includes(query);
-                    card.hidden = !matches;
-                    if (matches) visibleTotal++;
-                });
+    <section class="t-board" aria-label="Tasks by status">
+      <% columns.forEach(c => { const items = col(c.s); %>
+        <section class="t-col" data-col="<%= c.s %>" id="col-<%= c.s %>">
+          <header class="t-col-head">
+            <h2><span class="dot <%= c.dot %>"></span><%= c.title %></h2>
+            <span class="count"><%= items.length %></span>
+          </header>
+          <% if (c.hint && items.length) { %><p class="t-col-hint"><%= c.hint %></p><% } %>
+          <div class="t-list">
+            <% if (items.length) { items.forEach(card); } else { %>
+              <div class="t-empty"><i class="<%= c.icon %>"></i><%= c.empty %></div>
+            <% } %>
+          </div>
+          <% if (c.s === 3 && (hiddenDone || showAllDone)) { %>
+            <a class="t-older" href="/todo?view=<%= view %><%= showAllDone ? '' : '&done=all' %>#col-3">
+              <i class="fa-solid <%= showAllDone ? 'fa-eye-slash' : 'fa-box-archive' %>" aria-hidden="true"></i>
+              <%= showAllDone ? 'Hide tasks finished over 2 weeks ago' : 'Show tasks finished over 2 weeks ago' %>
+            </a>
+          <% } %>
+        </section>
+      <% }) %>
+    </section>
+    <% } %>
 
-                const visibleCounts = { todo: 0, waiting: 0, complete: 0 };
+    <div class="t-noresults" id="noResults" role="status">No tasks match your search.</div>
+  </div>
+</main>
 
-                columns.forEach(column => {
-                    const visibleCards = column.querySelectorAll('.task-card:not([hidden])').length;
-                    const count = column.querySelector('.column-count');
-                    const emptyState = column.querySelector('.empty-column');
-                    const status = column.dataset.column;
+<!-- Wait: put a task on hold until a date; it comes back to To do by itself -->
+<dialog class="t-dialog" id="waitDialog" aria-labelledby="waitTitle">
+  <form method="POST" id="waitForm">
+    <input type="hidden" name="back" value="<%= back %>">
+    <h3 id="waitTitle">Wait for a few days</h3>
+    <p class="t-dialog-sub" id="waitTask"></p>
+    <span class="tf-label">How long?</span>
+    <div class="t-chips" role="radiogroup" aria-label="Days to wait">
+      <% [1, 3, 7, 10, 15, 30].forEach(d => { %>
+        <label><input type="radio" name="days" value="<%= d %>"<%= d === 10 ? ' checked' : '' %>><span><%= d %> <%= d === 1 ? 'day' : 'days' %></span></label>
+      <% }) %>
+    </div>
+    <label class="t-dialog-field">Or until a date
+      <input type="date" name="until" id="waitUntil" min="<%= todayIST %>">
+    </label>
+    <label class="t-dialog-field">Waiting for <span class="tf-hint">(optional)</span>
+      <input type="text" name="reason" maxlength="200" placeholder="e.g. Client asked for 10 days to pay" autocomplete="off">
+    </label>
+    <p class="t-dialog-note"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> <span id="waitBackOn">It goes back to To do by itself on that day.</span></p>
+    <div class="t-dialog-actions">
+      <button type="button" class="t-btn ghost" id="waitCancel">Cancel</button>
+      <button type="submit" class="t-btn"><i class="fa-regular fa-calendar-check" aria-hidden="true"></i>Put on hold</button>
+    </div>
+  </form>
+</dialog>
 
-                    if (count) count.textContent = visibleCards;
-                    if (visibleCounts[status] !== undefined) visibleCounts[status] = visibleCards;
+<script src="/javascripts/taskparse.js"></script>
+<script>
+(() => {
+  // ---------- Search, tag filter and person filter buttons ----------
+  const search = document.getElementById('taskSearch');
+  const cards = Array.from(document.querySelectorAll('.t-card'));
+  const noResults = document.getElementById('noResults');
+  let tagFilter = '';
+  const applySearch = () => {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    cards.forEach(c => {
+      const hit = (!q || c.dataset.search.includes(q)) && (!tagFilter || c.dataset.tags.split(' ').includes(tagFilter));
+      c.hidden = !hit;
+      if (hit) shown++;
+    });
+    const filtering = !!(q || tagFilter);
+    document.querySelectorAll('.t-col, .t-group').forEach(col => {
+      const n = col.querySelectorAll('.t-card:not([hidden])').length;
+      col.querySelector('.count').textContent = n;
+      const empty = col.querySelector('.t-empty');
+      if (empty) empty.hidden = filtering;
+      if (col.classList.contains('t-group')) col.hidden = filtering && !n;
+    });
+    document.querySelectorAll('.t-pbar').forEach(b => b.classList.toggle('active', !!q && b.dataset.filter === q));
+    document.querySelectorAll('.t-tagbar .t-label').forEach(b => b.classList.toggle('active', b.dataset.tag === tagFilter));
+    noResults.style.display = filtering && !shown ? 'block' : 'none';
+  };
+  search.addEventListener('input', applySearch);
+  document.querySelectorAll('.t-pbar').forEach(b => b.addEventListener('click', () => {
+    search.value = search.value.trim().toLowerCase() === b.dataset.filter ? '' : b.dataset.filter;
+    applySearch();
+  }));
+  document.addEventListener('click', (e) => {
+    const chip = e.target.closest('.t-label[data-tag]');
+    if (!chip) return;
+    tagFilter = tagFilter === chip.dataset.tag ? '' : chip.dataset.tag;
+    applySearch();
+  });
 
-                    // Hide the empty-state copy while a search is active.
-                    if (emptyState) emptyState.hidden = query.length > 0;
+  // ---------- Keyboard: Q = quick add, / = search, Esc = leave the box ----------
+  const quickText = document.getElementById('quickText');
+  document.addEventListener('keydown', (e) => {
+    const typing = e.target.closest('input, textarea, select, [contenteditable="true"]');
+    if (e.key === 'Escape' && typing) { e.target.blur(); return; }
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+    if (e.key === 'q' || e.key === 'Q' || e.key === 'n') { e.preventDefault(); quickText.focus(); }
+    else if (e.key === '/') { e.preventDefault(); search.focus(); }
+  });
 
-                    // During a search, only keep columns with matching cards visible.
-                    column.hidden = query.length > 0 && visibleCards === 0;
-                });
+  // ---------- Quick add preview ----------
+  const qp = JSON.parse(document.getElementById('quickPeople').textContent);
+  const preview = document.getElementById('quickPreview');
+  const fmtDay = ymd => new Date(ymd + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  const chipEl = (cls, icon, text) => {
+    const c = document.createElement('span');
+    c.className = 'qp ' + cls;
+    const i = document.createElement('i'); i.className = icon; i.setAttribute('aria-hidden', 'true');
+    c.append(i, ' ' + text);
+    return c;
+  };
+  const showPreview = () => {
+    const text = quickText.value.trim();
+    preview.textContent = '';
+    if (!text || !window.TaskParse) { preview.hidden = true; return; }
+    const p = TaskParse.parse(text, { today: qp.today, users: qp.people, me: qp.me });
+    const due = p.due || (qp.view === 'today' ? qp.today : null);
+    const who = p.assignee ? (p.assignee === qp.me ? 'Me (own task)' : p.assigneeName) : qp.view === 'team' ? 'Everyone' : 'Me (own task)';
+    const bits = [chipEl('title', 'fa-solid fa-pen', p.title || '…')];
+    bits.push(chipEl(who === 'Everyone' ? 'all' : who.startsWith('Me') ? 'me' : 'person', who === 'Everyone' ? 'fa-solid fa-users' : who.startsWith('Me') ? 'fa-solid fa-lock' : 'fa-solid fa-user', who));
+    if (due) bits.push(chipEl(due === qp.today ? 'today' : 'due', 'fa-regular fa-calendar', due === qp.today ? 'Today' : fmtDay(due)));
+    if (p.priority !== 'normal') bits.push(chipEl(p.priority, p.priority === 'high' ? 'fa-solid fa-arrow-up' : 'fa-solid fa-arrow-down', p.priority === 'high' ? 'High' : 'Low'));
+    if (p.repeat) bits.push(chipEl('repeat', 'fa-solid fa-repeat', qp.repeats[p.repeat]));
+    p.tags.forEach(g => bits.push(chipEl('tag', 'fa-solid fa-hashtag', g)));
+    p.unknown.forEach(u => bits.push(chipEl('warn', 'fa-solid fa-circle-question', 'No one called ' + u)));
+    preview.append(...bits);
+    preview.hidden = false;
+  };
+  quickText.addEventListener('input', showPreview);
+  document.getElementById('quickForm').addEventListener('submit', (e) => {
+    if (!quickText.value.trim()) { e.preventDefault(); quickText.focus(); return; }
+    e.target.querySelector('button[type="submit"]').disabled = true;
+  });
 
-                document.getElementById('todoSummaryCount').textContent = visibleCounts.todo;
-                document.getElementById('waitingSummaryCount').textContent = visibleCounts.waiting;
-                document.getElementById('completeSummaryCount').textContent = visibleCounts.complete;
+  // ---------- Pin (just for me) ----------
+  document.addEventListener('click', (e) => {
+    const pin = e.target.closest('.t-pin');
+    if (!pin) return;
+    const card = pin.closest('.t-card');
+    pin.disabled = true;
+    post('/todo/' + card.dataset.id + '/pin')
+      .then(res => {
+        pin.disabled = false;
+        card.classList.toggle('is-pinned', res.pinned);
+        pin.setAttribute('aria-pressed', String(res.pinned));
+        pin.title = res.pinned ? 'Unpin' : 'Pin to the top (only for you)';
+        pin.setAttribute('aria-label', res.pinned ? 'Unpin task' : 'Pin task');
+        const list = card.parentElement;
+        if (res.pinned && list) list.insertBefore(card, list.firstElementChild);
+      })
+      .catch(err => { pin.disabled = false; alert(err.message); });
+  });
 
-                noResults.style.display = query.length > 0 && visibleTotal === 0 ? 'block' : 'none';
-            });
-        });
-    </script>
+  // ---------- Drag cards between columns (computer only) ----------
+  if (window.matchMedia('(pointer: fine)').matches && document.querySelector('.t-board')) {
+    let dragged = null;
+    cards.filter(c => c.dataset.can).forEach(c => {
+      c.draggable = true;
+      c.addEventListener('dragstart', (e) => {
+        if (e.target.closest('input, textarea, button, a, summary') && e.target !== c) { e.preventDefault(); return; }
+        dragged = c;
+        c.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', c.dataset.id);
+      });
+      c.addEventListener('dragend', () => {
+        c.classList.remove('dragging');
+        document.querySelectorAll('.t-col.drop-ok').forEach(x => x.classList.remove('drop-ok'));
+        dragged = null;
+      });
+    });
+    document.querySelectorAll('.t-col').forEach(col => {
+      col.addEventListener('dragover', (e) => {
+        if (!dragged || dragged.dataset.status === col.dataset.col) return;
+        e.preventDefault();
+        col.classList.add('drop-ok');
+      });
+      col.addEventListener('dragleave', (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove('drop-ok'); });
+      col.addEventListener('drop', (e) => {
+        e.preventDefault();
+        col.classList.remove('drop-ok');
+        if (!dragged || dragged.dataset.status === col.dataset.col) return;
+        const card = dragged;
+        if (col.dataset.col === '4') { openWait(card.dataset.id, card.dataset.name); return; }
+        col.querySelector('.t-list').prepend(card);
+        card.classList.add('saving');
+        post('/movetodo/' + card.dataset.id, { to: col.dataset.col })
+          .then(() => location.reload())
+          .catch(err => { alert(err.message); location.reload(); });
+      });
+    });
+  }
 
-    <%- include('nav bar/navbardown.ejs') %>
+  // ---------- Small helpers ----------
+  const post = (url, data) => fetch(url, {
+    method: 'POST',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(data || {}),
+    credentials: 'same-origin'
+  }).then(r => (r.ok ? r.json() : r.json().catch(() => ({})).then(j => Promise.reject(new Error(j.error || 'Could not save. Please try again.')))));
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  const refreshProgress = (card) => {
+    const steps = card.querySelectorAll('.t-step');
+    const done = card.querySelectorAll('.t-step.done').length;
+    const count = card.querySelector('.t-step-count');
+    const bar = card.querySelector('.t-steps .t-progress span');
+    if (count) count.textContent = done + '/' + steps.length + ' steps';
+    if (bar) bar.style.width = (steps.length ? Math.round(done / steps.length * 100) : 0) + '%';
+  };
+
+  // ---------- Steps: tick, add, remove ----------
+  document.addEventListener('change', (e) => {
+    const box = e.target;
+    if (!box.matches('.t-step input[type="checkbox"]')) return;
+    const li = box.closest('.t-step');
+    const card = box.closest('.t-card');
+    li.classList.toggle('done', box.checked);
+    refreshProgress(card);
+    box.disabled = true;
+    post('/todo/' + card.dataset.id + '/subtask/' + li.dataset.sid + '/toggle')
+      .then(res => {
+        box.disabled = false;
+        box.checked = res.done;
+        li.classList.toggle('done', res.done);
+        refreshProgress(card);
+        if (String(res.status) !== card.dataset.status) location.reload();   // first tick starts the task
+      })
+      .catch(err => {
+        box.disabled = false;
+        box.checked = !box.checked;
+        li.classList.toggle('done', box.checked);
+        refreshProgress(card);
+        alert(err.message);
+      });
+  });
+
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    const isStep = form.matches('.t-addstep'), isNote = form.matches('.t-addnote');
+    if (!isStep && !isNote) return;
+    e.preventDefault();
+    const input = form.querySelector('input[name="text"]');
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    const card = form.closest('.t-card');
+    input.disabled = true;
+    post(form.action, { text })
+      .then(res => {
+        input.disabled = false;
+        input.value = '';
+        input.focus();
+        card.dataset.search += ' ' + text.toLowerCase();
+        if (isStep) {
+          if (!res.subtask) return;
+          if (!card.querySelector('.t-step')) { location.reload(); return; }   // first step: redraw the bar
+          const li = el('li', 't-step');
+          li.dataset.sid = res.subtask._id;
+          const label = el('label');
+          const box = el('input'); box.type = 'checkbox';
+          label.append(box, el('span', 'txt', res.subtask.text));
+          const rm = el('button', 'rm'); rm.type = 'button'; rm.title = 'Remove step'; rm.setAttribute('aria-label', 'Remove step');
+          rm.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+          li.append(label, rm);
+          card.querySelector('.t-step-list').appendChild(li);
+          refreshProgress(card);
+        } else {
+          const li = el('li', 't-note mine');
+          const av = el('span', 'av sm', '✎'); av.style.background = '#695cfe';
+          const body = el('div');
+          body.append(el('b', '', 'You'), document.createTextNode(' '), el('small', '', 'just now'), el('p', '', res.note.text));
+          li.append(av, body);
+          card.querySelector('.t-note-list').appendChild(li);
+          const n = card.querySelectorAll('.t-note').length;
+          card.querySelector('.t-note-count').textContent = n + (n === 1 ? ' note' : ' notes');
+        }
+      })
+      .catch(err => { input.disabled = false; alert(err.message); });
+  });
+
+  document.addEventListener('click', (e) => {
+    const rm = e.target.closest('.t-step .rm');
+    if (!rm) return;
+    const li = rm.closest('.t-step');
+    const card = rm.closest('.t-card');
+    if (!confirm('Remove this step?')) return;
+    post('/todo/' + card.dataset.id + '/subtask/' + li.dataset.sid + '/delete')
+      .then(() => { li.remove(); refreshProgress(card); })
+      .catch(err => alert(err.message));
+  });
+
+  // ---------- "⋯" menus: one open at a time, close on outside click ----------
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('.t-menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; });
+  });
+
+  // ---------- Wait dialog ----------
+  const dialog = document.getElementById('waitDialog');
+  const waitForm = document.getElementById('waitForm');
+  const until = document.getElementById('waitUntil');
+  const backOn = document.getElementById('waitBackOn');
+  const fmt = d => d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  const updateBackOn = () => {
+    let d;
+    if (until.value) d = new Date(until.value + 'T00:00:00');
+    else { const r = waitForm.querySelector('input[name="days"]:checked'); if (r) { d = new Date(); d.setDate(d.getDate() + Number(r.value)); } }
+    backOn.textContent = d ? 'It goes back to To do by itself on ' + fmt(d) + '.' : 'It goes back to To do by itself on that day.';
+  };
+  waitForm.addEventListener('change', (e) => {
+    if (e.target === until && until.value) waitForm.querySelectorAll('input[name="days"]').forEach(r => { r.checked = false; });
+    if (e.target.name === 'days') until.value = '';
+    updateBackOn();
+  });
+  function openWait(id, name) {
+    waitForm.action = '/todo/' + id + '/wait';
+    document.getElementById('waitTask').textContent = name;
+    updateBackOn();
+    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+  }
+  document.addEventListener('click', (e) => {
+    const open = e.target.closest('.t-wait-open');
+    if (!open) return;
+    e.target.closest('.t-menu').open = false;
+    openWait(open.dataset.id, open.dataset.name);
+  });
+  document.getElementById('waitCancel').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  waitForm.addEventListener('submit', (e) => {
+    if (!until.value && !waitForm.querySelector('input[name="days"]:checked')) { e.preventDefault(); alert('Pick how many days, or a date.'); }
+  });
+
+  // Coming from the top strip: jump to that task
+  if (location.hash.startsWith('#task-')) {
+    const target = document.querySelector(location.hash);
+    if (target) { target.scrollIntoView({ block: 'center' }); target.classList.add('flash'); }
+  }
+})();
+</script>
+
+<%- include('nav bar/navbardown.ejs') %>
 </body>
 </html>

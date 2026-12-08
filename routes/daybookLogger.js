@@ -25,7 +25,7 @@ const returnitem = require('./returnitem');
 const farmain = require('./farmain');
 
 // ---------- small helpers ----------
-const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+const inr = n => '₹' + Math.round(Number(String(n == null ? '' : n).replace(/[,₹\s]/g, '')) || 0).toLocaleString('en-IN');   // '2,000' -> ₹2,000
 const first = v => (Array.isArray(v) ? v[0] : v);
 const list = v => (Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v]);
 const filled = v => list(v).filter(x => String(x).trim() !== '');
@@ -47,6 +47,36 @@ const moneyInfo = safe(async id => {
   const r = m.receipt ? await receiptById(m.receipt) : '';
   return inr(m.amount) + ' ' + (m.inandout == 1 ? 'in' : 'out') + (m.comment ? ' "' + m.comment + '"' : '') + (r ? ' · ' + r : '');
 });
+
+// "Count pipes (Loveleen → Ramesh)"
+const personName = safe(async id => {
+  if (!/^[a-f\d]{24}$/i.test(String(id || ''))) return '';
+  const u = await require('./users').findById(id).select('fullname username').lean();
+  return u ? (u.fullname || u.username) : '';
+});
+// The daybook is visible to everyone, so a private task (one person, or own task) is logged
+// without its title or steps: only who gave it to whom. Everyone's tasks are logged in full.
+const isTeamTask = t => !!t.forAll || (!t.assignedTo && !t.assignedBy);
+const taskLabel = safe(async (id, withStatus) => {
+  const t = await todo.findById(id).select('name work forAll assignedBy assignedTo').populate('assignedBy assignedTo', 'fullname username').lean();
+  if (!t) return '';
+  const who = p => (p && (p.fullname || p.username)) || '?';
+  const status = withStatus ? ' · now ' + ({ 1: 'To do', 2: 'In progress', 3: 'Done', 4: 'Waiting' }[t.work] || '') : '';
+  if (isTeamTask(t)) return (t.name || 'task') + ' (for everyone)' + status;
+  return 'private task (' + who(t.assignedBy) + ' → ' + who(t.assignedTo) + ')' + status;
+});
+const stepLabel = safe(async (id, sid) => {
+  const t = await todo.findById(id).select('name subtasks forAll assignedBy assignedTo').lean();
+  if (!t) return '';
+  if (!isTeamTask(t)) return await taskLabel(id);
+  const s = (t.subtasks || []).find(x => String(x._id) === String(sid));
+  return (t.name || 'task') + (s ? ': "' + s.text + '"' + (s.done ? ' ✓' : '') : '');
+});
+const newTaskLabel = async req => {
+  if (req.body.assignedTo === 'all') return (req.body.title || '') + ' (for everyone)';
+  const to = await personName(req.body.assignedTo);
+  return 'private task' + (to ? ' → ' + to : ' (own)');
+};
 
 // ---------- what each route did ----------
 // text: what happened   ctx(req): extra detail   before: look up ctx before the change (needed for deletes)
@@ -107,7 +137,8 @@ const A = {
   'POST /editmoney/:id': { text: 'Money entry edited', ctx: async req => (await moneyInfo(req.params.id)) },
   'GET /deletemoney/:id': { text: 'Money entry deleted', before: true, ctx: req => moneyInfo(req.params.id) },
   'GET /deletemoney/:productId/:receiptId': { text: 'Money entry deleted from receipt', before: true, ctx: req => moneyInfo(req.params.productId) },
-  'POST /addtransactionlabour/:moneytransaction': { text: 'Labour payment / advance added', ctx: async req => (await nameOf(Labour, 'name')(req.params.moneytransaction)) + ' · ' + inr(req.body.amounttr) + (req.body.comment ? ' · "' + req.body.comment + '"' : '') },
+  'POST /addtransactionlabour/:moneytransaction': { text: 'Labour payment added', ctx: async req => (await nameOf(Labour, 'name')(req.params.moneytransaction)) + ' · ' + ({ advance: 'Advance', salary: 'Salary', bonus: 'Bonus' }[req.body.kind] || 'Advance') + ' ' + inr(req.body.amount || req.body.amounttr) + ' ' + (req.body.mode || '') + (req.body.note ? ' · "' + req.body.note + '"' : '') },
+  'POST /labour/pay/:payId/delete': { text: 'Labour payment deleted', before: true, ctx: req => moneyInfo(req.params.payId) },
 
   // Sales and purchases
   'POST /sale': { text: 'Sale bill created', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') + ' · ' + filled(req.body['item[]']).length + ' item(s)' },
@@ -123,9 +154,11 @@ const A = {
   'POST /saveclient/:id': { text: 'Client edited', ctx: async req => req.body.clientName || (await nameOf(Client, 'clientName')(req.params.id)) },
 
   // Labour / staff
-  'POST /newlabour': { text: 'Labour added', ctx: async req => [req.body.labourname, req.body.phno].filter(Boolean).join(' · ') },
-  'POST /updatelabour/:id': { text: 'Labour edited', ctx: async req => req.body.clientName || (await nameOf(Labour, 'name')(req.params.id)) },
-  'GET /deleteemployee/:id/': { text: 'Labour deleted', before: true, ctx: req => nameOf(Labour, 'name')(req.params.id) },
+  'POST /newlabour': { text: 'Worker added', ctx: async req => [req.body.name, req.body.role].filter(Boolean).join(' · ') },
+  'POST /updatelabour/:id': { text: 'Worker edited', ctx: async req => (req.body.name || (await nameOf(Labour, 'name')(req.params.id))) + (req.body.active === '0' ? ' · marked as left' : '') },
+  'POST /deleteemployee/:id': { text: 'Worker deleted', before: true, ctx: req => nameOf(Labour, 'name')(req.params.id) },
+  'POST /labour/:id/day': { text: 'Attendance', ctx: async req => (await nameOf(Labour, 'name')(req.params.id)) + ' · ' + ({ P: 'Present', H: 'Half day', A: 'Absent', L: 'Paid leave', O: 'Off' }[req.body.status] || 'cleared') + ' · ' + req.body.day + (Number(req.body.overtime) > 0 ? ' · ' + Number(req.body.overtime) + 'h overtime' : '') + (req.body.site ? ' · ' + req.body.site : '') },
+  'POST /labour/attendance/rest-present': { text: 'Attendance: rest marked present' },
 
   // Stock / products
   'POST /ttproduct': { text: 'Product added', ctx: async req => req.body.itemName || '' },
@@ -140,10 +173,16 @@ const A = {
   'GET /deletetransportoffice/:id/': { text: 'Transport deleted', before: true, ctx: req => nameOf(transport, 'name')(req.params.id) },
 
   // To-do
-  'POST /savetodo': { text: 'To-do added', ctx: async req => req.body.todoactual || '' },
-  'POST /updatetodo/:id': { text: 'To-do updated', ctx: async req => req.body.todoactual || (await nameOf(todo, 'work')(req.params.id)) },
-  'POST /movetodo/:id': { text: 'To-do moved', ctx: req => nameOf(todo, 'work')(req.params.id) },
-  'GET /deletetodoitem/:id': { text: 'To-do deleted', before: true, ctx: req => nameOf(todo, 'work')(req.params.id) },
+  'POST /savetodo': { text: 'Task given', ctx: newTaskLabel },
+  'POST /todo/quick': { text: 'Task given (quick add)' },
+  'POST /updatetodo/:id': { text: 'Task updated', ctx: req => taskLabel(req.params.id) },
+  'POST /movetodo/:id': { text: 'Task moved', ctx: req => taskLabel(req.params.id, true) },
+  'POST /todo/:id/wait': { text: 'Task put on hold', ctx: req => taskLabel(req.params.id, true) },
+  'POST /todo/:id/note': { text: 'Task note added', ctx: req => taskLabel(req.params.id) },
+  'POST /deletetodoitem/:id': { text: 'Task deleted', before: true, ctx: req => taskLabel(req.params.id) },
+  'POST /todo/:id/subtask': { text: 'Task step added', ctx: req => taskLabel(req.params.id) },
+  'POST /todo/:id/subtask/:sid/toggle': { text: 'Task step ticked / unticked', ctx: req => stepLabel(req.params.id, req.params.sid) },
+  'POST /todo/:id/subtask/:sid/delete': { text: 'Task step removed', before: true, ctx: req => stepLabel(req.params.id, req.params.sid) },
 
   // Older receipt forms that are still linked from some pages
   'POST /ttrecipt2': { text: 'Receipt saved (old form 2)', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') },
@@ -203,8 +242,12 @@ module.exports = async function daybookLogger(req, res, next) {
   res.on('finish', async () => {
     try {
       if (res.statusCode >= 400) return;                       // only successful changes
+      if (res.locals && res.locals.skipDaybook) return;        // the route refused the change
+      if (!req.user || /^\/login(\?|$)/.test(res.get('Location') || '')) return;   // not logged in: sent to the login page, nothing changed
       if (/[?&]txn=(invalid|error)/.test(res.get('Location') || '')) return;
-      const ctx = String(await (ctxPromise || runCtx()) || '').replace(/\s+/g, ' ').replace(/^ · | · $/g, '').trim();
+      // A route can say what to log itself (res.locals.daybookCtx), e.g. when only it knows the result
+      const own = res.locals && res.locals.daybookCtx;
+      const ctx = String((own != null ? own : await (ctxPromise || runCtx())) || '').replace(/\s+/g, ' ').replace(/^ · | · $/g, '').trim();
       await Daybook.create({
         daybookinandout: action.text + (ctx ? ': ' + ctx : ''),
         Dateandtimedaybook: new Date(),   // real time, same as the existing login / access entries

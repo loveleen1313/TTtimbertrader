@@ -2,6 +2,8 @@ var express = require('express');
 var router = express.Router();
 // Records every successful change in the Daybook (who, what, which receipt, when)
 router.use(require('./daybookLogger'));
+// Labour: workers, attendance, salary, payments (all behind login)
+router.use(require('./labourRoutes'));
 const userModel = require('./users');
 const postModel = require('./post');
 const productModel = require('./product');
@@ -353,65 +355,7 @@ router.get('/profile', isLoggedIn , async function(req, res, next){
 });
 
 
-router.get('/detailemployee/:id', async (req, res) => {
-  try {
-    const receiptId = req.params.id;
-    const receiptEdit = await Labour.findById(receiptId).populate('advances');
-
-    if (!receiptEdit) {
-      return res.status(404).send('Employee not found');
-    }
-
-    res.render('detailemployee', { receiptEdit });
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-
-router.get('/labouraccount', async (req, res) => {
-  const labours = await Labour.find({});
-  res.render('labouraccount', { labours });
-});
-
-
-router.get('/newlabour', (req, res) => {
-  res.render('newlabour');
-});
-
-router.get('/editlabour/:id', (req, res) => {
-
-  const receiptId = req.params.id;
-  
-  res.render('editlabour');
-
-
-
-});
-
-router.get('/qailemployee/:id', async (req, res) => {
-  const receiptId = req.params.id;
-  const receiptEdit = await Labour.findOne({ _id: receiptId })
-  res.render('detailemployee',{ receiptEdit });
-});
-
-
-router.post('/newlabour', async (req, res) => {
-  console.log(req.body);
-  const labour = await Labour.create({
-    name: req.body.labourname,
-    details: req.body.labourdetails,
-    phoneno: req.body.phno,
-    address: req.body.address,
-    salary: req.body.salary,
-
-
-  });
-  await labour.save();
-  res.redirect('/labouraccount');
-});
+// Labour pages (/labouraccount, /detailemployee, /newlabour ...) are in routes/labourRoutes.js
 
 
 
@@ -970,10 +914,27 @@ router.post('/login', (req, res, next) => {
         console.error('Error creating daybook entry:', error);
       }
       
+      // What's waiting for them, shown on the welcome screen (never blocks sign-in)
+      let taskSummary = { open: 0, overdue: 0, fresh: 0 };
+      try {
+        const startOfToday = moment.tz('Asia/Kolkata').startOf('day').toDate();
+        await wakeWaitingTasks();
+        const open = await todo.find({ assignedTo: user._id, work: { $in: [1, 2] } })
+          .select('assignedBy dueDate seenAt work').lean();
+        taskSummary = {
+          open: open.length,
+          overdue: open.filter(t => t.dueDate && t.dueDate < startOfToday).length,
+          fresh: open.filter(t => t.assignedBy && String(t.assignedBy) !== String(user._id) && !t.seenAt).length   // not opened yet
+        };
+      } catch (error) {
+        console.error('Welcome task summary failed:', error.message);
+      }
+
       return res.render('welcome', {
-    name: req.body.username || 'there',
-    redirectTo: '/ttdashboard'
-});
+        name: user.fullname || user.username || 'there',
+        taskSummary,
+        redirectTo: '/ttdashboard'
+      });
     });
   })(req, res, next);
 });
@@ -1663,53 +1624,588 @@ router.get('/ttrecipt', isLoggedIn , async (req, res) => {
 });
 
 
-router.post('/movetodo/:id', isLoggedIn, async (req, res) => {
-    try {
-        const task = await todo.findById(req.params.id);
+// ======================================================================
+//  Tasks (to-do)
+//  One person gives a task to another person, to themselves, or to everyone.
+//  Who sees it: giver + that person / only me / everybody.
+//  The giver can edit or delete it; the people on it can move it along,
+//  tick steps, add notes, or park it as Waiting until a date.
+// ======================================================================
+const taskTz = require('moment-timezone');
+const TASK_STATUS = { 1: 'To do', 2: 'In progress', 3: 'Done', 4: 'Waiting' };
+const taskIdOf = v => (v && v._id ? String(v._id) : v ? String(v) : '');
+const isObjectId = v => /^[a-f\d]{24}$/i.test(String(v || ''));
+const wantsJson = req => (req.get('accept') || '').includes('application/json');
+const taskBack = req => {
+  const b = String((req.body && req.body.back) || '');
+  return /^\/todo(\?[\w=&%.-]*)?$/.test(b) || /^\/changetodoitem\/[a-f\d]{24}$/i.test(b) ? b : '/todo';
+};
+const userName = u => (u && (u.fullname || u.username)) || 'Someone';
 
-        if (!task) {
-            return res.status(404).send('Task not found');
-        }
-
-        const currentStatus = Number(task.work);
-
-        if (currentStatus === 1) {
-            task.work = 2; // TODO → WAITING
-        } else if (currentStatus === 2) {
-            task.work = 3; // WAITING → COMPLETE
-        } else {
-            return res.redirect('/todo');
-        }
-
-        await task.save();
-
-        res.redirect('/todo');
-    } catch (error) {
-        console.error('Error moving task:', error);
-        res.status(500).send('Unable to move task');
-    }
+// Everyone's task: given to all, or an old task with nobody on it
+const isTeamTask = t => !!t.forAll || (!t.assignedTo && !t.assignedBy);
+const canSeeTask = (t, user) => isTeamTask(t) || taskIdOf(t.assignedTo) === taskIdOf(user._id) || taskIdOf(t.assignedBy) === taskIdOf(user._id);
+// Edit text, reassign or delete: the person who gave it (old tasks with no giver: anyone)
+const canManageTask = (t, user) => !t.assignedBy || taskIdOf(t.assignedBy) === taskIdOf(user._id);
+// Move, tick steps, add notes, wait: the giver, the person doing it, or anyone for everyone's tasks
+const canWorkOnTask = (t, user) => canManageTask(t, user) || isTeamTask(t) || taskIdOf(t.assignedTo) === taskIdOf(user._id);
+// Database filter for "tasks this person may see"
+const visibleTasksFor = user => ({
+  $or: [
+    { assignedTo: user._id },
+    { assignedBy: user._id },
+    { forAll: true },
+    { assignedTo: null, assignedBy: null }
+  ]
 });
 
+const asList = v => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
+const parseDay = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? taskTz.tz(v, 'Asia/Kolkata').startOf('day').toDate() : null);
+const niceDay = d => taskTz(d).tz('Asia/Kolkata').format('D MMM');
+const addHistory = (task, user, text) => { task.history.push({ by: user && user._id, text, at: new Date() }); };
 
-
-router.get('/todo', isLoggedIn , async (req, res) => {
+// Waiting tasks whose date has come go back to To do. Cheap; runs at most once a minute.
+let lastWake = 0;
+async function wakeWaitingTasks() {
+  if (Date.now() - lastWake < 60 * 1000) return;
+  lastWake = Date.now();
   try {
-    
-    const alltodo = await todo.find();
-   
+    await todo.updateMany(
+      { work: 4, waitUntil: { $lte: new Date() } },
+      {
+        $set: { work: 1, backFromWait: true },
+        $unset: { waitUntil: 1 },
+        $push: { history: { text: 'Wait is over: back to To do', at: new Date() } }
+      }
+    );
+  } catch (e) {
+    console.error('Waking waiting tasks failed:', e.message);
+  }
+}
 
-    res.render('todo', { alltodo});
+// Who it is for: one person, everyone ("all"), or me when nobody was picked
+async function pickAssignee(req) {
+  if (req.body.assignedTo === 'all') return { assignedTo: null, forAll: true };
+  if (isObjectId(req.body.assignedTo)) {
+    const u = await userModel.findById(req.body.assignedTo).select('_id').lean();
+    if (u) return { assignedTo: u._id, forAll: false };
+  }
+  return { assignedTo: req.user._id, forAll: false };
+}
+
+// Steps from the form: parallel subId[] / subText[] lists. Keeps ticks on steps that already existed.
+function stepsFromForm(body, existing = []) {
+  const ids = asList(body.subId), texts = asList(body.subText);
+  const old = new Map(existing.map(s => [String(s._id), s]));
+  const steps = [];
+  texts.forEach((t, i) => {
+    const text = String(t || '').trim().slice(0, 300);
+    if (!text || steps.length >= 50) return;
+    const prev = old.get(String(ids[i] || ''));
+    steps.push(prev ? { _id: prev._id, text, done: prev.done, doneBy: prev.doneBy, doneAt: prev.doneAt } : { text });
+  });
+  return steps;
+}
+
+const TaskParse = require('../public/javascripts/taskparse.js');
+const TASK_REPEATS = ['daily', 'weekdays', 'weekly', 'monthly'];
+const todayYMD = () => taskTz.tz('Asia/Kolkata').format('YYYY-MM-DD');
+const ymdIST = d => taskTz(d).tz('Asia/Kolkata').format('YYYY-MM-DD');
+// "Bank, #home  client" -> ['bank', 'home', 'client']
+const cleanTags = v => [...new Set(asList(v).join(' ').split(/[\s,]+/)
+  .map(t => t.replace(/^#/, '').toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 30))
+  .filter(Boolean))].slice(0, 10);
+
+function taskFieldsFromForm(body) {
+  const priority = ['low', 'normal', 'high'].includes(body.priority) ? body.priority : 'normal';
+  return {
+    name: String(body.title || body.todoactual || '').trim().slice(0, 200),
+    details: String(body.details || '').trim().slice(0, 2000),
+    priority,
+    dueDate: parseDay(body.dueDate),
+    tags: cleanTags(body.tags),
+    repeat: TASK_REPEATS.includes(body.repeat) ? body.repeat : ''
+  };
+}
+
+// Change status and note it in the history. 4 (Waiting) is only set through the wait route.
+// Returns true when the status really changed.
+function setStatus(task, status, user) {
+  const s = Number(status);
+  const from = Number(task.work) || 1;
+  if (![1, 2, 3].includes(s) || s === from) return false;
+  task.work = s;
+  task.completedAt = s === 3 ? new Date() : undefined;
+  task.backFromWait = false;
+  if (from === 4) { task.waitUntil = undefined; }
+  const words = { 1: from === 3 ? 'Reopened' : from === 4 ? 'Stopped waiting' : 'Moved back to To do', 2: 'Started', 3: 'Marked done' };
+  addHistory(task, user, words[s]);
+  return true;
+}
+
+// A repeating task that was just marked done makes its next copy: same title, people, tags and
+// steps (unticked), due on the next date. The finished one stops repeating so it can't spawn twice.
+function nextRepeatCopy(task, user) {
+  if (!TASK_REPEATS.includes(task.repeat) || Number(task.work) !== 3) return null;
+  const today = todayYMD();
+  const due = parseDay(TaskParse.nextDue(task.repeat, task.dueDate ? ymdIST(task.dueDate) : today, today));
+  const copy = new todo({
+    name: task.name,
+    details: task.details,
+    priority: task.priority,
+    assignedBy: task.assignedBy,
+    assignedTo: task.assignedTo,
+    forAll: task.forAll,
+    tags: task.tags,
+    repeat: task.repeat,
+    pinnedBy: task.pinnedBy,
+    dueDate: due,
+    work: 1,
+    seenAt: task.seenAt ? new Date() : undefined,   // the person already knows this repeating task
+    subtasks: (task.subtasks || []).map(s => ({ text: s.text }))
+  });
+  addHistory(copy, user, TaskParse.REPEAT_LABELS[task.repeat] + ': next one after ' + (task.dueDate ? niceDay(task.dueDate) : 'today'));
+  task.repeat = '';
+  addHistory(task, user, 'Next one made for ' + niceDay(due));
+  return copy;
+}
+
+// Set the status, and if that finished a repeating task, save its next copy too
+async function moveAndRepeat(task, status, user) {
+  const changed = setStatus(task, status, user);
+  const next = changed ? nextRepeatCopy(task, user) : null;
+  await task.save();
+  if (next) await next.save();
+  return next;
+}
+
+async function loadTask(req, res) {
+  if (!isObjectId(req.params.id)) { res.status(404).send('Task not found'); return null; }
+  const task = await todo.findById(req.params.id);
+  // Not on this task and not everyone's: behave as if it isn't there
+  if (!task || !canSeeTask(task, req.user)) {
+    res.locals.skipDaybook = true;
+    if (wantsJson(req)) res.status(404).json({ error: 'Task not found' }); else res.status(404).send('Task not found');
+    return null;
+  }
+  return task;
+}
+
+function denyTask(req, res, message) {
+  res.locals.skipDaybook = true;   // nothing changed, so nothing for the daybook
+  if (wantsJson(req)) return res.status(403).json({ error: message });
+  req.flash('todo', message);
+  return res.redirect(taskBack(req));
+}
+
+async function taskUsers() {
+  return userModel.find({}, 'username fullname').sort({ fullname: 1, username: 1 }).lean();
+}
+const plainUser = u => ({ _id: String(u._id), username: u.username, fullname: u.fullname });
+const TASK_PEOPLE = 'username fullname';
+
+router.get('/todo', isLoggedIn, async (req, res) => {
+  try {
+    await wakeWaitingTasks();
+    // Finished tasks older than two weeks are tucked away, so the board stays quick as months go by
+    const showAllDone = req.query.done === 'all';
+    const doneCutoff = taskTz.tz('Asia/Kolkata').startOf('day').subtract(14, 'days').toDate();
+    const oldDone = { work: 3, $or: [{ completedAt: { $lt: doneCutoff } }, { completedAt: null, updatedAt: { $lt: doneCutoff } }] };
+    const filter = showAllDone ? visibleTasksFor(req.user) : { $and: [visibleTasksFor(req.user), { $nor: [oldDone] }] };
+    const [alltodo, users, hiddenDone] = await Promise.all([
+      todo.find(filter)
+        .populate('assignedBy', TASK_PEOPLE)
+        .populate('assignedTo', TASK_PEOPLE)
+        .populate('subtasks.doneBy', TASK_PEOPLE)
+        .populate('notes.by', TASK_PEOPLE)
+        .sort({ updatedAt: -1, _id: -1 })
+        .lean(),
+      taskUsers(),
+      showAllDone ? 0 : todo.countDocuments({ $and: [visibleTasksFor(req.user), oldDone] })
+    ]);
+    // Tasks given to me that I haven't opened before: flag as new now, mark as seen for the giver
+    const unseen = alltodo.filter(t => taskIdOf(t.assignedTo) === String(req.user._id) && !t.seenAt).map(t => String(t._id));
+    if (unseen.length) await todo.updateMany({ _id: { $in: unseen } }, { $set: { seenAt: new Date() } }, { timestamps: false });
+
+    // Pinned by me comes first everywhere
+    const me = String(req.user._id);
+    alltodo.forEach(t => { t.pinned = (t.pinnedBy || []).some(p => String(p) === me); });
+    alltodo.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+
+    const views = ['today', 'mine', 'given', 'team'];
+    res.render('todo', {
+      alltodo,
+      users,
+      currentUser: plainUser(req.user),
+      view: views.includes(req.query.view) ? req.query.view : 'mine',
+      unseen,
+      hiddenDone,
+      showAllDone,
+      repeatLabels: TaskParse.REPEAT_LABELS,
+      todayIST: taskTz.tz('Asia/Kolkata').format('YYYY-MM-DD'),
+      istDate: d => (d ? taskTz(d).tz('Asia/Kolkata').format('YYYY-MM-DD') : ''),
+      niceDate: d => (d ? niceDay(d) : ''),
+      ago: d => (d ? taskTz(d).fromNow() : ''),
+      daysLeft: d => (d ? Math.max(0, taskTz(d).tz('Asia/Kolkata').startOf('day').diff(taskTz.tz('Asia/Kolkata').startOf('day'), 'days')) : 0),
+      message: req.flash('todo')[0] || ''
+    });
   } catch (error) {
     console.error(error);
     res.status(500).send('Internal Server Error');
   }
 });
 
-router.get('/addtodo', isLoggedIn , async (req, res) => {
+// For the top strip and sidebar badge on every page
+router.get('/todo/summary', isLoggedIn, async (req, res) => {
   try {
-   
+    await wakeWaitingTasks();
+    const me = String(req.user._id);
+    const open = await todo.find({ $and: [visibleTasksFor(req.user), { work: { $in: [1, 2] } }] })
+      .select('name work priority dueDate assignedBy assignedTo forAll backFromWait seenAt createdAt pinnedBy')
+      .populate('assignedBy', TASK_PEOPLE)
+      .lean();
+    // "Pending for me": given to me (incl. my own) or to everyone
+    const mine = open.filter(t => taskIdOf(t.assignedTo) === me || isTeamTask(t));
+    const startOfToday = taskTz.tz('Asia/Kolkata').startOf('day').toDate();
+    const pinned = t => (t.pinnedBy || []).some(p => String(p) === me);
+    const rank = t => (pinned(t) ? 0 : 6) + (t.dueDate && t.dueDate < startOfToday ? 0 : 3) + (t.priority === 'high' ? 0 : 1) + (t.backFromWait ? 0 : 1);
+    mine.sort((a, b) => rank(a) - rank(b) || new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    const waiting = await todo.countDocuments({ $and: [visibleTasksFor(req.user), { work: 4 }] });
+    res.json({
+      pending: mine.length,
+      fresh: mine.filter(t => taskIdOf(t.assignedTo) === me && !t.seenAt && taskIdOf(t.assignedBy) !== me).length,
+      overdue: mine.filter(t => t.dueDate && t.dueDate < startOfToday).length,
+      waiting,
+      items: mine.slice(0, 6).map(t => ({
+        id: String(t._id),
+        name: t.name || 'Untitled task',
+        status: t.work,
+        high: t.priority === 'high',
+        overdue: !!(t.dueDate && t.dueDate < startOfToday),
+        due: t.dueDate ? niceDay(t.dueDate) : '',
+        back: !!t.backFromWait,
+        pinned: pinned(t),
+        fresh: taskIdOf(t.assignedTo) === me && !t.seenAt && taskIdOf(t.assignedBy) !== me,
+        view: isTeamTask(t) ? 'team' : 'mine',
+        from: isTeamTask(t) ? 'Everyone' : taskIdOf(t.assignedBy) === me ? 'You' : userName(t.assignedBy)
+      }))
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load tasks' });
+  }
+});
 
-    res.render('addtodo');
+router.get('/addtodo', isLoggedIn, async (req, res) => {
+  try {
+    res.render('addtodo', {
+      users: await taskUsers(),
+      currentUser: plainUser(req.user),
+      task: null,
+      presetTo: req.query.to === 'all' ? 'all' : isObjectId(req.query.to) ? String(req.query.to) : String(req.user._id),
+      canManage: true
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+router.post('/savetodo', isLoggedIn, async (req, res) => {
+  try {
+    const fields = taskFieldsFromForm(req.body);
+    if (!fields.name) return res.redirect('/addtodo');
+    const who = await pickAssignee(req);
+    const task = new todo({
+      ...fields,
+      dueDate: fields.dueDate || undefined,
+      work: 1,
+      assignedBy: req.user._id,
+      ...who,
+      subtasks: stepsFromForm(req.body)
+    });
+    const target = who.forAll ? 'everyone' : String(who.assignedTo) === String(req.user._id) ? null : userName(await userModel.findById(who.assignedTo).select(TASK_PEOPLE).lean());
+    addHistory(task, req.user, target ? 'Given to ' + target : 'Own task');
+    const note = String(req.body.note || '').trim().slice(0, 1000);
+    if (note) task.notes.push({ by: req.user._id, text: note });
+    await task.save();
+    res.redirect(who.forAll ? '/todo?view=team' : target ? '/todo?view=given' : '/todo?view=mine');
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+router.get('/changetodoitem/:id', isLoggedIn, async (req, res) => {
+  try {
+    if (!isObjectId(req.params.id)) return res.status(404).send('Task not found');
+    const task = await todo.findById(req.params.id)
+      .populate('assignedBy', TASK_PEOPLE)
+      .populate('assignedTo', TASK_PEOPLE)
+      .populate('notes.by', TASK_PEOPLE)
+      .populate('history.by', TASK_PEOPLE)
+      .lean();
+    if (!task || !canSeeTask(task, req.user)) return res.status(404).send('Task not found');
+    if (!canWorkOnTask(task, req.user)) return denyTask(req, res, 'Only the people on this task can change it.');
+    res.render('todochange', {
+      users: await taskUsers(),
+      currentUser: plainUser(req.user),
+      task,
+      presetTo: task.forAll ? 'all' : taskIdOf(task.assignedTo) || 'all',
+      canManage: canManageTask(task, req.user),
+      dueValue: task.dueDate ? taskTz(task.dueDate).tz('Asia/Kolkata').format('YYYY-MM-DD') : '',
+      niceDate: d => (d ? taskTz(d).tz('Asia/Kolkata').format('D MMM, h:mm a') : '')
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+router.post('/updatetodo/:id', isLoggedIn, async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    if (!canWorkOnTask(task, req.user)) return denyTask(req, res, 'Only the people on this task can change it.');
+
+    if (canManageTask(task, req.user)) {
+      const fields = taskFieldsFromForm(req.body);
+      const snap = () => JSON.stringify([task.name, task.details, task.priority, String(task.dueDate || ''), [...(task.tags || [])], task.repeat || '']);
+      const before = snap();
+      if (fields.name) task.name = fields.name;
+      task.details = fields.details;
+      task.priority = fields.priority;
+      task.dueDate = fields.dueDate || undefined;
+      task.tags = fields.tags;
+      task.repeat = fields.repeat;
+      if (before !== snap()) addHistory(task, req.user, 'Details changed');
+      const who = await pickAssignee(req);
+      const changed = who.forAll !== !!task.forAll || String(who.assignedTo || '') !== taskIdOf(task.assignedTo);
+      if (changed) {
+        task.forAll = who.forAll;
+        task.assignedTo = who.assignedTo || undefined;
+        task.seenAt = undefined;
+        const name = who.forAll ? 'everyone' : String(who.assignedTo) === String(req.user._id) ? 'self' : userName(await userModel.findById(who.assignedTo).select(TASK_PEOPLE).lean());
+        addHistory(task, req.user, 'Given to ' + name);
+      }
+      if (!task.assignedBy) task.assignedBy = req.user._id;
+    }
+    // Both people can change the steps and the status
+    task.subtasks = stepsFromForm(req.body, task.subtasks);
+    const next = await moveAndRepeat(task, req.body.status || req.body.toggle, req.user);
+    if (next) req.flash('todo', 'Done. The next one is due ' + niceDay(next.dueDate) + '.');
+    res.redirect(taskBack(req));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+// Move a task: to a given status (body.to = 1/2/3), or one step forward
+router.post('/movetodo/:id', isLoggedIn, async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    if (!canWorkOnTask(task, req.user)) return denyTask(req, res, 'Only the people on this task can move it.');
+    const current = Number(task.work) || 1;
+    const next = await moveAndRepeat(task, req.body.to ? Number(req.body.to) : current === 4 ? 1 : Math.min(current + 1, 3), req.user);
+    const repeatNote = next ? 'Done. The next one is due ' + niceDay(next.dueDate) + '.' : '';
+    if (wantsJson(req)) return res.json({ ok: true, status: task.work, label: TASK_STATUS[task.work], next: next ? String(next._id) : null, message: repeatNote });
+    if (repeatNote) req.flash('todo', repeatNote);
+    res.redirect(taskBack(req));
+  } catch (error) {
+    console.error('Error moving task:', error);
+    res.status(500).send('Unable to move task');
+  }
+});
+
+// Park a task until a date, e.g. "client asked for 10 days to pay". It comes back to To do by itself.
+router.post('/todo/:id/wait', isLoggedIn, async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    if (!canWorkOnTask(task, req.user)) return denyTask(req, res, 'Only the people on this task can put it on hold.');
+    const days = parseInt(req.body.days, 10);
+    let until = parseDay(req.body.until);
+    if (!until && days > 0 && days <= 365) until = taskTz.tz('Asia/Kolkata').startOf('day').add(days, 'days').toDate();
+    if (!until || until <= new Date()) {
+      req.flash('todo', 'Pick how many days to wait, or a date after today.');
+      res.locals.skipDaybook = true;
+      return res.redirect(taskBack(req));
+    }
+    task.work = 4;
+    task.waitUntil = until;
+    task.waitReason = String(req.body.reason || '').trim().slice(0, 200);
+    task.backFromWait = false;
+    task.completedAt = undefined;
+    addHistory(task, req.user, 'Waiting until ' + niceDay(until) + (task.waitReason ? ': ' + task.waitReason : ''));
+    await task.save();
+    if (wantsJson(req)) return res.json({ ok: true, until });
+    res.redirect(taskBack(req));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+router.post('/deletetodoitem/:id', isLoggedIn, async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    if (!canManageTask(task, req.user)) return denyTask(req, res, 'Only the person who gave this task can delete it.');
+    await task.deleteOne();
+    res.redirect(taskBack(req));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+// One line from the quick-add bar: "Pay electricity bill tomorrow !high #home @shraddha"
+router.post('/todo/quick', isLoggedIn, async (req, res) => {
+  try {
+    const view = ['today', 'mine', 'given', 'team'].includes(req.body.view) ? req.body.view : 'mine';
+    const users = await taskUsers();
+    const me = String(req.user._id);
+    const p = TaskParse.parse(String(req.body.text || '').slice(0, 400), { today: todayYMD(), users: users.map(plainUser), me });
+    const name = p.title.slice(0, 200);
+    if (!name) {
+      res.locals.skipDaybook = true;
+      return wantsJson(req) ? res.status(400).json({ error: 'Write what needs doing.' }) : res.redirect('/todo?view=' + view);
+    }
+    // No @name: everyone's tab adds for everyone, the others add for me
+    const assignee = p.assignee || (view === 'team' ? 'all' : me);
+    const forAll = assignee === 'all';
+    const assignedTo = forAll ? null : assignee;
+    // Added from Today with no date: it's for today
+    const due = p.due || (view === 'today' ? todayYMD() : null);
+    const task = new todo({
+      name,
+      priority: p.priority,
+      tags: p.tags,
+      repeat: p.repeat,
+      dueDate: parseDay(due) || undefined,
+      work: 1,
+      assignedBy: req.user._id,
+      assignedTo: assignedTo || undefined,
+      forAll
+    });
+    const target = forAll ? 'everyone' : assignedTo === me ? null : userName(users.find(u => String(u._id) === assignedTo));
+    addHistory(task, req.user, target ? 'Given to ' + target : 'Own task');
+    await task.save();
+    // The daybook is public: private tasks go in without their title
+    res.locals.daybookCtx = forAll ? name + ' (for everyone)' : 'private task' + (target ? ' → ' + target : ' (own)');
+
+    const goTo = forAll ? 'team' : target ? 'given' : view === 'today' || view === 'mine' ? view : 'mine';
+    const said = [target ? 'given to ' + (forAll ? 'everyone' : target) : 'added', due ? 'due ' + niceDay(parseDay(due)) : '', p.repeat ? TaskParse.REPEAT_LABELS[p.repeat].toLowerCase() : ''].filter(Boolean).join(', ');
+    if (wantsJson(req)) return res.json({ ok: true, id: String(task._id), view: goTo, message: '"' + name + '" ' + said });
+    req.flash('todo', '"' + name + '" ' + said + '.');
+    res.redirect('/todo?view=' + goTo + '#task-' + task._id);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+// Pin / unpin for me only. Personal, so it doesn't touch the task's "last changed" time or the daybook.
+router.post('/todo/:id/pin', isLoggedIn, async (req, res) => {
+  try {
+    res.locals.skipDaybook = true;
+    const task = await loadTask(req, res);
+    if (!task) return;
+    const pinned = (task.pinnedBy || []).some(p => String(p) === String(req.user._id));
+    await todo.updateOne({ _id: task._id }, pinned ? { $pull: { pinnedBy: req.user._id } } : { $addToSet: { pinnedBy: req.user._id } }, { timestamps: false });
+    if (wantsJson(req)) return res.json({ ok: true, pinned: !pinned });
+    res.redirect(taskBack(req));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+// ----- Notes: messages between the giver and the doer -----
+router.post('/todo/:id/note', isLoggedIn, async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    if (!canWorkOnTask(task, req.user)) return denyTask(req, res, 'Only the people on this task can add notes.');
+    const text = String(req.body.text || '').trim().slice(0, 1000);
+    if (!text) { res.locals.skipDaybook = true; return wantsJson(req) ? res.status(400).json({ error: 'Write something first.' }) : res.redirect(taskBack(req)); }
+    if (task.notes.length >= 200) return denyTask(req, res, 'This task has too many notes.');
+    task.notes.push({ by: req.user._id, text });
+    await task.save();
+    if (wantsJson(req)) {
+      const n = task.notes[task.notes.length - 1];
+      return res.json({ ok: true, note: { _id: n._id, text: n.text, by: req.user.fullname || req.user.username, at: n.at } });
+    }
+    res.redirect(taskBack(req));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+// ----- Steps (subtasks) -----
+router.post('/todo/:id/subtask', isLoggedIn, async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    if (!canWorkOnTask(task, req.user)) return denyTask(req, res, 'Only the people on this task can add steps.');
+    const text = String(req.body.text || '').trim().slice(0, 300);
+    if (text && task.subtasks.length < 50) {
+      task.subtasks.push({ text });
+      await task.save();
+    }
+    if (wantsJson(req)) {
+      const s = task.subtasks[task.subtasks.length - 1];
+      return res.json({ ok: !!text, subtask: s && { _id: s._id, text: s.text, done: s.done } });
+    }
+    res.redirect(taskBack(req));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+router.post('/todo/:id/subtask/:sid/toggle', isLoggedIn, async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    if (!canWorkOnTask(task, req.user)) return denyTask(req, res, 'Only the people on this task can tick its steps.');
+    const step = isObjectId(req.params.sid) && task.subtasks.id(req.params.sid);
+    if (!step) return wantsJson(req) ? res.status(404).json({ error: 'Step not found' }) : res.redirect(taskBack(req));
+    step.done = !step.done;
+    step.doneBy = step.done ? req.user._id : undefined;
+    step.doneAt = step.done ? new Date() : undefined;
+    // First step ticked on a fresh task: it's clearly under way
+    if (step.done && Number(task.work) === 1) setStatus(task, 2, req.user);
+    await task.save();
+    if (wantsJson(req)) {
+      return res.json({
+        ok: true,
+        done: step.done,
+        doneCount: task.subtasks.filter(s => s.done).length,
+        total: task.subtasks.length,
+        status: task.work,
+        by: step.done ? (req.user.fullname || req.user.username) : ''
+      });
+    }
+    res.redirect(taskBack(req));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+router.post('/todo/:id/subtask/:sid/delete', isLoggedIn, async (req, res) => {
+  try {
+    const task = await loadTask(req, res);
+    if (!task) return;
+    if (!canWorkOnTask(task, req.user)) return denyTask(req, res, 'Only the people on this task can remove its steps.');
+    const step = isObjectId(req.params.sid) && task.subtasks.id(req.params.sid);
+    if (step) { step.deleteOne(); await task.save(); }
+    if (wantsJson(req)) return res.json({ ok: true });
+    res.redirect(taskBack(req));
   } catch (error) {
     console.error(error);
     res.status(500).send('Internal Server Error');
@@ -3395,28 +3891,6 @@ router.get('/editadditionalcharges/:id', async (req, res) => {
     res.status(500).send('Internal Server Error');
   }
 });
-router.get('/editemployee/:id', async (req, res) => {
-  try {
-    const receiptId = req.params.id;
-
-    const receiptEdit = await Labour.findOne({ _id: receiptId })
-   
-  
-
-
-    if (receiptEdit) {
-      res.render('editemployee', { receiptEdit }); // Pass the product information as an object
-    } 
-    else {
-      // Handle the case where the product with the given ID is not found
-      res.status(404).send('Product not found');
-    }
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
 router.get('/deleteadditionalcharges/:id/', isLoggedIn, async (req, res) => {
   try {
     const userId = req.params.id;
@@ -3469,25 +3943,6 @@ router.post("/updateprice", isLoggedIn, async (req, res) => {
 
 
 
-router.get('/deleteemployee/:id/', async (req, res) => {
-  try {
-    const userId = req.params.id;
-    
-    // Find and delete the additional charge by ID
-    const productEdit = await Labour.findOneAndDelete({ _id: userId });
-
-    // If the additional charge is not found, send a 404 response
-    if (!productEdit) {
-      return res.status(404).send('Product not found');
-    }
-
-    // Redirect to the edit page of the associated receipt
-    res.redirect(`/labouraccount#`);
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
 
 router.get('/deletetransportoffice/:id/', async (req, res) => {
   try {
@@ -3723,21 +4178,6 @@ router.post('/transport/:id/toggle', async (req, res) => {
 
 
 
-router.get('/changetodoitem/:id', async (req, res) => {
-    try {
-        const generalEdit = await todo.findById(req.params.id);
-
-        if (!generalEdit) {
-            return res.status(404).send('Task not found');
-        }
-
-        res.render('todochange', { generalEdit });
-
-    } catch (error) {
-        console.error(error);
-        res.status(500).send('Internal Server Error');
-    }
-});
 
 
 
@@ -4917,85 +5357,6 @@ router.post('/savedropbox/:id', async (req, res) => {
   }
 });
 
-router.post('/savetodo', async (req, res) => {
-  try {
-   
-    
-      console.log(req.body);
-
-      const generalEdit = await todo.create({ name: req.body.todoactual , work: '1'});
-
-   
-    res.redirect(`/todo`);
-    
-
-
-
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-router.get('/changetodoitem/:id', async (req, res) => {
-    try {
-        const generalEdit = await todo.findById(req.params.id);
-
-        if (!generalEdit) {
-            return res.status(404).send('Task not found');
-        }
-
-        res.render('todochange', { generalEdit });
-
-    } catch (error) {
-        console.error(error);
-        res.status(500).send('Internal Server Error');
-    }
-});
-
-router.post('/updatetodo/:id', async (req, res) => {
-  try {
-  
-    const receiptId = req.params.id;
-    
-    const updateData = {
-        name: req.body.todoactual,
-        work: req.body.toggle
-    };
-
-    const updatedReceipt = await todo.findByIdAndUpdate(receiptId, updateData, { new: true }); 
-    res.redirect(`/todo`);
-    
-
-
-
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-router.get('/deletetodoitem/:id', async (req, res) => {
-  try {
-   
-    const userId = req.params.id;
-    const productEdit = await todo.findOneAndDelete({ _id: userId });
-     
-   
-    res.redirect(`/todo`);
-    
-
-
-
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
 
 
 router.post('/saveetransport/:id', async (req, res) => {
@@ -5898,33 +6259,6 @@ router.post('/api/money/:id/undo', isLoggedIn, async (req, res) => {
 });
 
 
-router.post('/addtransactionlabour/:moneytransaction', async (req, res) => {
-  try {
-    const receiptId = req.params.moneytransaction;
-    const { datetimee, itemCategory, amounttr, comment, modeofpayment } = req.body;
-
-    // Log the received input values
-    console.log('Received data:', { datetimee, itemCategory, amounttr, comment, modeofpayment });
-
-    // Create a new money transaction
-    const moneyin = await moneyinandout.create({
-      inandout: itemCategory,
-      amount: parseFloat(amounttr),
-      Dateandtimeinandout: moment.utc(datetimee, 'YYYY-MM-DDTHH:mm').toDate(),
-      comment: comment + ' ' + 'Employee payment',
-      modeofpayment: modeofpayment || 'cash',
-    });
-
-    // Add the moneyin transaction ID to the advances array of the Labour document
-    await Labour.findByIdAndUpdate(receiptId, { $push: { advances: moneyin._id } });
-
-    // Redirect to the employee details page with the correct receiptId
-    res.redirect('/detailemployee/' + receiptId);
-  } catch (error) {
-    console.error('Error creating money transaction:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
-  }
-});
 
 
 
@@ -6694,101 +7028,86 @@ console.log(req.body);
 
   
 
-  router.post('/clearorder/:id', async (req, res) => {
+  // Close (clear) a receipt: record the final payment and return whatever is still out.
+  // Safe to press twice: only the request that actually flips the receipt to cleared does any work.
+  router.post('/clearorder/:id', isLoggedIn, async (req, res) => {
     try {
-      const userId = req.params.id;
-      
-      const productEdit = await ttreceipt.findOne({ _id: userId }).populate('receiptclientname');
-  
-      if (productEdit) {
-        productEdit.final = 1;
-        await productEdit.save();
-  
-        const moneyin = await moneyinandout.create({
-  inandout: req.body.moneydeborcre,
-  amount: req.body.Finalamount,
-  receipt: userId,
-  Dateandtimeinandout: req.body.datetimeclear + 'Z',
-  modeofpayment: req.body.modeofpayment,
-  transactionType: 'Rent',
-  comment:
-    'recipt clear ' +
-    productEdit.receiptChallannumber +
-    ' ' +
-    productEdit.receiptclientname.clientName,
-});
-        
-        productEdit.moneyreceipt.push(moneyin.id);
-        await productEdit.save();
-  const io = req.app.get('io'); // get io instance
+      const receiptId = req.params.id;
+      if (!/^[a-f\d]{24}$/i.test(String(receiptId))) return res.status(404).send('Receipt not found');
 
-io.emit('receiptCleared', {
-  receiptId: productEdit.receiptChallannumber,
-  clientName: productEdit.receiptclientname.clientName,
-  amount: req.body.Finalamount,
-  time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-});
+      // Atomic claim: a double click, a resent form or a second tab finds it already cleared
+      const productEdit = await ttreceipt.findOneAndUpdate(
+        { _id: receiptId, final: { $ne: 1 } },
+        { $set: { final: 1 } },
+        { new: true }
+      ).populate('receiptclientname');
 
-        const genid = productEdit.generalitemreceipt;
-        for (let i = 0; i < genid.length; i++) {
-          const generalid = genid[i];
-  
-          // Find the corresponding general item document
-          const generalin = await generalout.findOne({ _id: generalid });
-          if (generalin) {
-            const generalinin = generalin.onngoing;
-            let finalin = 0;
-            for (let j = 0; j < generalinin.length; j++) {
-              const generaltotalin = await returnitem.findOne({ _id: generalinin[j] });
-              finalin += generaltotalin.quantity;
-            }
-  
-            try {
-              const gennn = generalin.Quantity - finalin;
-              const returnData = await returnitem.create({
-                Itemname: generalin.itemoutname,
-                comment: "account clear ",
-                quantity: gennn,
-                returndateActual: req.body.datetimeclear + 'Z',
-                returndateAt: req.body.datetimeclear + 'Z',
-                ongoing: generalid,
-                receipt: userId,
-              });
-              console.log(returnData);
-  
-              const existingClient = await productModel.findOne({
-                itemName: generalin.itemoutname,
-              });
-              if (existingClient) {
-                existingClient.workingQuantity += gennn;
-                await existingClient.save();
-                console.log('workingQuantity updated successfully');
-              } else {
-                console.log('Client not found in the database');
-              }
-  
-              // Re-fetch the receipt document and update its generalinreceipt array
-              const receiptEditAgain = await ttreceipt.findOne({ _id: userId });
-              receiptEditAgain.generalinreceipt.push(returnData.id);
-              await receiptEditAgain.save();
-  
-              // Update the generalout document's ongoing array
-              const Addin = await generalout.findOne({ _id: generalid });
-              Addin.onngoing.push(returnData.id);
-              await Addin.save();
-            } catch (error) {
-              console.error('Error saving data for generalid ' + generalid, error);
-            }
+      if (!productEdit) {
+        const exists = await ttreceipt.exists({ _id: receiptId });
+        if (!exists) return res.status(404).send('Receipt not found');
+        res.locals.skipDaybook = true;   // already cleared: nothing changed
+        return res.redirect('/ttreceiptall');
+      }
+
+      const clientName = productEdit.receiptclientname ? productEdit.receiptclientname.clientName : '';
+      const clearedAt = req.body.datetimeclear ? req.body.datetimeclear + 'Z' : new Date();
+
+      const moneyin = await moneyinandout.create({
+        inandout: req.body.moneydeborcre,
+        amount: req.body.Finalamount,
+        receipt: receiptId,
+        Dateandtimeinandout: clearedAt,
+        modeofpayment: req.body.modeofpayment,
+        transactionType: 'Rent',
+        comment: 'recipt clear ' + productEdit.receiptChallannumber + ' ' + clientName,
+      });
+      await ttreceipt.updateOne({ _id: receiptId }, { $push: { moneyreceipt: moneyin._id } });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('receiptCleared', {
+          receiptId: productEdit.receiptChallannumber,
+          clientName,
+          amount: req.body.Finalamount,
+          time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+        });
+      }
+
+      // "Return all" box on the bill: bring back what is still out on each general item
+      if (req.body.addinitem) {
+        for (const generalid of productEdit.generalitemreceipt || []) {
+          try {
+            const generalin = await generalout.findOne({ _id: generalid });
+            if (!generalin) continue;
+
+            const returned = await returnitem.find({ _id: { $in: generalin.onngoing || [] } }).select('quantity').lean();
+            const alreadyBack = returned.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
+            const stillOut = (Number(generalin.Quantity) || 0) - alreadyBack;
+
+            // Nothing left out on this item (or over-returned): no return entry needed
+            if (!(stillOut > 0)) continue;
+
+            const returnData = await returnitem.create({
+              Itemname: generalin.itemoutname,
+              comment: 'account clear ',
+              quantity: stillOut,
+              returndateActual: clearedAt,
+              returndateAt: clearedAt,
+              ongoing: generalid,
+              receipt: receiptId,
+            });
+
+            await productModel.updateOne({ itemName: generalin.itemoutname }, { $inc: { workingQuantity: stillOut } });
+            await ttreceipt.updateOne({ _id: receiptId }, { $push: { generalinreceipt: returnData._id } });
+            await generalout.updateOne({ _id: generalid }, { $push: { onngoing: returnData._id } });
+          } catch (error) {
+            console.error('Clear: could not return general item ' + generalid, error);
           }
         }
-  
-        res.redirect('/ttreceiptall');
-      } else {
-        // Handle the case where the product with the given ID is not found
-        res.status(404).send('Product not found');
       }
+
+      res.redirect('/ttreceiptall');
     } catch (error) {
-      // Handle any potential errors (e.g., database errors)
       console.error(error);
       res.status(500).send('Internal Server Error');
     }
@@ -7108,35 +7427,6 @@ router.post('/saveclient/:id', async (req, res) => {
       
     
       res.redirect( `/editclient/${productId}`);
-  } catch (error) {
-      console.error(error);
-      res.status(500).send('Internal Server Error');
-  }
-});
-router.post('/updatelabour/:id', async (req, res) => {
-  const updateData = {
-    name: req.body.clientName,
-    phoneno: req.body.phno,
-    address: req.body.address,
-    salary: req.body.salary,
-    details: req.body.details, 
-  };
-
-  const productId = req.params.id;
-
-  try {
-      const updatedProduct = await Labour.findByIdAndUpdate(
-          productId,
-          updateData,
-          { new: true } 
-      );
-
-      if (!updatedProduct) {
-          return res.status(404).send('Product not found');
-      }
-      
-    
-      res.redirect( `/labouraccount`);
   } catch (error) {
       console.error(error);
       res.status(500).send('Internal Server Error');

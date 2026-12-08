@@ -1,237 +1,232 @@
-<%- include('nav bar/navbar.ejs') %>
-    <title>ITEM Database</title>
-    <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
-    <link rel='stylesheet' href='/stylesheets/receipt.css' />
-    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
-   
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Labour | TT Timber Trader</title>
+    <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/labour.css">
 
-<head> 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-</head>
+<%
+  const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  const days = n => (Math.round(n * 2) / 2).toString().replace('.5', '½');
+  const palette = ['#695cfe', '#0ea5e9', '#f97316', '#10b981', '#e11d48', '#8b5cf6', '#0d9488', '#ca8a04'];
+  const colorOf = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return palette[h % palette.length]; };
+  const initials = n => { const p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + ((p[1] || '')[0] || '')).toUpperCase(); };
+  const payLine = w => w.payType === 'daily' ? inr(w.dailyWage) + ' a day' : inr(w.salary) + ' a month';
+  const balPill = b => b > 0 ? '<span class="lab-bal pay" title="Earned but not yet paid">To pay ' + inr(b) + '</span>'
+                    : b < 0 ? '<span class="lab-bal adv" title="Paid more than earned so far (advance)">Advance ' + inr(-b) + '</span>'
+                    : '<span class="lab-bal ok">Settled</span>';
+  const marked = active.filter(r => r.entry).length;
+  const present = active.filter(r => r.entry && (r.entry.status === 'P' || r.entry.status === 'H')).length;
+  const earnedM = active.reduce((s, r) => s + r.month.earned, 0);
+  const paidM = rows.reduce((s, r) => s + r.month.paid, 0);
+  const owe = rows.reduce((s, r) => s + Math.max(0, r.balance), 0);
+  const adv = rows.reduce((s, r) => s + Math.max(0, -r.balance), 0);
+  const isToday = date === today;
+  const canRest = date <= today && marked < active.length;
+  const order = ['P', 'H', 'A', 'L', 'O'];
+%>
 
+<main class="table lab">
+  <div class="lab-wrap">
+    <header class="lab-head">
+      <div>
+        <p class="lab-eyebrow">Staff &amp; labour</p>
+        <h1 class="lab-title">Labour</h1>
+        <p class="lab-sub">Mark who came, note their work, and see what each person has earned and been paid.</p>
+      </div>
+      <div class="lab-actions">
+        <a class="lab-btn ghost" href="/labour/register"><i class="fa-regular fa-calendar-days" aria-hidden="true"></i>Month register</a>
+        <a class="lab-btn" href="/newlabour"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Add worker</a>
+      </div>
+    </header>
 
+    <% if (message) { %><div class="lab-alert" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><%= message %></div><% } %>
 
+    <% if (rows.length) { %>
+    <section class="lab-stats" aria-label="Summary">
+      <div class="lab-stat">
+        <span class="lb"><i class="fa-solid fa-user-check" aria-hidden="true"></i><%= isToday ? 'Present today' : 'Present ' + niceDate(date).slice(0, -5) %></span>
+        <b class="lab-num" id="statPresent"><%= present %> / <%= active.length %></b>
+        <small id="statMarked"><%= active.length - marked ? (active.length - marked) + ' not marked yet' : 'Everyone marked' %></small>
+      </div>
+      <div class="lab-stat">
+        <span class="lb"><i class="fa-solid fa-coins" aria-hidden="true"></i>Earned in <%= monthName %></span>
+        <b class="lab-num" id="statEarned"><%= inr(earnedM) %></b>
+        <small>So far, all workers</small>
+      </div>
+      <div class="lab-stat">
+        <span class="lb"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>Paid in <%= monthName %></span>
+        <b class="lab-num"><%= inr(paidM) %></b>
+        <small>Advances, salary and bonus</small>
+      </div>
+      <div class="lab-stat owe">
+        <span class="lb"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>You owe now</span>
+        <b class="lab-num" id="statOwe"><%= inr(owe) %></b>
+        <small><%= adv ? 'Advance out: ' + inr(adv) : 'Earned but not paid yet' %></small>
+      </div>
+    </section>
+    <% } %>
 
+    <section class="lab-card" aria-labelledby="attTitle">
+      <div class="lab-card-head">
+        <h2 id="attTitle"><i class="fa-solid fa-clipboard-user" aria-hidden="true"></i>Attendance</h2>
+        <form class="lab-date" method="GET" action="/labouraccount">
+          <a href="/labouraccount?date=<%= prevDay %>" aria-label="Previous day" title="Previous day"><i class="fa-solid fa-chevron-left"></i></a>
+          <input type="date" name="date" value="<%= date %>" aria-label="Day" onchange="this.form.submit()">
+          <a href="/labouraccount?date=<%= nextDay %>" aria-label="Next day" title="Next day"><i class="fa-solid fa-chevron-right"></i></a>
+          <% if (!isToday) { %><a class="lab-today" href="/labouraccount">Today</a><% } %>
+        </form>
+      </div>
+      <div class="lab-legend" aria-hidden="true">
+        <% order.forEach(s => { %><span><span class="lab-chip s-<%= s %>"><%= STATUS[s].short %></span><%= STATUS[s].label %></span><% }) %>
+      </div>
 
+      <% if (!active.length) { %>
+        <div class="lab-empty">
+          <i class="fa-solid fa-people-group" aria-hidden="true"></i>
+          <b>No workers yet</b>
+          <span>Add the people who work for you, with their salary or daily wage. Then mark attendance here every day.</span>
+          <a class="lab-btn" href="/newlabour"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Add your first worker</a>
+        </div>
+      <% } else { %>
+        <ul class="lab-rows">
+          <% active.forEach(r => { const w = r.w; const e = r.entry; const cur = e ? e.status : ''; %>
+            <li class="lab-row" data-id="<%= w._id %>">
+              <div class="lab-who">
+                <span class="lab-av" style="background: <%= colorOf(w._id) %>" aria-hidden="true"><%= initials(w.name) %></span>
+                <div style="min-width: 0">
+                  <a href="/detailemployee/<%= w._id %>"><%= w.name %></a>
+                  <small><%= w.role ? w.role + ' · ' : '' %><%= payLine(w) %><% if (r.offToday) { %> <span class="lab-off">Weekly off</span><% } %></small>
+                </div>
+              </div>
+              <div class="lab-mid">
+                <div class="lab-st" role="group" aria-label="Attendance for <%= w.name %>">
+                  <% order.forEach(s => { %>
+                    <button type="button" data-s="<%= s %>" aria-pressed="<%= cur === s %>" title="<%= STATUS[s].label %>"><%= STATUS[s].short %></button>
+                  <% }) %>
+                </div>
+                <details class="lab-extra">
+                  <summary>
+                    <% if (e && (e.site || e.work || e.overtime)) { %>
+                      <i class="fa-solid fa-pen" aria-hidden="true"></i> <span class="lab-did"><%= [e.site, e.work, e.overtime ? e.overtime + 'h overtime' : ''].filter(Boolean).join(' · ') %></span>
+                    <% } else { %>
+                      <i class="fa-solid fa-plus" aria-hidden="true"></i> Work done / overtime
+                    <% } %>
+                  </summary>
+                  <form class="lab-extra-form" method="POST" action="/labour/<%= w._id %>/day">
+                    <input type="hidden" name="day" value="<%= date %>">
+                    <input type="hidden" name="back" value="/labouraccount?date=<%= date %>">
+                    <input type="text" name="site" maxlength="120" placeholder="Site / place" value="<%= e && e.site || '' %>" aria-label="Site">
+                    <input type="text" name="work" maxlength="300" placeholder="Work done" value="<%= e && e.work || '' %>" aria-label="Work done">
+                    <input type="number" name="overtime" min="0" max="24" step="0.5" placeholder="OT hrs" value="<%= e && e.overtime || '' %>" aria-label="Overtime hours">
+                    <button type="submit" class="lab-btn small">Save</button>
+                  </form>
+                </details>
+              </div>
+              <div class="lab-month">
+                <div><span class="m-days"><b><%= days(r.month.workedDays) %></b> days</span> · <b class="m-earned"><%= inr(r.month.earned) %></b> earned · <b><%= inr(r.month.paid) %></b> paid</div>
+                <div class="lab-bal-wrap"><%- balPill(r.balance) %></div>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+        <div class="lab-foot">
+          <span><%= isToday ? 'Tap a letter to mark. Tap it again to clear.' : 'Changing ' + niceDate(date) + '.' %> Monthly staff: days not marked count as worked.</span>
+          <% if (canRest) { %>
+            <form method="POST" action="/labour/attendance/rest-present" onsubmit="return confirm('Mark everyone not marked yet as Present for <%= niceDate(date) %>? (Weekly off people get Off.)');">
+              <input type="hidden" name="day" value="<%= date %>">
+              <button type="submit" class="lab-btn small ghost"><i class="fa-solid fa-check-double" aria-hidden="true"></i>Mark the rest present</button>
+            </form>
+          <% } %>
+        </div>
+      <% } %>
+    </section>
 
-
-
-<main class="table">
-  <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
-  <section class="table__header">
-      <h1>All employee's account </h1>       
-  </section>
-  
-  <section class="table__body">
-
-    <div class="header-container">
-      
-    </div>
-    <style>/* Container styling */
-        .toggle-container {
-          display: flex; 
-          margin: 20px;
-        }
-        
-        /* Label styling */
-        .toggle-label {
-          margin: 0 10px;
-        }
-        
-        /* Hide default radio buttons */
-        .toggle-label input[type="radio"] {
-          display: none;
-        }
-        
-        /* Toggle button styling */
-        .toggle-button {
-          display: inline-block;
-          width: 80px;
-          height: 40px;
-          line-height: 40px;
-          text-align: center;
-          border-radius: 20px;
-          cursor: pointer;
-          font-weight: bold;
-          transition: background-color 0.3s, color 0.3s, transform 0.3s;
-          background-color: #f0f0f0;
-          color: #555;
-          border: 2px solid #ccc;
-          box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-        }
-        
-        /* Hover effect */
-        .toggle-button:hover {
-          background-color: #e0e0e0;
-        }
-        
-        /* Checked state styling */
-        .toggle-label input[type="radio"]:checked + .toggle-button {
-          background-color: #4caf50;
-          color: #fff;
-          border-color: #4caf50;
-          transform: scale(1.05); /* Slight scale up on checked state */
-        }
-        </style>
-    <style>
-        /* Input field styling */
-        .text-input {
-          width: 300px;
-          padding: 10px;
-          font-size: 16px;
-          border: 2px solid #ccc;
-          border-radius: 5px;
-          outline: none;
-          transition: border-color 0.3s, box-shadow 0.3s;
-          margin: 20px;
-        }
-        
-        /* Hover effect */
-        .text-input:hover {
-          border-color: #999;
-        }
-        
-        /* Focus effect */
-        .text-input:focus {
-          border-color: #4caf50;
-          box-shadow: 0 0 5px rgba(76, 175, 80, 0.5);
-        }
-        </style>
-    
-  
-     
-        <table>
-            <a href="/newlabour" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px; font-size: 16px; transition: background-color 0.3s; margin: 10px;">
-                Create New Account
-            </a>
-            
-
-
-            <section class="table__body">
-                <table>
-                    <thead>
-                        <tr>
-                            <th data-sort-type="numeric"> #<span class="icon-arrow">&UpArrow;</span> </th>
-                            <th data-sort-type="string"> Name <span class="icon-arrow">&UpArrow;</span></th>
-                            <th data-sort-type="numeric"> Ph no <span class="icon-arrow">&UpArrow;</span></th>
-                            <th data-sort-type="numeric"> Salary <span class="icon-arrow">&UpArrow;</span></th>
-                      
-                            <th data-sort-type="string"> Comment <span class="icon-arrow">&UpArrow;</span></th>                    
-                            <th data-sort-type="string"> Action <span class="icon-arrow">&UpArrow;</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <% let serialNumber = 1; %>
-                        <% labours.forEach(function(post) { %>
-                            <tr>
-                                <td><%= serialNumber++ %></td>
-                                <td><%= post.name %></td>
-                                <td><%= post.phoneno %></td>
-                                <td><%= post.salary %></td>
-                                <td><%= post.comment %></td>
-                                <td>
-                                    <a href="/editemployee/<%= post._id %>"><i class="fa-solid fa-pen-to-square"></i></a>
-                                    <a href="/detailemployee/<%= post._id %>"><i class="fa-solid fa-pen-to-square"></i></a>
-                                    <a href="/deleteemployee/<%= post._id %>" ><i class="fa-solid fa-trash-can"></i></a>
-                                </td>
-                            </tr>
-                        <% }); %>
-                    </tbody>
-                </table>
-            </section>
-           
-
-        
-      
-
-           
-
-      
- 
-       
-
-
-   
- 
-
-      
-        
-   
-
-     
-    
-
-
-
-
-
-
-
-      </table>
-  
-  
-      <br><br>
-  
- 
-  </section>
-    
-        
-
-<style>
-    /* Container styling */
-    .container {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      height: 100vh; /* Adjust as needed */
-      margin: 20px
-    }
-    
-    /* Button styling */
-    input[type="submit"] {
-      background-color: #4CAF50;
-      color: white;
-      padding: 10px 20px;
-      font-size: 16px;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: background-color 0.3s;
-      margin-bottom: 60px;
-      margin-left: 60px;
-    }
-    
-    /* Hover effect */
-    input[type="submit"]:hover {
-      background-color: #45a049;
-    }
-    </style>
-
+    <% if (left.length) { %>
+      <details class="lab-card lab-left">
+        <summary>People who have left (<%= left.length %>)</summary>
+        <ul class="lab-rows">
+          <% left.forEach(r => { const w = r.w; %>
+            <li class="lab-row">
+              <div class="lab-who">
+                <span class="lab-av" style="background: #9ca3af" aria-hidden="true"><%= initials(w.name) %></span>
+                <div style="min-width: 0"><a href="/detailemployee/<%= w._id %>"><%= w.name %></a><small><%= w.role || 'Worker' %></small></div>
+              </div>
+              <div></div>
+              <div class="lab-month"><%- balPill(r.balance) %></div>
+            </li>
+          <% }) %>
+        </ul>
+      </details>
+    <% } %>
   </div>
 </main>
 
+<script>
+(() => {
+  const day = <%- JSON.stringify(date) %>;
+  const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  const days = n => String(Math.round(n * 2) / 2).replace('.5', '½');
+  const post = (url, data) => fetch(url, {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(data)
+  }).then(r => r.ok ? r.json() : r.json().catch(() => ({})).then(j => Promise.reject(new Error(j.error || 'Could not save. Please try again.'))));
 
+  const pill = b => {
+    const s = document.createElement('span');
+    s.className = 'lab-bal ' + (b > 0 ? 'pay' : b < 0 ? 'adv' : 'ok');
+    s.textContent = b > 0 ? 'To pay ' + inr(b) : b < 0 ? 'Advance ' + inr(-b) : 'Settled';
+    return s;
+  };
+  const refreshStats = () => {
+    const rows = document.querySelectorAll('.lab-rows .lab-row[data-id]');
+    let marked = 0, present = 0;
+    rows.forEach(r => {
+      const on = r.querySelector('.lab-st [aria-pressed="true"]');
+      if (on) { marked++; if (on.dataset.s === 'P' || on.dataset.s === 'H') present++; }
+    });
+    const p = document.getElementById('statPresent'), m = document.getElementById('statMarked');
+    if (p) p.textContent = present + ' / ' + rows.length;
+    if (m) m.textContent = rows.length - marked ? (rows.length - marked) + ' not marked yet' : 'Everyone marked';
+  };
 
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.lab-st button');
+    if (!btn) return;
+    const row = btn.closest('.lab-row');
+    const group = btn.parentElement;
+    const status = btn.getAttribute('aria-pressed') === 'true' ? '' : btn.dataset.s;   // tap again = clear
+    const before = Array.from(group.children).map(b => b.getAttribute('aria-pressed'));
+    group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === btn && !!status)));
+    group.classList.add('busy');
+    post('/labour/' + row.dataset.id + '/day', { day, status })
+      .then(res => {
+        group.classList.remove('busy');
+        row.querySelector('.m-days b').textContent = days(res.month.worked || 0);
+        row.querySelector('.m-earned').textContent = inr(res.month.earned);
+        const wrap = row.querySelector('.lab-bal-wrap');
+        wrap.textContent = ''; wrap.appendChild(pill(res.balance));
+        refreshStats();
+      })
+      .catch(err => {
+        group.classList.remove('busy');
+        Array.from(group.children).forEach((b, i) => b.setAttribute('aria-pressed', before[i]));
+        alert(err.message);
+      });
+  });
 
+  // Work done / overtime needs a status: use the one picked, or Present
+  document.querySelectorAll('.lab-extra-form').forEach(form => form.addEventListener('submit', (e) => {
+    const row = form.closest('.lab-row');
+    const on = row.querySelector('.lab-st [aria-pressed="true"]');
+    let s = form.querySelector('input[name="status"]');
+    if (!s) { s = document.createElement('input'); s.type = 'hidden'; s.name = 'status'; form.appendChild(s); }
+    s.value = on ? on.dataset.s : 'P';
+  }));
+})();
+</script>
 
-
-
-
-
-
-
-
-
-
-    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-
-   
-
-
-   
-    
- 
-
-
-
-      <%- include('nav bar/navbardown.ejs') %>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

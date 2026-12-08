@@ -1,4 +1,4 @@
-<%- include('nav bar/navbar.ejs') %>
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
      <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
      <title>Dashboard</title>
     <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
@@ -5114,6 +5114,44 @@ function getCurrentDateTime() {
   body.dark .qe-alert.warn { background: #3a2f17; color: #f5c66b; }
   body.dark .qe-added { color: #6ee7a0; }
   body.dark .qe input[type="datetime-local"] { color-scheme: dark; }
+</style>
+<style id="dashboardPhone">
+  /* ===== Phone layout (with mobile-shell.css from the navbar) ===== */
+  @media (max-width: 768px) {
+    body.m-nav .table__header { justify-content: flex-start; }
+    body.m-nav .table__header h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; margin: 0; }
+    body.m-nav .dashboard-title { font-size: 22px; padding: 4px 0; letter-spacing: 1px; }
+    body.m-nav .btn-scroll {
+      margin: 0;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .85);
+      color: #3b2fc9;
+      border: 1px solid rgba(105, 92, 254, .25);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    body.dark.m-nav .btn-scroll { background: rgba(255, 255, 255, .1); color: #e6e6ee; }
+
+    /* Money info and Quick Entry stack instead of sitting side by side */
+    body.m-nav .flee { flex-direction: column; }
+    body.m-nav .container2,
+    body.m-nav .container { width: 100%; height: auto; margin: 8px 0; }
+    body.m-nav .card { border-radius: 18px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+    body.m-nav .card-head { height: auto; }
+    body.m-nav .product-detail { padding: 8px 10px; }
+    body.m-nav .client-info-title { font-size: 17px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+    body.m-nav .pending-warning { font-size: 13px; }
+    body.m-nav .product-detail h1[style] { font-size: 16px; padding: 10px 52px !important; }
+    body.m-nav .container2 .table__body { overflow-x: auto; }
+    body.m-nav .qe-wrap { width: 100%; margin: 8px 0; }
+
+    /* Sale / purchase entry blocks */
+    body.m-nav .tablee { width: 100%; }
+    body.m-nav .tablee .table__body { overflow-x: auto; }
+    body.m-nav .tablee table { min-width: 560px; }
+    body.m-nav .card-body { padding: 10px !important; }
+  }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
 <%- include('nav bar/navbardown.ejs') %>

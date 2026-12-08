@@ -1,0 +1,136 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Register <%= monthName %> | Labour | TT Timber Trader</title>
+    <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/labour.css">
+    <style media="print">@page { size: landscape; margin: 8mm; }</style>
+
+<%
+  const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  const half = n => String(Math.round(n * 2) / 2).replace('.5', '½');
+  const wdShort = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const order = ['P', 'H', 'A', 'L', 'O'];
+  const isNow = month === today.slice(0, 7);
+  const tot = rows.reduce((a, r) => ({ earned: a.earned + r.m.earned, paid: a.paid + r.m.paid, days: a.days + r.m.workedDays }), { earned: 0, paid: 0, days: 0 });
+%>
+
+<main class="table lab">
+  <div class="lab-wrap">
+    <header class="lab-head">
+      <div>
+        <p class="lab-eyebrow lab-noprint"><a href="/labouraccount"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Labour</a></p>
+        <h1 class="lab-title">Register · <%= monthName %></h1>
+        <p class="lab-sub lab-noprint">Tap a box to change it: P → ½ → A → Leave → Off → blank.</p>
+      </div>
+      <div class="lab-actions">
+        <button type="button" class="lab-btn ghost" onclick="window.print()"><i class="fa-solid fa-print" aria-hidden="true"></i>Print</button>
+      </div>
+    </header>
+
+    <nav class="lab-monthnav" aria-label="Month">
+      <a href="?month=<%= prev %>" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></a>
+      <b><%= monthName %></b>
+      <a href="?month=<%= next %>" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></a>
+      <% if (!isNow) { %><a class="now" href="?">This month</a><% } %>
+    </nav>
+
+    <section class="lab-card">
+      <div class="lab-legend" style="padding-bottom: 10px">
+        <% order.forEach(s => { %><span><span class="lab-chip s-<%= s %>"><%= STATUS[s].short %></span><%= STATUS[s].label %></span><% }) %>
+      </div>
+      <% if (!rows.length) { %>
+        <div class="lab-empty"><i class="fa-solid fa-people-group" aria-hidden="true"></i><b>Nobody worked here in <%= monthName %></b><a class="lab-btn" href="/newlabour">Add worker</a></div>
+      <% } else { %>
+      <div class="lab-reg-wrap">
+        <table class="lab-reg" id="register">
+          <thead>
+            <tr>
+              <th class="name">Worker</th>
+              <% dates.forEach(d => { const wd = new Date(d + 'T00:00:00Z').getUTCDay(); %>
+                <th class="<%= d === today ? 'today' : '' %>"><%= Number(d.slice(8)) %><small><%= wdShort[wd] %></small></th>
+              <% }) %>
+              <th class="tot">Days</th>
+              <th class="tot">Earned</th>
+              <th class="tot">Paid</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% rows.forEach(r => { %>
+              <tr data-id="<%= r.w._id %>">
+                <th class="name" scope="row"><a href="/detailemployee/<%= r.w._id %>?month=<%= month %>"><%= r.w.name %></a><small><%= r.w.payType === 'daily' ? inr(r.w.dailyWage) + '/day' : inr(r.w.salary) + '/month' %></small></th>
+                <% dates.forEach(d => {
+                     const e = r.days.get(d);
+                     const wd = new Date(d + 'T00:00:00Z').getUTCDay();
+                     const out = (r.joined && d < r.joined && !e) || (r.left && d > r.left);
+                %>
+                  <td class="c<%= wd === r.w.weeklyOff ? ' weekoff' : '' %><%= d === today ? ' today' : '' %><%= out ? ' out' : '' %>">
+                    <button type="button" data-day="<%= d %>" data-s="<%= e ? e.status : '' %>" class="<%= e ? 's-' + e.status : '' %>" <%= out ? 'disabled' : '' %>
+                            title="<%= d %><%= e ? ': ' + STATUS[e.status].label + (e.overtime ? ', ' + e.overtime + 'h OT' : '') + (e.site ? ', ' + e.site : '') : '' %>"
+                            aria-label="<%= r.w.name %>, <%= d %>: <%= e ? STATUS[e.status].label : 'not marked' %>"><%= e ? STATUS[e.status].short : '·' %></button>
+                  </td>
+                <% }) %>
+                <td class="tot lab-num m-days"><%= half(r.m.workedDays) %></td>
+                <td class="tot lab-num m-earned"><%= inr(r.m.earned) %></td>
+                <td class="tot lab-num"><%= inr(r.m.paid) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td class="name">Total</td>
+              <td colspan="<%= dates.length %>"></td>
+              <td class="tot lab-num"><%= half(tot.days) %></td>
+              <td class="tot lab-num" id="totEarned"><%= inr(tot.earned) %></td>
+              <td class="tot lab-num"><%= inr(tot.paid) %></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="lab-foot"><span>Monthly staff: blank days count as worked. Daily-wage workers: only marked days are paid.</span></div>
+      <% } %>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const SHORT = <%- JSON.stringify(Object.fromEntries(order.map(s => [s, STATUS[s].short]))) %>;
+  const LABEL = <%- JSON.stringify(Object.fromEntries(order.map(s => [s, STATUS[s].label]))) %>;
+  const CYCLE = ['P', 'H', 'A', 'L', 'O', ''];
+  const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  const half = n => String(Math.round(n * 2) / 2).replace('.5', '½');
+  const show = (btn, s) => { btn.dataset.s = s; btn.className = s ? 's-' + s : ''; btn.textContent = s ? SHORT[s] : '·'; };
+  const table = document.getElementById('register');
+  if (!table) return;
+  // Open with today's column in view (phones show only a few days at a time)
+  const todayTh = table.querySelector('thead th.today');
+  const wrap = table.closest('.lab-reg-wrap');
+  if (todayTh && wrap) wrap.scrollLeft = Math.max(0, todayTh.offsetLeft - wrap.clientWidth / 2);
+  table.addEventListener('click', (e) => {
+    const btn = e.target.closest('td.c button');
+    if (!btn || btn.disabled) return;
+    const row = btn.closest('tr');
+    const was = btn.dataset.s || '';
+    const next = CYCLE[(CYCLE.indexOf(was) + 1) % CYCLE.length];
+    show(btn, next);
+    btn.disabled = true;
+    fetch('/labour/' + row.dataset.id + '/day', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ day: btn.dataset.day, status: next })
+    }).then(r => r.ok ? r.json() : Promise.reject(new Error('Could not save')))
+      .then(res => {
+        btn.disabled = false;
+        btn.title = btn.dataset.day + (next ? ': ' + LABEL[next] : '');
+        row.querySelector('.m-days').textContent = half(res.month.worked || 0);
+        row.querySelector('.m-earned').textContent = inr(res.month.earned);
+      })
+      .catch(err => { btn.disabled = false; show(btn, was); alert(err.message); });
+  });
+})();
+</script>
+
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

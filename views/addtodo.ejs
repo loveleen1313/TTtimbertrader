@@ -1,211 +1,259 @@
-<%- include('nav bar/navbar.ejs') %>
-    <title>ITEM Database</title>
-    <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
-    <link rel='stylesheet' href='/stylesheets/receipt.css' />
-    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
-   
+<%
+  // Used for a new task (task = null) and for editing (todochange.ejs includes this file).
+  const editing = !!(typeof task !== 'undefined' && task);
+  const t = editing ? task : { name: '', details: '', priority: 'normal', work: 1, subtasks: [] };
+  const me = String(currentUser._id);
+  const idOf = v => (v && v._id ? String(v._id) : v ? String(v) : '');
+  const nameOf = u => (u ? (u.fullname || u.username || 'Someone') : 'Someone');
+  const initials = u => { const p = nameOf(u).trim().split(/\s+/); return ((p[0] || '?')[0] + ((p[1] || '')[0] || '')).toUpperCase(); };
+  const palette = ['#695cfe', '#0ea5e9', '#f97316', '#10b981', '#e11d48', '#8b5cf6', '#0d9488', '#ca8a04'];
+  const colorOf = u => { let h = 0; for (const c of idOf(u)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return palette[h % palette.length]; };
+  const manage = typeof canManage === 'undefined' ? true : canManage;
+  const due = typeof dueValue === 'undefined' ? '' : dueValue;
+  const status = [1, 2, 3, 4].includes(Number(t.work)) ? Number(t.work) : 1;
+  const team = editing && (t.forAll || (!t.assignedTo && !t.assignedBy));
+  const fmt = typeof niceDate === 'function' ? niceDate : (d => (d ? new Date(d).toLocaleString('en-IN') : ''));
+  const notes = editing && t.notes ? t.notes : [];
+  const history = editing && t.history ? t.history.slice().reverse() : [];
+  // Me first, then everyone else
+  const people = (users || []).slice().sort((a, b) => (idOf(a) === me ? -1 : idOf(b) === me ? 1 : 0));
+  const steps = (t.subtasks && t.subtasks.length) ? t.subtasks : [];
+%>
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title><%= editing ? 'Edit task' : 'New task' %> | TT Timber Trader</title>
+    <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/tasks.css">
 
-<head> 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-</head>
+<main class="table tasks">
+  <div class="tasks-wrap tf">
+    <header class="t-head">
+      <div>
+        <p class="t-eyebrow"><a href="/todo" style="color: inherit; text-decoration: none;"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Tasks</a></p>
+        <h1 class="t-title"><%= editing ? 'Edit task' : 'New task' %></h1>
+        <p class="t-sub">
+          <% if (editing && team) { %>
+            Everyone's task<% if (t.assignedBy) { %>, given by <b><%= idOf(t.assignedBy) === me ? 'you' : nameOf(t.assignedBy) %></b><% } %>.
+          <% } else if (editing) { %>
+            Given by <b><%= idOf(t.assignedBy) === me ? 'you' : nameOf(t.assignedBy) %></b> to <b><%= idOf(t.assignedTo) === me ? 'you' : nameOf(t.assignedTo) %></b>.
+          <% } else { %>
+            Give work to someone on the team, or set it for yourself.
+          <% } %>
+        </p>
+      </div>
+    </header>
 
+    <form class="tf-card" method="POST" action="<%= editing ? '/updatetodo/' + t._id : '/savetodo' %>" id="taskForm" autocomplete="off">
+      <% if (editing) { %><input type="hidden" name="back" value="/todo"><% } %>
 
+      <% if (!manage) { %>
+        <div class="tf-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          <span><%= nameOf(t.assignedBy) %> gave you this task, so only they can change its title, person or date. You can update the steps and the status.</span>
+        </div>
+      <% } %>
 
+      <div class="tf-field">
+        <label for="title">What needs doing?</label>
+        <input id="title" type="text" name="title" value="<%= t.name || '' %>" maxlength="200" required placeholder="e.g. Collect payment from Park Plaza site" <%= manage ? '' : 'disabled' %>>
+      </div>
 
+      <div class="tf-field">
+        <span class="tf-label">Who should do it?</span>
+        <div class="tf-people" role="radiogroup" aria-label="Who should do it">
+          <% people.forEach((u, i) => { %>
+            <label>
+              <input type="radio" name="assignedTo" value="<%= idOf(u) %>" <%= idOf(u) === presetTo ? 'checked' : '' %> <%= manage ? '' : 'disabled' %>>
+              <span>
+                <span class="av" style="background: <%= colorOf(u) %>" aria-hidden="true"><%= initials(u) %></span>
+                <span class="nm"><%= idOf(u) === me ? 'Me' : nameOf(u) %></span>
+                <% if (idOf(u) === me) { %><span class="me-tag">(own task)</span><% } %>
+              </span>
+            </label>
+            <% if (i === 0) { %>
+              <label>
+                <input type="radio" name="assignedTo" value="all" <%= presetTo === 'all' ? 'checked' : '' %> <%= manage ? '' : 'disabled' %>>
+                <span>
+                  <span class="av" style="background: #0284c7" aria-hidden="true"><i class="fa-solid fa-users"></i></span>
+                  <span class="nm">Everyone</span>
+                </span>
+              </label>
+            <% } %>
+          <% }) %>
+        </div>
+        <p class="tf-vis" id="visHint" aria-live="polite"></p>
+      </div>
 
+      <div class="tf-field">
+        <label for="details">Details <span class="tf-hint">(optional)</span></label>
+        <textarea id="details" name="details" maxlength="2000" placeholder="Anything they should know: site, amount, phone number…" <%= manage ? '' : 'disabled' %>><%= t.details || '' %></textarea>
+      </div>
 
+      <div class="tf-row">
+        <div class="tf-field">
+          <span class="tf-label">Priority</span>
+          <div class="tf-seg">
+            <% [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']].forEach(([v, l]) => { %>
+              <label><input type="radio" name="priority" value="<%= v %>" <%= (t.priority || 'normal') === v ? 'checked' : '' %> <%= manage ? '' : 'disabled' %>><span><%= l %></span></label>
+            <% }) %>
+          </div>
+        </div>
+        <div class="tf-field">
+          <label for="dueDate">Finish by <span class="tf-hint">(optional)</span></label>
+          <input id="dueDate" type="date" name="dueDate" value="<%= due %>" <%= manage ? '' : 'disabled' %>>
+        </div>
+      </div>
 
+      <div class="tf-row">
+        <div class="tf-field">
+          <label for="repeat">Repeat <span class="tf-hint">(next one is made when this is done)</span></label>
+          <select id="repeat" name="repeat" <%= manage ? '' : 'disabled' %>>
+            <% [['', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every working day (Mon–Sat)'], ['weekly', 'Every week'], ['monthly', 'Every month']].forEach(([v, l]) => { %>
+              <option value="<%= v %>" <%= (t.repeat || '') === v ? 'selected' : '' %>><%= l %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="tf-field">
+          <label for="tags">Tags <span class="tf-hint">(optional, e.g. bank, home, client)</span></label>
+          <input id="tags" type="text" name="tags" value="<%= (t.tags || []).join(', ') %>" maxlength="200" placeholder="bank, client" <%= manage ? '' : 'disabled' %>>
+        </div>
+      </div>
 
-<main class="table">
-  <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
-  <section class="table__header">
-      <h1>Receipt No: # </h1>       
-  </section>
-  
-  <section class="table__body">
+      <div class="tf-field">
+        <span class="tf-label">Steps <span class="tf-hint">(optional, ticked off one by one)</span></span>
+        <div class="tf-steps" id="steps">
+          <% steps.forEach((st, i) => { %>
+            <div class="tf-step<%= st.done ? ' done' : '' %>">
+              <span class="num"><%= st.done ? '✓' : i + 1 %></span>
+              <input type="hidden" name="subId" value="<%= st._id %>">
+              <input type="text" name="subText" value="<%= st.text %>" maxlength="300" aria-label="Step <%= i + 1 %>">
+              <button type="button" class="x" title="Remove step" aria-label="Remove step"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+          <% }) %>
+          <button type="button" class="tf-addstep" id="addStep"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add a step</button>
+        </div>
+      </div>
 
-    <div class="header-container">
-      
-    </div>
-    <style>/* Container styling */
-        .toggle-container {
-          display: flex; 
-          margin: 20px;
-        }
-        
-        /* Label styling */
-        .toggle-label {
-          margin: 0 10px;
-        }
-        
-        /* Hide default radio buttons */
-        .toggle-label input[type="radio"] {
-          display: none;
-        }
-        
-        /* Toggle button styling */
-        .toggle-button {
-          display: inline-block;
-          width: 80px;
-          height: 40px;
-          line-height: 40px;
-          text-align: center;
-          border-radius: 20px;
-          cursor: pointer;
-          font-weight: bold;
-          transition: background-color 0.3s, color 0.3s, transform 0.3s;
-          background-color: #f0f0f0;
-          color: #555;
-          border: 2px solid #ccc;
-          box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-        }
-        
-        /* Hover effect */
-        .toggle-button:hover {
-          background-color: #e0e0e0;
-        }
-        
-        /* Checked state styling */
-        .toggle-label input[type="radio"]:checked + .toggle-button {
-          background-color: #4caf50;
-          color: #fff;
-          border-color: #4caf50;
-          transform: scale(1.05); /* Slight scale up on checked state */
-        }
-        </style>
-    <style>
-        /* Input field styling */
-        .text-input {
-          width: 300px;
-          padding: 10px;
-          font-size: 16px;
-          border: 2px solid #ccc;
-          border-radius: 5px;
-          outline: none;
-          transition: border-color 0.3s, box-shadow 0.3s;
-          margin: 20px;
-        }
-        
-        /* Hover effect */
-        .text-input:hover {
-          border-color: #999;
-        }
-        
-        /* Focus effect */
-        .text-input:focus {
-          border-color: #4caf50;
-          box-shadow: 0 0 5px rgba(76, 175, 80, 0.5);
-        }
-        </style>
-    <form action="/savetodo" method="POST">
-  
-     
-        <table>
-         
-        
+      <% if (editing) { %>
+        <div class="tf-field">
+          <span class="tf-label">Status</span>
+          <div class="tf-seg">
+            <% [[1, 'To do'], [2, 'In progress']].concat(status === 4 ? [[4, 'Waiting']] : []).concat([[3, 'Done']]).forEach(([v, l]) => { %>
+              <label><input type="radio" name="status" value="<%= v %>" <%= status === v ? 'checked' : '' %>><span><%= l %></span></label>
+            <% }) %>
+          </div>
+          <% if (status === 4 && t.waitUntil) { %>
+            <p class="tf-vis"><i class="fa-regular fa-calendar-check"></i> Waiting until <%= fmt(t.waitUntil).split(',')[0] %><%= t.waitReason ? ' · ' + t.waitReason : '' %>. Pick another status to stop waiting.</p>
+          <% } %>
+        </div>
+      <% } %>
 
-      
-
-
-
-          <input type="text" name="todoactual" value="<%= %>" class="text-input" placeholder="Enter your text here">
-
-
-
-        
-      
-
-           
-
-      
- 
-       
-
-
-   
- 
-
-      
-        
-   
-
-     
-    
-
-
-
-
-
-
-
-      </table>
-  
-  
-      <br><br>
-  
-    
-      <p id="result"></p>
-      <input type="submit" value="Submit">
+      <div class="tf-actions">
+        <a href="/todo" class="t-btn ghost">Cancel</a>
+        <button type="submit" class="t-btn" id="saveBtn">
+          <i class="fa-solid <%= editing ? 'fa-check' : 'fa-paper-plane' %>" aria-hidden="true"></i>
+          <span id="saveLabel"><%= editing ? 'Save changes' : 'Give task' %></span>
+        </button>
+      </div>
     </form>
-  </section>
-    
-        
 
-<style>
-    /* Container styling */
-    .container {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      height: 100vh; /* Adjust as needed */
-      margin: 20px
-    }
-    
-    /* Button styling */
-    input[type="submit"] {
-      background-color: #4CAF50;
-      color: white;
-      padding: 10px 20px;
-      font-size: 16px;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: background-color 0.3s;
-      margin-bottom: 60px;
-      margin-left: 60px;
-    }
-    
-    /* Hover effect */
-    input[type="submit"]:hover {
-      background-color: #45a049;
-    }
-    </style>
+    <% if (editing) { %>
+      <div class="tf-side">
+        <section class="tf-card" aria-labelledby="notesTitle">
+          <h2 id="notesTitle"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i> Notes</h2>
+          <% if (notes.length) { %>
+            <ul class="t-note-list">
+              <% notes.forEach(n => { %>
+                <li class="t-note<%= idOf(n.by) === me ? ' mine' : '' %>">
+                  <span class="av sm" style="background: <%= colorOf(n.by) %>" aria-hidden="true"><%= initials(n.by) %></span>
+                  <div><b><%= idOf(n.by) === me ? 'You' : nameOf(n.by) %></b> <small><%= fmt(n.at) %></small><p><%= n.text %></p></div>
+                </li>
+              <% }) %>
+            </ul>
+          <% } else { %>
+            <p class="t-sub" style="margin: 0">No notes yet. Use notes to pass on information about this task.</p>
+          <% } %>
+          <form class="t-addnote" method="POST" action="/todo/<%= t._id %>/note">
+            <input type="hidden" name="back" value="/changetodoitem/<%= t._id %>">
+            <input type="text" name="text" maxlength="1000" placeholder="Write a note…" aria-label="New note" autocomplete="off" required>
+            <button type="submit" aria-label="Send note"><i class="fa-solid fa-paper-plane"></i></button>
+          </form>
+        </section>
 
+        <% if (history.length) { %>
+          <section class="tf-card" aria-labelledby="historyTitle">
+            <h2 id="historyTitle"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> History</h2>
+            <ul class="tf-history">
+              <% history.forEach(h => { %>
+                <li><%= h.text %><small><%= h.by ? (idOf(h.by) === me ? 'You' : nameOf(h.by)) + ' · ' : '' %><%= fmt(h.at) %></small></li>
+              <% }) %>
+            </ul>
+          </section>
+        <% } %>
+      </div>
+    <% } %>
   </div>
 </main>
 
+<script>
+(() => {
+  const steps = document.getElementById('steps');
+  const addBtn = document.getElementById('addStep');
+  const renumber = () => steps.querySelectorAll('.tf-step').forEach((row, i) => {
+    if (!row.classList.contains('done')) row.querySelector('.num').textContent = i + 1;
+  });
+  const addRow = (focus) => {
+    const row = document.createElement('div');
+    row.className = 'tf-step';
+    row.innerHTML = '<span class="num"></span><input type="hidden" name="subId" value="">' +
+      '<input type="text" name="subText" maxlength="300" placeholder="Next step…" aria-label="Step">' +
+      '<button type="button" class="x" title="Remove step" aria-label="Remove step"><i class="fa-solid fa-xmark"></i></button>';
+    steps.insertBefore(row, addBtn);
+    renumber();
+    if (focus) row.querySelector('input[type="text"]').focus();
+  };
+  addBtn.addEventListener('click', () => addRow(true));
+  steps.addEventListener('click', (e) => {
+    const x = e.target.closest('.x');
+    if (!x) return;
+    x.closest('.tf-step').remove();
+    renumber();
+  });
+  // Enter in a step adds the next one instead of sending the form
+  steps.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('input[name="subText"]')) return;
+    e.preventDefault();
+    if (e.target.value.trim()) addRow(true);
+  });
 
+  // Button says who it's going to
+  const save = document.getElementById('saveLabel');
+  const isEdit = <%- JSON.stringify(editing) %>;
+  const me = <%- JSON.stringify(me) %>;
+  const vis = document.getElementById('visHint');
+  const syncLabel = () => {
+    const picked = document.querySelector('input[name="assignedTo"]:checked');
+    if (!picked) return;
+    const name = picked.closest('label').querySelector('.nm').textContent.trim();
+    // Who will be able to see it
+    vis.innerHTML = '';
+    const icon = document.createElement('i');
+    icon.className = 'fa-solid ' + (picked.value === 'all' ? 'fa-users' : 'fa-lock');
+    vis.append(icon, ' ' + (picked.value === 'all' ? 'Everyone in the team will see this task.' : picked.value === me ? 'Only you will see this task.' : 'Only you and ' + name + ' will see this task.'));
+    if (isEdit) return;
+    save.textContent = picked.value === me ? 'Add to my tasks' : picked.value === 'all' ? 'Give task to everyone' : 'Give task to ' + name;
+  };
+  document.querySelectorAll('input[name="assignedTo"]').forEach(r => r.addEventListener('change', syncLabel));
+  syncLabel();
 
+  document.getElementById('taskForm').addEventListener('submit', (e) => {
+    const title = document.getElementById('title');
+    if (!title.disabled && !title.value.trim()) { e.preventDefault(); title.focus(); return; }
+    document.getElementById('saveBtn').disabled = true;
+  });
+})();
+</script>
 
-
-
-
-
-
-
-
-
-
-
-    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-
-   
-
-
-   
-    
- 
-
-
-
-      <%- include('nav bar/navbardown.ejs') %>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>
