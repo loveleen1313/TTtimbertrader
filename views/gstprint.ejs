@@ -97,6 +97,24 @@
             button {
                 display: none;
             }
+            /* A4: keep the customer details and the item table large; make bank, terms and declaration small */
+            @page { size: A4; margin: 8mm; }
+            body { margin: 0; padding: 0; }
+            .receipt { max-width: none; padding: 14px; }
+            th, td { font-size: 15px; padding: 6px 8px; word-break: normal; }
+            .info { font-size: 16px; }
+            .total { font-size: 17px; }
+            .footer-details, .declaration { font-size: 13px; }
+            .footer-details h3, .declaration h3 { font-size: 15px; margin-bottom: 4px; }
+            .tt-bank-grid, .terms-and-conditions li { line-height: 1.35; }
+            .declaration p { margin: 4px 0; }
+            hr { margin: 8px 0; }
+            /* Bill no / date and the signature stay on one line each, pushed to the right */
+            .receipt .info { justify-content: space-between; }
+            .receipt .serialinfo { margin-left: 24px; white-space: nowrap; flex-shrink: 0; }
+            .receipt .flex { justify-content: space-between; align-items: flex-start; }
+            .receipt .checc { margin: 16px 0 0 24px; white-space: nowrap; text-align: center; font-size: 15px; }
+            .receipt .sign { margin-top: 40px; }
         }
     </style>
     <title>Construction Material Rental Receipt</title>
@@ -560,356 +578,59 @@
       </tr>
       <% }); %>
     
-      <% receiptEdit.scaffoldingitemreceipt.forEach(item => { %> 
-        <%
-        dateString1 = item.Dateandtimescaffolding;
-        const dateObject1 = new Date(dateString1);
-    
-        const formattedDate1 = dateObject1.toLocaleString('en-GB', {
-          timeZone: 'UTC', 
-          day: 'numeric',
-          month: 'numeric',
-          year: 'numeric',
-          hour12: false,
-        });
-      %>
       <%
-        const currentDate = new Date();
-        const formattedDate = currentDate.toLocaleString('en-GB', {
-          timeZone: 'UTC',
-          day: 'numeric',
-          month: 'numeric',
-          year: 'numeric',
-          hour12: false,
-        });
+        // Scaffolding, same rules as the bill (print3): package rate x sets covers the package days,
+        // then the per-day rate x sets for each extra day, up to the return date (or today if not returned).
+        // Dates are Indian time written as UTC, so only the date part is used.
+        const sDAY = 24 * 60 * 60 * 1000;
+        const sDay = d => { const x = new Date(d); x.setUTCHours(0, 0, 0, 0); return x; };
+        const sFmt = d => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+        const sToday = sDay(Date.now() + 5.5 * 60 * 60 * 1000);
       %>
-      <%
-        // Calculate the difference between the current date and the given date in milliseconds
-        const dateObject2 = new Date(dateString1);
-        dateObject2.setUTCHours(0, 0, 0, 0);
-    
-        const istOffset = 5.5 * 60 * 60 * 1000; // IST is UTC+5:30
-        const currentDateMilliseconds = currentDate.getTime() + istOffset;
-        const dateObject2Milliseconds = dateObject2.getTime();
-        const millisecondsDifference = currentDateMilliseconds - dateObject2Milliseconds;
-    
-        let daysDifference = Math.floor(millisecondsDifference / (24 * 60 * 60 * 1000));
-        let hoursDifference = Math.floor((millisecondsDifference % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
-        let minutesDifference = Math.floor((millisecondsDifference % (60 * 60 * 1000)) / (60 * 1000));
-        let secondsDifference = Math.floor((millisecondsDifference % (60 * 1000)) / 1000);
-    
-        // Adjust the differences to be within the correct range
-        if (secondsDifference >= 60) {
-          minutesDifference += Math.floor(secondsDifference / 60);
-          secondsDifference %= 60;
-        }
-    
-        if (minutesDifference >= 60) {
-          hoursDifference += Math.floor(minutesDifference / 60);
-          minutesDifference %= 60;
-        }
-    
-        if (hoursDifference >= 24) {
-          daysDifference += Math.floor(hoursDifference / 24);
-          hoursDifference %= 24;
-        }
+      <% (receiptEdit.scaffoldingitemreceipt || []).forEach(item => {
+           if (!item || !item.Dateandtimescaffolding || isNaN(new Date(item.Dateandtimescaffolding))) return;
+           const sets = Number(item.quantityscaffolding) || 0;
+           const pkgRate = Number(item.rentmultipledayscaffolding) || 0;
+           const perDay = Number(item.rateafterdayscaffolding) || 0;
+           const pkgDays = Number(item.numberofdayscaffolding) || 0;
+           const ret = item.returnscaffolding && item.returnscaffolding[0] && item.returnscaffolding[0].Dateandtimescaffoldingreturn;
+           const returned = !!ret && !isNaN(new Date(ret));
+           const start = sDay(item.Dateandtimescaffolding);
+           const end = returned ? sDay(ret) : sToday;
+           const daysUsed = Math.round((end - start) / sDAY) + 1;
+           const name = 'Scaffolding ' + item.lengthoutscaffolding + "'X" + item.heightoutscaffolding + "'";
+           const extDays = daysUsed - pkgDays;
       %>
-
         <tr>
-          <td>
-            <%= b %><% b++ %> 
-          </td>
-         <td onclick="makeEditable(this)">
-  <span>Scaffolding <%= item.lengthoutscaffolding %>'X<%= item.heightoutscaffolding %>'</span>
-</td>
-<script>
-  function makeEditable(td) {
-    const span = td.querySelector('span');
-    const originalText = span.innerText;
-
-    // Prevent multiple inputs
-    if (td.querySelector('input')) return;
-
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.value = originalText;
-    input.style.width = '100%';
-
-    input.onblur = function () {
-      span.innerText = input.value;
-      td.removeChild(input);
-      td.appendChild(span);
-
-      // Optionally: Save to server using fetch/axios here
-      console.log("New value:", input.value);
-    };
-
-    input.onkeydown = function (e) {
-      if (e.key === 'Enter') input.blur(); // Save on Enter
-      if (e.key === 'Escape') {
-        td.removeChild(input);
-        td.appendChild(span);
-      }
-    };
-
-    td.removeChild(span);
-    td.appendChild(input);
-    input.focus();
-  }
-</script>
-
-          <td>  
-          
-          <%= formattedDate1 %></td>
-          <% if(daysDifference+1 <= item.numberofdayscaffolding) { %>
-         <td onclick="makeEditable(this)">
-  <span style="color: red;"><%= formattedDate %></span>
-</td>
-
+          <td><%= b %><% b++ %></td>
+          <td onclick="makeEditable(this)"><%= name %></td>
+          <td><%= sFmt(start) %></td>
+          <% if (extDays > 0) { %>
+            <td><%= sFmt(start.getTime() + (pkgDays - 1) * sDAY) %></td>
+            <td><%= pkgDays %> days</td>
           <% } else { %>
-            <td>
-              <%
-  // Parse the `formattedDate1` (in DD/MM/YYYY format)
-  const [day, month, year] = formattedDate1.split('/');
-  const validDate = new Date(`${year}-${month}-${day}`); // Convert to valid Date object (YYYY-MM-DD)
-
-  // Add `item.numberofdayscaffolding` days
-  validDate.setDate(validDate.getDate() + item.numberofdayscaffolding-1);
-
-  // Format the new date
-  const newFormattedDate = validDate.toLocaleDateString('en-GB', { 
-    day: '2-digit', 
-    month: '2-digit', 
-    year: 'numeric' 
-  });
-%>
-<%= newFormattedDate %>
-
-            </td>
-      <% } %>
-
-      <% if(daysDifference+1 <= item.numberofdayscaffolding) { %>
-         <td onclick="makeEditable(this)">
-  <span><%= daysDifference + 1 %> days</span>
-</td>
-
-          <% } else { %>
-            <td>
-              <%= item.numberofdayscaffolding %> days
-            </td> <% } %>
-      <td>
-        <%= item.quantityscaffolding %>
-      </td>
-    
-    
-   
-      <td>
-        <%= item.rentmultipledayscaffolding %>
-      </td>
-    
-    
-     <% 
-     
-    
-        bb = item.rentmultipledayscaffolding;
-     
-    
-    %>
-    <td>
-      <%= bb %><% final += bb; %>
-    </td>
-    
-    
-    
-      
+            <td onclick="makeEditable(this)"><% if (returned) { %><%= sFmt(end) %><% } else { %><span style="color: red;"><%= sFmt(end) %></span><% } %></td>
+            <td><%= daysUsed %> days</td>
+          <% } %>
+          <td><%= sets %></td>
+          <td><%= pkgRate %></td>
+          <% bb = pkgRate * sets; final += bb; %>
+          <td><%= bb %></td>
         </tr>
-
-
-       
-    <% if(daysDifference+1 >= item.numberofdayscaffolding && item.onngoing.length == 0 ) { %>
+        <% if (extDays > 0) { %>
         <tr>
-          <td>
-            <%= b %><% b++ %> 
-          </td>
-          <td>
-      Scaffolding <%= item.lengthoutscaffolding %>'X<%= item.heightoutscaffolding %>'
-          </td>
-          <td>  
-          
-            <%
-            // Split the date in DD/MM/YYYY format
-            const [day, month, year] = formattedDate1.split('/');
-            const validDate = new Date(`${year}-${month}-${day}`); // Convert to "YYYY-MM-DD"
-          
-            // Add days
-            const totalDaysToAdd = item.numberofdayscaffolding ;
-            validDate.setDate(validDate.getDate() + totalDaysToAdd);
-          
-            // Format the new date
-            const newFormattedDate = validDate.toLocaleDateString('en-GB', { 
-              day: '2-digit', 
-              month: '2-digit', 
-              year: 'numeric' 
-            });
-          %>
-         <%= newFormattedDate %>
-          
-        
-        </td>
-        
-          <td>
-            <span style=" color: red;">
-              <%= formattedDate %>
-            </span>
-          </td>
-      
-          <td>
-            <%= daysDifference %> days
-          </td>
-      <td>
-        <%= item.quantityscaffolding %>
-      </td>
-    
-    
-    <% if(daysDifference+1 <= item.numberofdayscaffolding) { %>
-      <td>
-        <%= item.rentmultipledayscaffolding %>
-      </td>
-    <% } else { %>
-      <td>
-        <%= item.rateafterdayscaffolding %>
-      </td>
-      <% } %>
-    
-     <% 
-     
-      if (daysDifference + 1 <= item.numberofdayscaffolding) { 
-        bb = item.rentmultipledayscaffolding;
-      } else { 
-        bb = item.rateafterdayscaffolding * item.quantityscaffolding * (daysDifference - 1);
-      }
-    
-    %>
-    <td>
-      <%= bb %><% final += bb; %>
-    </td>
-    
-    
-    
-      
+          <td><%= b %><% b++ %></td>
+          <td onclick="makeEditable(this)"><%= name %> Extension</td>
+          <td><%= sFmt(start.getTime() + pkgDays * sDAY) %></td>
+          <td onclick="makeEditable(this)"><% if (returned) { %><%= sFmt(end) %><% } else { %><span style="color: red;"><%= sFmt(end) %></span><% } %></td>
+          <td><%= extDays %> days</td>
+          <td><%= sets %></td>
+          <td><%= perDay %></td>
+          <% bb = perDay * sets * extDays; final += bb; %>
+          <td><%= bb %></td>
         </tr>
-     <% } %>
-
-
-
-     <% if(daysDifference+1 >= item.numberofdayscaffolding && item.onngoing.length != 0 ) { %>
-      <% 
-      var scaffoldingItems = []; 
-     
-    
-      if (Array.isArray(item.onngoing)) { 
-        item.onngoing.forEach(currentItem => {
-          
-         
-            if (currentItem.Itemname.includes("Scaffolding")) {
-              scaffoldingItems.push(currentItem);
-            
-          }
-        });
-      } 
-    %>
-    
-    
-    
-    
-r
-    <% for (var i = 0; i <= scaffoldingItems.length ; i++) { %>
-      <tr>
-        <td>
-          <%= b %><% b++ %> 
-        </td>
-        <td>
-    Scaffolding <%= item.lengthoutscaffolding %>'X<%= item.heightoutscaffolding %>'
-        </td>
-        <td>  
-        <% if(i == 0 ){ %>
-          <%
-          // Split the date in DD/MM/YYYY format
-          const [day, month, year] = formattedDate1.split('/');
-          const validDate = new Date(`${year}-${month}-${day}`); // Convert to "YYYY-MM-DD"
-        
-          // Add days
-          const totalDaysToAdd = item.numberofdayscaffolding ;
-          validDate.setDate(validDate.getDate() + totalDaysToAdd);
-        
-          // Format the new date
-          const newFormattedDate = validDate.toLocaleDateString('en-GB', { 
-            day: '2-digit', 
-            month: '2-digit', 
-            year: 'numeric' 
-          });
-        %>
-       <%= newFormattedDate %>
-        <% } else { %> 
-          <ul>
-            <% scaffoldingItems.forEach(item => { %>
-             <%= item.quantity %>
-            <% }) %>
-          </ul>
-          
-          
-          
-          
-          
-          
-      <% } %>
-      </td>
-      
-        <td>
-          <span style=" color: red;">
-            <%= formattedDate %>
-          </span>
-        </td>
-    
-        <td>
-          <%= daysDifference-1 %> days
-        </td>
-    <td>
-      <%= item.quantityscaffolding %>
-    </td>
-  
-  
-  <% if(daysDifference+1 <= item.numberofdayscaffolding) { %>
-    <td>
-      <%= item.rentmultipledayscaffolding %>
-    </td>
-  <% } else { %>
-    <td>
-      <%= item.rateafterdayscaffolding %>
-    </td>
-    <% } %>
-  
-   <% 
-   
-    if (daysDifference + 1 <= item.numberofdayscaffolding) { 
-      bb = item.rentmultipledayscaffolding;
-    } else { 
-      bb = item.rateafterdayscaffolding * item.quantityscaffolding * (daysDifference - 1);
-    }
-  
-  %>
-  <td>
-    <%= bb %><% final += bb; %>
-  </td>
-  
-  
-  
-    
-      </tr>
-<% } %>
-   <% } %>
-
-        <% }); %>
+        <% } %>
+      <% }); %>
     
     
     <tfoot>

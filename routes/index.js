@@ -2670,10 +2670,10 @@ router.get('/gstprint/:id', async (req, res) => {
     .populate('receiptclientsitename')
     .populate({
       path: 'scaffoldingitemreceipt',
-      populate: {
-          path: 'onngoing',
-          model: 'returnitem',  // Assuming the model name for returnitem
-      }
+      populate: [
+        { path: 'onngoing', model: 'returnitem' },
+        { path: 'returnscaffolding', model: 'scaffoldingin' }   // return date ends the rent
+      ]
   })
     .populate({
         path: 'generalitemreceipt',
