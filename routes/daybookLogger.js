@@ -86,6 +86,7 @@ const A = {
   'POST /receipt/:id/toggle-pin': { text: 'Receipt pin changed', ctx: req => receiptById(req.params.id) },
   'POST /editdatereceipt/:id': { text: 'Receipt date changed', ctx: async req => (await receiptById(req.params.id)) + (req.body.receiptDate ? ' → ' + req.body.receiptDate : '') },
   'POST /Attachorderno/:id': { text: 'Attach order no. set', ctx: async req => (await receiptById(req.params.id)) + ' → ' + (req.body.Attachorderno || '') },
+  'POST /receipt/:id/site': { text: 'Site person saved', ctx: async req => (await receiptById(req.params.id)) + ' · ' + [req.body.Namesite, req.body.Phonesite].filter(Boolean).join(', ') },
   'PUT /updateComment/:id': { text: 'Receipt comment changed', ctx: async req => (await receiptById(req.params.id)) + (req.body.comment ? ': "' + req.body.comment + '"' : '') },
   'POST /clearorder/:id': { text: 'Receipt cleared (account closed)', ctx: async req => (await receiptById(req.params.id)) + (req.body.Finalamount ? ' · final ' + inr(req.body.Finalamount) : '') + (req.body.modeofpayment ? ' · ' + req.body.modeofpayment : '') },
   'GET /undoclear/:id': { text: 'Receipt clear undone (reopened)', ctx: req => receiptById(req.params.id) },
@@ -152,6 +153,22 @@ const A = {
   // Clients
   'POST /ttclient': { text: 'Client added', ctx: async req => [req.body.clientName, req.body.phone].filter(Boolean).join(' · ') },
   'POST /saveclient/:id': { text: 'Client edited', ctx: async req => req.body.clientName || (await nameOf(Client, 'clientName')(req.params.id)) },
+
+  // Cash with people
+  'POST /cash/handover': { text: 'Cash handed over', ctx: async req => ((req.body.from === 'bank' ? 'Bank' : await personName(req.body.from)) || 'Someone') + ' → ' + ((req.body.to === 'bank' ? 'Bank' : await personName(req.body.to)) || 'Someone') + ' · ' + inr(req.body.amount) + (req.body.note ? ' · "' + req.body.note + '"' : '') },
+  'POST /cash/count': { text: 'Cash counted' },
+  'POST /cash/move/:id/delete': { text: 'Cash handover deleted' },
+  'POST /cash/count/:id/delete': { text: 'Cash count deleted' },
+  'POST /cash/people': { text: 'Cash people list changed' },
+
+  // Godown stock
+  'POST /godowns': { text: 'Godowns added' },
+  'POST /godowns/:id': { text: 'Godown changed', ctx: async req => (req.body.name || '') + (req.body.active === '0' ? ' · hidden' : '') },
+  'POST /godowns/:id/delete': { text: 'Godown deleted' },
+  'POST /stock/move': { text: 'Stock entry' },
+  'POST /stock/move/:id/delete': { text: 'Stock entry deleted' },
+  'POST /stock/assign': { text: 'Godown set on receipts' },
+  'POST /receipt/:id/godown': { text: 'Receipt godown changed', ctx: async req => (await receiptById(req.params.id)) + ' → ' + ((req.body.godown && (await nameOf(require('./stockModels').Godown, 'name')(req.body.godown))) || 'none') },
 
   // Labour / staff
   'POST /newlabour': { text: 'Worker added', ctx: async req => [req.body.name, req.body.role].filter(Boolean).join(' · ') },

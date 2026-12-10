@@ -184,7 +184,9 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
     }
-  </style>
+    .form-done { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: #e7f6ec; color: #17633a; font-size: 14px; font-weight: 600; }
+  .login-callout[hidden] { display: none !important; }
+</style>
 </head>
 <body>
   <main class="register-shell">
@@ -234,13 +236,15 @@
         </div>
 
         <header class="form-heading">
-          <p class="eyebrow">Create your account</p>
-          <h2>Good things start here.</h2>
-          <p>Set up your account to get started. It only takes a minute.</p>
+          <% const staffAdd = typeof creator !== 'undefined' && creator; %>
+          <p class="eyebrow"><%= staffAdd ? 'Add a login' : 'Create your account' %></p>
+          <h2><%= staffAdd ? 'New login for a team member' : 'Good things start here.' %></h2>
+          <p><%= staffAdd ? 'Make a login for someone who works with you. You stay logged in as ' + (creator.fullname || creator.username) + '.' : 'Set up your account to get started. It only takes a minute.' %></p>
         </header>
 
         <form action="/register" method="post" class="register-form" id="registerForm">
-          <div class="form-error" id="registerError" role="alert"></div>
+          <div class="form-error<%= (typeof error !== 'undefined' && error) ? ' is-visible' : '' %>" id="registerError" role="alert"><%= typeof error !== 'undefined' ? error : '' %></div>
+          <% if (typeof created !== 'undefined' && created) { %><div class="form-done" role="status">Login “<%= created %>” created. They can log in now.</div><% } %>
 
           <div class="field">
             <label for="email">Email address</label>
@@ -292,7 +296,7 @@
 
         <p class="form-meta"><a href="/forgot">Forgot your password?</a></p>
         <div class="form-divider">Already with us?</div>
-        <div class="login-callout">
+        <div class="login-callout" <%= (typeof creator !== 'undefined' && creator) ? 'hidden' : '' %>>
           <p>Welcome back? Your account is waiting.</p>
           <a class="login-link" href="/login">Log in <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
         </div>

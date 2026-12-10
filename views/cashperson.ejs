@@ -1,0 +1,84 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title><%= name %> · Cash | TT Timber Trader</title>
+    <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/labour.css">
+    <link rel="stylesheet" href="/stylesheets/ops.css">
+
+<%
+  const inr = n => (n < 0 ? '−' : '') + '₹' + Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-IN');
+  const diffText = c => { const d = Math.round((c.counted - c.expected) * 100) / 100; return d === 0 ? '<span class="op-ok">matched</span>' : d < 0 ? '<span class="op-bad">short ' + inr(-d) + '</span>' : '<span class="op-warn">extra ' + inr(d) + '</span>'; };
+%>
+
+<main class="table lab op">
+  <div class="lab-wrap">
+    <header class="lab-head">
+      <div>
+        <p class="lab-eyebrow"><a href="/cash">← Cash with people</a></p>
+        <h1 class="lab-title"><%= name %></h1>
+        <p class="lab-sub"><%= h.last ? 'Since the count on ' + when(h.last.createdAt) + ' (' + inr(h.base) + ')' : 'Not counted yet, so this starts from ₹0' %></p>
+      </div>
+      <div class="op-hold big <%= h.expected < 0 ? 'neg' : '' %>"><small>Should have now</small><b class="lab-num"><%= inr(h.expected) %></b></div>
+    </header>
+
+    <section class="lab-card">
+      <div class="lab-card-head"><h2><i class="fa-solid fa-calculator" aria-hidden="true"></i>Count now</h2></div>
+      <form class="lab-card-body op-form" method="post" action="/cash/count">
+        <input type="hidden" name="person" value="<%= person._id %>">
+        <input type="hidden" name="back" value="person">
+        <label>Cash counted in hand (₹)
+          <input name="counted" type="number" inputmode="decimal" min="0" step="0.01" required placeholder="<%= Math.round(h.expected) %>">
+        </label>
+        <label>Note <span class="op-muted">(optional)</span><input name="note" maxlength="200" placeholder="e.g. end of day"></label>
+        <div class="op-wide op-row"><button class="lab-btn" type="submit">Save count</button></div>
+      </form>
+    </section>
+
+    <section class="lab-card">
+      <div class="lab-card-head"><h2><i class="fa-solid fa-list" aria-hidden="true"></i>Cash movements since the last count</h2></div>
+      <div class="lab-card-body op-tablewrap">
+        <% if (!lines.length) { %>
+          <p class="op-muted">No cash taken, paid or handed over since then.</p>
+        <% } else { %>
+          <table class="op-table">
+            <thead><tr><th>When</th><th>What</th><th class="r">In / out</th><th class="r">Should have</th></tr></thead>
+            <tbody>
+              <% lines.forEach(l => { %>
+                <tr class="<%= l.move ? 'is-move' : '' %>">
+                  <td class="nw"><%= when(l.at) %></td>
+                  <td><%= l.what %></td>
+                  <td class="r lab-num <%= l.amount >= 0 ? 'op-in' : 'op-out' %>"><%= (l.amount >= 0 ? '+' : '') + inr(l.amount) %></td>
+                  <td class="r lab-num"><%= inr(l.balance) %></td>
+                </tr>
+              <% }) %>
+              <tr class="is-start"><td class="nw"><%= h.last ? when(h.last.createdAt) : '' %></td><td><%= h.last ? 'Counted' : 'Start' %></td><td></td><td class="r lab-num"><%= inr(h.base) %></td></tr>
+            </tbody>
+          </table>
+        <% } %>
+      </div>
+    </section>
+
+    <section class="lab-card">
+      <div class="lab-card-head"><h2><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Past counts</h2></div>
+      <div class="lab-card-body">
+        <% if (!counts.length) { %>
+          <p class="op-muted">No counts yet.</p>
+        <% } else { %>
+          <ul class="op-list">
+            <% counts.forEach(c => { %>
+              <li><span class="op-ic count"><i class="fa-solid fa-calculator" aria-hidden="true"></i></span>
+                <div class="op-li-main"><b class="lab-num"><%= inr(c.counted) %></b> · expected <span class="lab-num"><%= inr(c.expected) %></span> · <%- diffText(c) %>
+                  <small><%= when(c.createdAt) %><%= names.get(String(c.by)) ? ' · by ' + names.get(String(c.by)) : '' %><%= c.note ? ' · ' + c.note : '' %></small></div></li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script src="/javascripts/once.js"></script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

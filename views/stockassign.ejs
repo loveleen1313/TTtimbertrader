@@ -1,0 +1,64 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Set godowns · Stock | TT Timber Trader</title>
+    <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/labour.css">
+    <link rel="stylesheet" href="/stylesheets/ops.css">
+
+<main class="table lab op">
+  <div class="lab-wrap">
+    <header class="lab-head">
+      <div>
+        <p class="lab-eyebrow"><a href="/stock">← Stock</a></p>
+        <h1 class="lab-title">Which godown did it come from?</h1>
+        <p class="lab-sub">Open receipts with material still out, but no godown. Pick the godown for each one and save — returns will go back to it. New receipts ask for the godown when they are made.</p>
+      </div>
+    </header>
+
+    <% if (!godowns.length) { %>
+      <section class="lab-card"><div class="lab-card-body"><p>Add your godowns first on the <a href="/stock">Stock page</a>.</p></div></section>
+    <% } else if (!receipts.length) { %>
+      <section class="lab-card"><div class="lab-card-body op-empty"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><p><b>All done.</b> Every open receipt has a godown.</p></div></section>
+    <% } else { %>
+      <form method="post" action="/stock/assign">
+        <section class="lab-card">
+          <div class="lab-card-head op-tools">
+            <h2><i class="fa-solid fa-warehouse" aria-hidden="true"></i><%= receipts.length %> receipt<%= receipts.length === 1 ? '' : 's' %></h2>
+            <div class="op-filters">
+              <label>Set all to
+                <select id="setAll"><option value="">—</option><% godowns.forEach(g => { %><option value="<%= g._id %>"><%= g.name %></option><% }) %></select>
+              </label>
+              <button class="lab-btn small" type="submit">Save</button>
+            </div>
+          </div>
+          <ul class="op-assign">
+            <% receipts.forEach(({ r, lines }) => { %>
+              <li>
+                <div class="op-li-main">
+                  <b><a href="/return/<%= r._id %>"><%= r.receiptChallannumber || 'Receipt' %></a> · <%= (r.receiptclientname && r.receiptclientname.clientName) || '—' %></b>
+                  <small><%= when(r.receiptdate) %> · <%= lines.slice(0, 4).map(l => l.name + ' ' + l.pending).join(', ') %><%= lines.length > 4 ? ' +' + (lines.length - 4) + ' more' : '' %></small>
+                </div>
+                <select name="g_<%= r._id %>" class="op-gsel" aria-label="Godown for <%= r.receiptChallannumber %>">
+                  <option value="">Not set</option>
+                  <% godowns.forEach(g => { %><option value="<%= g._id %>"><%= g.name %></option><% }) %>
+                </select>
+              </li>
+            <% }) %>
+          </ul>
+          <div class="lab-card-body op-row"><button class="lab-btn" type="submit">Save godowns</button></div>
+        </section>
+      </form>
+    <% } %>
+  </div>
+</main>
+
+<script>
+  const all = document.getElementById('setAll');
+  if (all) all.addEventListener('change', () => { if (all.value) document.querySelectorAll('.op-gsel').forEach(s => { s.value = all.value; }); });
+</script>
+
+<script src="/javascripts/once.js"></script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

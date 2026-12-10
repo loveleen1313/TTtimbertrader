@@ -1,9 +1,12 @@
 var express = require('express');
 var router = express.Router();
 // Records every successful change in the Daybook (who, what, which receipt, when)
+router.use(require('./currentUser').middleware);   // lets new money entries record who made them
 router.use(require('./daybookLogger'));
 // Labour: workers, attendance, salary, payments (all behind login)
 router.use(require('./labourRoutes'));
+router.use(require('./cashRoutes'));    // /cash: cash with each person at the counter
+router.use(require('./stockRoutes'));   // /stock: what is in each godown and out on rent
 const userModel = require('./users');
 const postModel = require('./post');
 const productModel = require('./product');
@@ -339,9 +342,14 @@ router.get('/login', function(req, res, next) {
   });
 });
 
-router.get('/signup', function(req, res, next) {
+// New logins can only be made by someone already logged in (open sign-up let bots in)
+router.get('/signup', isLoggedIn, function(req, res, next) {
+  const messages = { taken: 'That username or email is already used. Try another.', missing: 'Please fill in every box (password at least 8 letters).', failed: 'Could not create the login. Please try again.' };
   res.render('index', {
-    title: 'Express'
+    title: 'Express',
+    creator: req.user,
+    error: messages[req.query.error] || '',
+    created: String(req.query.done || '').slice(0, 40),
   });
 });
 
@@ -869,15 +877,27 @@ router.get('/ttproduct', isLoggedIn , function(req, res, next){
 });
 
 
-router.post('/register', function(req, res){
-  const { username, email, fullname} = req.body;
-  const userData = new userModel({username, email, fullname });
-  userModel.register(userData, req.body.password)
-  .then(function(){
-    passport.authenticate("local")(req, res , function(){
-      res.redirect("/profile");
-    })
-  })
+// A logged-in person adds a login for someone else; they stay logged in as themselves
+router.post('/register', isLoggedIn, async function(req, res){
+  const username = String(req.body.username || '').trim().slice(0, 40);
+  const email = String(req.body.email || '').trim().toLowerCase().slice(0, 100);
+  const fullname = String(req.body.fullname || '').trim().slice(0, 100);
+  const password = String(req.body.password || '');
+  if (username.length < 3 || !email.includes('@') || !fullname || password.length < 8) {
+    res.locals.skipDaybook = true;
+    return res.redirect('/signup?error=missing');
+  }
+  try {
+    const exact = v => new RegExp('^' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
+    const clash = await userModel.findOne({ $or: [{ username: exact(username) }, { email: exact(email) }] }).select('_id').lean();
+    if (clash) { res.locals.skipDaybook = true; return res.redirect('/signup?error=taken'); }
+    await userModel.register(new userModel({ username, email, fullname }), password);
+    res.redirect('/signup?done=' + encodeURIComponent(username));
+  } catch (e) {
+    console.error('register', e.message);
+    res.locals.skipDaybook = true;
+    res.redirect('/signup?error=' + (/exist|duplicate/i.test(e.message) ? 'taken' : 'failed'));
+  }
 });
 
 router.post('/login', (req, res, next) => {
@@ -2385,7 +2405,10 @@ router.get('/return/:id', async (req, res) => {
 
 
     if (receiptEdit) {
-      res.render('receiptedit', { receiptEdit }); // Pass the product information as an object
+      // Rent till date, advance left and how many days it still covers (same rules as the bill)
+      const rentSummary = require('./receiptRent').summarise(receiptEdit);
+      const godowns = (await require('./stockModels').Godown.find({}).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
+      res.render('receiptedit', { receiptEdit, rentSummary, godowns, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
@@ -2394,6 +2417,31 @@ router.get('/return/:id', async (req, res) => {
     // Handle any potential errors (e.g., database errors)
     console.error(error);
     res.status(500).send('Internal Server Error');
+  }
+});
+
+// Add or change the site (contact) person of a receipt, from the return page
+router.post('/receipt/:id/site', isLoggedIn, async (req, res) => {
+  try {
+    const receipt = await ttreceipt.findById(req.params.id).select('receiptclientname receiptclientsitename');
+    if (!receipt) return res.status(404).send('Receipt not found');
+    const clean = v => String(v || '').trim().slice(0, 120);
+    const fields = {
+      clientNamesite: clean(req.body.Namesite),
+      phonesite: clean(req.body.Phonesite),
+      addresssite: clean(req.body.Addresssite),
+      commentsite: clean(req.body.commentsite),
+    };
+    if (receipt.receiptclientsitename) {
+      await Clientsite.updateOne({ _id: receipt.receiptclientsitename }, { $set: fields });
+    } else if (fields.clientNamesite || fields.phonesite || fields.addresssite) {
+      const site = await Clientsite.create({ ...fields, client: receipt.receiptclientname });
+      await ttreceipt.updateOne({ _id: receipt._id }, { $set: { receiptclientsitename: site._id } });
+    }
+    res.redirect('/return/' + receipt._id + '?site=saved');
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Could not save the site person');
   }
 });
 
@@ -2477,7 +2525,10 @@ router.get('/viewrender/:id', isLoggedIn , async (req, res) => {
 res.send(receiptEdit)
 
     if (receiptEdit) {
-      res.render('receiptedit', { receiptEdit }); // Pass the product information as an object
+      // Rent till date, advance left and how many days it still covers (same rules as the bill)
+      const rentSummary = require('./receiptRent').summarise(receiptEdit);
+      const godowns = (await require('./stockModels').Godown.find({}).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
+      res.render('receiptedit', { receiptEdit, rentSummary, godowns, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
@@ -8061,7 +8112,8 @@ router.get('/receiptgeneralall', (req, res) => {
 }
   const allproducts = await productModel.find();
   console.log(nextSerialNumber);
-  res.render('receipt1234', { allproducts,nextSerialNumber,transport: transportData});
+  const godowns = (await require('./stockModels').Godown.find({ active: true }).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
+  res.render('receipt1234', { allproducts,nextSerialNumber,transport: transportData, godowns});
  
 });
 router.get('/quotation', (req, res) => {
@@ -8104,23 +8156,34 @@ router.post('/receipt1234', isLoggedIn, async (req, res) => {
   keyfarma : req.body.keyfarma,
   Attachorderno : req.body.Attachorderno,
   callafter : req.body.callafter,
+  // Godown the material leaves from (optional; returns go back to it)
+  godown: /^[a-f\d]{24}$/i.test(String(req.body.godown || '')) ? req.body.godown : undefined,
   transportinfo: req.body.transport ,
   eveningTime : req.body.eveningTime,
   Issuedby : user.fullname,
 });
 
  let clientId;
+    // Owner / labour contractor / don't know / anything typed
+    const proffession = String(req.body.Proffession || '').trim().slice(0, 60);
+    // Optional client comment (folded away behind "+ Comment" on the form)
+    const clientComment = String(req.body.comment || '').trim().slice(0, 200);
+    // Same name + phone + address = same client (profession is not part of the match,
+    // so choosing one for an old client updates it instead of making a duplicate)
     const existingClient = await Client.findOne({
       clientName: req.body.Name,
       phone: req.body.Phone,
       address: req.body.Address,
-      comment: req.body.comment,
     });
 
-    if (existingClient) 
+    if (existingClient)
     {
       clientId = existingClient._id;
-    } 
+      const changes = {};
+      if (proffession && proffession !== existingClient.Proffession) changes.Proffession = proffession;
+      if (clientComment && clientComment !== existingClient.comment) changes.comment = clientComment;
+      if (Object.keys(changes).length) await Client.updateOne({ _id: clientId }, { $set: changes });
+    }
     else {
       const capitalizeFirstLetter = (string) => {
         // Trim the string to remove leading and trailing white spaces
@@ -8148,8 +8211,8 @@ router.post('/receipt1234', isLoggedIn, async (req, res) => {
         clientName: capitalizeFirstLetter(req.body.Name),
         phone: req.body.Phone,
         address: capitalizeFirstLetter(req.body.Address),
-        comment: req.body.comment,
-        
+        Proffession: proffession || undefined,
+        comment: clientComment || undefined,
       });
 
       clientId = newClient._id;

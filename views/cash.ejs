@@ -1,0 +1,217 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Cash with people | TT Timber Trader</title>
+    <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/labour.css">
+    <link rel="stylesheet" href="/stylesheets/ops.css">
+
+<%
+  const inr = n => (n < 0 ? '−' : '') + '₹' + Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-IN');
+  const palette = ['#695cfe', '#0ea5e9', '#f97316', '#10b981', '#e11d48', '#8b5cf6', '#0d9488', '#ca8a04'];
+  const colorOf = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return palette[h % palette.length]; };
+  const initials = n => { const p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + ((p[1] || '')[0] || '')).toUpperCase(); };
+  const diffText = c => { const d = Math.round((c.counted - c.expected) * 100) / 100; return d === 0 ? '<span class="op-ok">matched</span>' : d < 0 ? '<span class="op-bad">short ' + inr(-d) + '</span>' : '<span class="op-warn">extra ' + inr(d) + '</span>'; };
+  const meCard = cards.find(c => c.id === me);
+%>
+
+<main class="table lab op">
+  <div class="lab-wrap">
+    <header class="lab-head">
+      <div>
+        <p class="lab-eyebrow">Money counter</p>
+        <h1 class="lab-title">Cash with people</h1>
+        <p class="lab-sub">How much cash each person should be holding right now. Cash money entries are counted for whoever entered them; hand-overs move cash between people or to the bank.</p>
+      </div>
+      <div class="lab-actions">
+        <button type="button" class="lab-btn" data-open="handover"><i class="fa-solid fa-right-left" aria-hidden="true"></i>Hand over cash</button>
+        <% if (meCard || cards.length) { %>
+          <button type="button" class="lab-btn ghost" data-open="count" data-person="<%= me %>"><i class="fa-solid fa-calculator" aria-hidden="true"></i>Count my cash</button>
+        <% } %>
+      </div>
+    </header>
+
+    <% if (message) { %>
+      <div class="lab-alert <%= isError ? 'op-alert-bad' : '' %>" role="status"><i class="fa-solid <%= isError ? 'fa-circle-exclamation' : 'fa-circle-check' %>" aria-hidden="true"></i><%= message %></div>
+    <% } %>
+
+    <div class="lab-stats op-stats">
+      <div class="lab-stat">
+        <span class="lb"><i class="fa-solid fa-wallet" aria-hidden="true"></i>Cash with all people</span>
+        <b class="lab-num"><%= inr(total) %></b>
+        <small><%= cards.length %> <%= cards.length === 1 ? 'person' : 'people' %></small>
+      </div>
+      <% if (meCard) { %>
+        <div class="lab-stat">
+          <span class="lb"><i class="fa-solid fa-user" aria-hidden="true"></i>With you</span>
+          <b class="lab-num"><%= inr(meCard.h.expected) %></b>
+          <small><%= meCard.h.last ? 'since your count ' + when(meCard.h.last.createdAt) : 'not counted yet' %></small>
+        </div>
+      <% } %>
+    </div>
+
+    <!-- Hand over form -->
+    <section class="lab-card op-panel" id="panel-handover" hidden>
+      <div class="lab-card-head"><h2><i class="fa-solid fa-right-left" aria-hidden="true"></i>Hand over cash</h2>
+        <button type="button" class="op-x" data-close aria-label="Close">&times;</button></div>
+      <form class="lab-card-body op-form" method="post" action="/cash/handover">
+        <label>From
+          <select name="from" required>
+            <option value="bank">Bank (cash withdrawn)</option>
+            <% holders.forEach(u => { %><option value="<%= u._id %>" <%= String(u._id) === me ? 'selected' : '' %>><%= nameOf(u) %></option><% }) %>
+          </select>
+        </label>
+        <label>To
+          <select name="to" required>
+            <option value="">Choose…</option>
+            <option value="bank">Bank (cash deposited)</option>
+            <% holders.forEach(u => { %><option value="<%= u._id %>"><%= nameOf(u) %></option><% }) %>
+          </select>
+        </label>
+        <label>Amount (₹)
+          <input name="amount" type="number" inputmode="decimal" min="1" step="0.01" required placeholder="0">
+        </label>
+        <label class="op-wide">Note <span class="op-muted">(optional)</span>
+          <input name="note" maxlength="200" placeholder="e.g. day's collection">
+        </label>
+        <div class="op-wide op-row"><button class="lab-btn" type="submit">Save hand-over</button></div>
+      </form>
+    </section>
+
+    <!-- Count form -->
+    <section class="lab-card op-panel" id="panel-count" hidden>
+      <div class="lab-card-head"><h2><i class="fa-solid fa-calculator" aria-hidden="true"></i>Count cash</h2>
+        <button type="button" class="op-x" data-close aria-label="Close">&times;</button></div>
+      <form class="lab-card-body op-form" method="post" action="/cash/count">
+        <label>Whose cash
+          <select name="person" id="countPerson" required>
+            <% holders.forEach(u => { %><option value="<%= u._id %>" <%= String(u._id) === me ? 'selected' : '' %>><%= nameOf(u) %></option><% }) %>
+          </select>
+        </label>
+        <label>Cash counted in hand (₹)
+          <input name="counted" id="countedInput" type="number" inputmode="decimal" min="0" step="0.01" required placeholder="0">
+        </label>
+        <p class="op-wide op-hint" id="countHint"></p>
+        <label class="op-wide">Note <span class="op-muted">(optional)</span>
+          <input name="note" maxlength="200" placeholder="e.g. end of day">
+        </label>
+        <div class="op-wide op-row"><button class="lab-btn" type="submit">Save count</button></div>
+        <p class="op-wide op-muted">The counted amount becomes this person's new starting point. Any shortage or extra is kept in the list below.</p>
+      </form>
+    </section>
+
+    <% if (!cards.length) { %>
+      <section class="lab-card"><div class="lab-card-body op-empty">
+        <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+        <p><b>Nothing yet.</b> From now on every cash entry records who made it. Tick the people who handle cash below, then ask each one to <b>count their cash</b> once so everyone starts from the right amount.</p>
+      </div></section>
+    <% } %>
+
+    <div class="op-people">
+      <% cards.forEach(c => { const h = c.h; %>
+        <article class="op-person <%= c.id === me ? 'is-me' : '' %>">
+          <header>
+            <span class="op-av" style="background:<%= colorOf(c.id) %>"><%= initials(c.name) %></span>
+            <div class="op-who">
+              <b><%= c.name %><%= c.id === me ? ' (you)' : '' %></b>
+              <small><%= h.last ? 'Counted ' + when(h.last.createdAt) : 'Not counted yet — starts from ₹0' %></small>
+            </div>
+            <div class="op-hold <%= h.expected < 0 ? 'neg' : '' %>">
+              <small>Should have</small>
+              <b class="lab-num"><%= inr(h.expected) %></b>
+            </div>
+          </header>
+          <dl class="op-break">
+            <div><dt><%= h.last ? 'Counted then' : 'Start' %></dt><dd class="lab-num"><%= inr(h.base) %></dd></div>
+            <div><dt>+ Cash taken</dt><dd class="lab-num op-in"><%= inr(h.cashIn) %></dd></div>
+            <div><dt>− Cash paid</dt><dd class="lab-num op-out"><%= inr(h.cashOut) %></dd></div>
+            <div><dt>+ Received</dt><dd class="lab-num op-in"><%= inr(h.received) %></dd></div>
+            <div><dt>− Handed over</dt><dd class="lab-num op-out"><%= inr(h.given) %></dd></div>
+          </dl>
+          <% if (h.expected < 0) { %><p class="op-neg-note">Less than zero: more cash went out than came in. A cash entry or hand-over to this person is probably missing — or count the cash to start fresh.</p><% } %>
+          <% if (h.last) { %><p class="op-last">Last count: <%= inr(h.last.counted) %> · <%- diffText(h.last) %></p><% } %>
+          <footer>
+            <button type="button" class="lab-btn small ghost" data-open="count" data-person="<%= c.id %>">Count</button>
+            <button type="button" class="lab-btn small ghost" data-open="handover" data-from="<%= c.id %>">Hand over</button>
+            <a class="lab-btn small ghost" href="/cash/person/<%= c.id %>">Details</a>
+          </footer>
+        </article>
+      <% }) %>
+    </div>
+
+    <section class="lab-card">
+      <div class="lab-card-head"><h2><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Hand-overs and counts <span class="op-muted">· last 30 days</span></h2></div>
+      <div class="lab-card-body">
+        <% if (!recent.length) { %>
+          <p class="op-muted">None yet.</p>
+        <% } else { %>
+          <ul class="op-list">
+            <% recent.forEach(r => { %>
+              <li>
+                <span class="op-ic <%= r.kind %>"><i class="fa-solid <%= r.kind === 'move' ? 'fa-right-left' : 'fa-calculator' %>" aria-hidden="true"></i></span>
+                <div class="op-li-main">
+                  <% if (r.kind === 'move') { %>
+                    <b><%= r.from %> → <%= r.to %></b> <span class="lab-num"><%= inr(r.amount) %></span>
+                  <% } else { %>
+                    <b><%= r.person %> counted</b> <span class="lab-num"><%= inr(r.counted) %></span> · expected <span class="lab-num"><%= inr(r.expected) %></span> · <%- diffText(r) %>
+                  <% } %>
+                  <small><%= when(r.at) %><%= r.by ? ' · by ' + r.by : '' %><%= r.note ? ' · ' + r.note : '' %></small>
+                </div>
+                <% if (r.mine && (r.kind === 'move' || r.latest)) { %>
+                  <form method="post" action="/cash/<%= r.kind === 'move' ? 'move' : 'count' %>/<%= r.id %>/delete" onsubmit="return confirm('Delete this entry?')">
+                    <button class="op-del" type="submit" title="Delete" aria-label="Delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+                  </form>
+                <% } %>
+              </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </div>
+    </section>
+
+    <details class="lab-card op-setup" <%= !cards.length ? 'open' : '' %>>
+      <summary class="lab-card-head"><h2><i class="fa-solid fa-users" aria-hidden="true"></i>People who handle cash</h2><span class="op-muted">tap to change</span></summary>
+      <form class="lab-card-body" method="post" action="/cash/people">
+        <p class="op-muted">Ticked people appear in the hand-over and count lists. Anyone who enters cash is shown above even if not ticked, so no cash goes missing.</p>
+        <div class="op-checks">
+          <% allUsers.forEach(u => { %>
+            <label><input type="checkbox" name="holders" value="<%= u._id %>" <%= u.cashHolder ? 'checked' : '' %>> <%= nameOf(u) %> <span class="op-muted">@<%= u.username %></span></label>
+          <% }) %>
+        </div>
+        <button class="lab-btn small" type="submit">Save list</button>
+      </form>
+    </details>
+  </div>
+</main>
+
+<script>
+(function () {
+  const expected = { <% cards.forEach(c => { %>"<%= c.id %>": <%= c.h.expected %>, <% }) %> };
+  const inr = n => (n < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
+  const panels = { handover: document.getElementById('panel-handover'), count: document.getElementById('panel-count') };
+  const person = document.getElementById('countPerson'), counted = document.getElementById('countedInput'), hint = document.getElementById('countHint');
+  function showHint() {
+    const e = expected[person.value] || 0, c = Number(counted.value);
+    if (counted.value === '') { hint.textContent = 'App expects ' + inr(e) + '.'; return; }
+    const d = Math.round((c - e) * 100) / 100;
+    hint.innerHTML = 'App expects ' + inr(e) + ' → ' + (d === 0 ? '<span class="op-ok">matches</span>' : d < 0 ? '<span class="op-bad">short ' + inr(-d) + '</span>' : '<span class="op-warn">extra ' + inr(d) + '</span>');
+  }
+  document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => {
+    const p = panels[b.dataset.open];
+    Object.values(panels).forEach(x => { if (x !== p) x.hidden = true; });
+    p.hidden = false;
+    if (b.dataset.person && person) { person.value = b.dataset.person; showHint(); }
+    if (b.dataset.from) p.querySelector('[name=from]').value = b.dataset.from;
+    p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const f = p.querySelector(b.dataset.open === 'count' ? '[name=counted]' : '[name=amount]');
+    if (f) setTimeout(() => f.focus(), 250);
+  }));
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.op-panel').hidden = true; }));
+  if (person) { person.addEventListener('change', showHint); counted.addEventListener('input', showHint); showHint(); }
+})();
+</script>
+
+<script src="/javascripts/once.js"></script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

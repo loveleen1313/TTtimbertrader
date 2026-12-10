@@ -38,6 +38,25 @@ transactionType: {
   // Set on payments to a worker (labour page): who, and what kind of payment
   labour: { type: mongoose.Schema.Types.ObjectId, ref: 'Labour' },
   labourKind: { type: String, enum: ['advance', 'salary', 'bonus'] },
+
+  // Who entered it, and when it was entered (set automatically for new entries).
+  // Used by the "Cash with people" page to work out how much cash each person holds.
+  by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  enteredAt: { type: Date },
+});
+moneyinandoutSchema.index({ by: 1, enteredAt: 1 });
+
+// Stamp the logged-in person on every new entry, whichever page it was made from
+const currentUser = require('./currentUser');
+function stamp(doc) {
+  if (!doc) return;
+  if (!doc.by) { const u = currentUser.userId(); if (u) doc.by = u; }
+  if (!doc.enteredAt) doc.enteredAt = new Date();
+}
+moneyinandoutSchema.pre('save', function () { if (this.isNew) stamp(this); });
+moneyinandoutSchema.pre('insertMany', function (next, docs) {
+  (Array.isArray(docs) ? docs : [docs]).forEach(stamp);
+  next();
 });
 
 const moneyinandout = mongoose.model('moneyinandout', moneyinandoutSchema);

@@ -1,4 +1,4 @@
-<%- include('nav bar/navbar.ejs') %>
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
     <title>ITEM Database</title>
     <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
     <link rel='stylesheet' href='/stylesheets/receipt.css' />
@@ -258,13 +258,15 @@ function closeMaterialSettlementModal() {
 }
 
 
-// Close when clicking outside the modal
-document.getElementById('materialSettlementModal').addEventListener('click', function(event) {
-
-    if (event.target === this) {
-        closeMaterialSettlementModal();
-    }
-
+// Close when clicking outside the modal (the modal is further down the page, so wait for it)
+document.addEventListener('DOMContentLoaded', function () {
+    const modal = document.getElementById('materialSettlementModal');
+    if (!modal) return;
+    modal.addEventListener('click', function (event) {
+        if (event.target === this) {
+            closeMaterialSettlementModal();
+        }
+    });
 });
 
 
@@ -397,19 +399,54 @@ else {
                     <h1 class="client-info-title">Client Information</h1>
                     <div class="card">
                       <div class="card-head">
-                        <% receiptdate = new Date(receiptEdit.receiptdate).toUTCString() %>
+                        <%
+                          // Dates are saved as Indian time written as UTC, so show them in UTC
+                          const fmtDT = d => (d && !isNaN(new Date(d))) ? new Date(d).toLocaleString('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+                          const fmtD = d => (d && !isNaN(new Date(d))) ? new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+                          const rs = v => '₹' + Math.round(Number(v) || 0).toLocaleString('en-IN');
+                          const client = receiptEdit.receiptclientname || {};
+                          const hasGeneral = (receiptEdit.generalitemreceipt || []).some(Boolean);
+                          const hasFarma = (receiptEdit.farmaitemreceipt || []).some(Boolean);
+                          const hasScaff = (receiptEdit.scaffoldingitemreceipt || []).some(Boolean);
+                        %>
                         <div class="product-detail">
-                          <h2>Receipt Date: <%= receiptdate %> <a href="/editdatereceipt/<%= receiptEdit._id %>"><i class="fa-solid fa-pen-to-square"></i></a></h2>
-                          
-                            <h2>Name: <%= receiptEdit.receiptclientname.clientName %>   <a href="/editclient/<%= receiptEdit.receiptclientname._id %>"><i class="fa-solid fa-pen-to-square"></i></a></h2>
+                          <h2>Receipt Date: <%= fmtDT(receiptEdit.receiptdate) %> <a href="/editdatereceipt/<%= receiptEdit._id %>" title="Change date"><i class="fa-solid fa-pen-to-square"></i></a></h2>
 
-                            <h2>Phone no: <%= receiptEdit.receiptclientname.phone %></h2>
-                            <h2>Address: <%= receiptEdit.receiptclientname.address %></h2>
-                            <% if (receiptEdit.receiptclientname.comment) { %>
-                              <h2>Comment: <%= receiptEdit.receiptclientname.comment %></h2>
+                            <h2>Name: <%= client.clientName || '—' %>
+                              <% if (client._id) { %><a href="/editclient/<%= client._id %>" title="Edit client"><i class="fa-solid fa-pen-to-square"></i></a><% } %></h2>
+
+                            <h2>Phone no:
+                              <% if (client.phone) { %>
+                                <a class="re-link" href="tel:<%= client.phone %>"><%= client.phone %></a>
+                                <a class="re-wa" href="https://wa.me/+91<%= encodeURIComponent(client.phone) %>" target="_blank" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
+                              <% } else { %>—<% } %></h2>
+                            <h2>Address: <%= client.address || '—' %></h2>
+                            <% if (client.Proffession && client.Proffession !== '0') { %>
+                              <h2>Profession: <%= client.Proffession %></h2>
                             <% } %>
-                            
-                            <a href =""><button type="button" id="myyButton">RETURN ITEM</button></a>
+                            <% if (client.comment) { %>
+                              <h2>Comment: <%= client.comment %></h2>
+                            <% } %>
+
+                            <% if (typeof godowns !== 'undefined' && godowns.length) { %>
+                              <form class="re-godown" method="post" action="/receipt/<%= receiptEdit._id %>/godown">
+                                <label for="reGodown">Godown</label>
+                                <select id="reGodown" name="godown" onchange="this.form.submit()">
+                                  <option value="">Not set</option>
+                                  <% godowns.forEach(g => { %><option value="<%= g._id %>" <%= String(receiptEdit.godown || '') === String(g._id) ? 'selected' : '' %>><%= g.name %><%= g.active === false ? ' (hidden)' : '' %></option><% }) %>
+                                </select>
+                                <noscript><button type="submit" class="re-btn">Save</button></noscript>
+                                <% if (godownSaved) { %><span class="re-saved">✓ Saved</span><% } %>
+                              </form>
+                            <% } %>
+
+                            <div class="re-returns">
+                              <div class="re-returns-title">Return item</div>
+                              <% if (hasGeneral) { %><a class="re-btn" href="/returngeneralitem/<%= receiptEdit._id %>">General</a><% } %>
+                              <% if (hasScaff) { %><a class="re-btn" href="/scaffolding/return/<%= receiptEdit._id %>">Scaffolding</a><% } %>
+                              <% if (hasFarma) { %><a class="re-btn" href="/returnfarmaitem/<%= receiptEdit._id %>">Farma</a><% } %>
+                              <% if (!hasGeneral && !hasScaff && !hasFarma) { %><span class="re-muted">No items on this receipt yet</span><% } %>
+                            </div>
                           </div>
                           
                          
@@ -437,10 +474,28 @@ else {
                               <% } %>
                           <% }); %>
 
-                                <h2> Total Advance : <%= totalAmount  %> <a href = "/addmoney/<%= receiptEdit._id %>"> <button type="button" class="advance-button">ADD PAYMENT <i class="fa-solid fa-pen-to-square"></i></button></h2></a>
-                                <h2> Total Rent till date :    </h2>
-                                <h2> Advance remaining :    </h2>
-                                <h2> Total runway available : </h2>
+                                <% const S = rentSummary || { rent: 0, extra: 0, due: 0, remaining: totalAmount, runway: null, dailyNow: 0, dailyLater: 0 }; %>
+                                <h2> Total Advance : <%= rs(totalAmount) %> <a href="/addmoney/<%= receiptEdit._id %>"><button type="button" class="advance-button">ADD PAYMENT <i class="fa-solid fa-pen-to-square"></i></button></a></h2>
+                                <h2 title="Rent worked out the same way as the bill"> Total Rent till date : <%= rs(S.rent) %>
+                                  <% if (S.extra) { %><span class="re-sub">+ <%= rs(S.extra) %> charges = <%= rs(S.due) %></span><% } %></h2>
+                                <h2> Advance remaining :
+                                  <% if (S.remaining >= 0) { %>
+                                    <span class="re-ok"><%= rs(S.remaining) %></span>
+                                  <% } else { %>
+                                    <span class="re-bad"><%= rs(-S.remaining) %> due from client</span>
+                                  <% } %></h2>
+                                <h2> Total runway available :
+                                  <% if (S.runway === null) { %>
+                                    <span class="re-muted">nothing on rent</span>
+                                  <% } else if (S.runway === 0) { %>
+                                    <span class="re-bad">0 days — advance used up</span>
+                                  <% } else { %>
+                                    <span class="<%= S.runway <= 3 ? 're-warn' : 're-ok' %>"><%= S.runway >= 3650 ? '10+ years' : S.runway + (S.runway === 1 ? ' day' : ' days') %></span>
+                                    <% if (S.runway < 3650) { %><span class="re-sub">covered till <%= fmtD(S.coveredTill) %></span><% } %>
+                                  <% } %>
+                                  <% if (S.dailyNow || S.dailyLater) { %>
+                                    <span class="re-sub">rent now <%= rs(S.dailyNow) %>/day<% if (S.dailyLater !== S.dailyNow) { %>, <%= rs(S.dailyLater) %>/day after package<% } %></span>
+                                  <% } %></h2>
                                 <% if (receiptEdit.additionalcharges.length >= 1) { %>
                                   <% var final = 0; %>
                                   <% var finalstr = ""; %>
@@ -463,7 +518,8 @@ else {
                                 
                                 <% } else { %>
                                   <h2>
-                                    <a href="/editadditionalcharges/<%= receiptEdit._id %>">
+                                    Additional charges : <span class="re-muted">none</span>
+                                    <a href="/editadditionalcharges/<%= receiptEdit._id %>" title="Add charges">
                                       <i class="fa-solid fa-pen-to-square"></i>
                                     </a>
                                   </h2>
@@ -487,15 +543,39 @@ else {
                           <div class="product-detail">
   
   
-                            <% if (receiptEdit.receiptclientsitename) { %>
-                              <h2>Name: <%= receiptEdit.receiptclientsitename.clientNamesite %></h2>
-                              <h2>Phone no: <%= receiptEdit.receiptclientsitename.phonesite %></h2>
-                              <h2>Address: <%= receiptEdit.receiptclientsitename.addresssite %></h2>
+                            <% const site = receiptEdit.receiptclientsitename; %>
+                            <% if (site) { %>
+                              <h2>Name: <%= site.clientNamesite || '—' %>
+                                <button type="button" class="re-icon" onclick="toggleSiteForm(true)" title="Edit site person"><i class="fa-solid fa-pen-to-square"></i></button></h2>
+                              <h2>Phone no:
+                                <% if (site.phonesite) { %><a class="re-link" href="tel:<%= site.phonesite %>"><%= site.phonesite %></a><% } else { %>—<% } %></h2>
+                              <h2>Address: <%= site.addresssite || '—' %></h2>
+                              <% if (site.commentsite) { %><h2>Comment: <%= site.commentsite %></h2><% } %>
                             <% } else { %>
-                              <h2>Name: </h2>
-                              <h2>Phone no: </h2>
-                              <h2>Address: </h2>
+                              <div class="re-empty">
+                                No site person yet
+                                <button type="button" class="re-btn" onclick="toggleSiteForm(true)">+ Add</button>
+                              </div>
                             <% } %>
+                            <% if (siteSaved) { %><div class="re-saved">✓ Site person saved</div><% } %>
+
+                            <form id="siteForm" class="re-site-form" method="post" action="/receipt/<%= receiptEdit._id %>/site" hidden>
+                              <input name="Namesite" placeholder="Name" value="<%= site ? site.clientNamesite || '' : '' %>" maxlength="120">
+                              <input name="Phonesite" placeholder="Phone" inputmode="tel" value="<%= site ? site.phonesite || '' : '' %>" maxlength="120">
+                              <input name="Addresssite" placeholder="Address" value="<%= site ? site.addresssite || '' : '' %>" maxlength="120">
+                              <input name="commentsite" placeholder="Comment" value="<%= site ? site.commentsite || '' : '' %>" maxlength="120">
+                              <div class="re-form-row">
+                                <button type="submit" class="re-btn re-primary">Save</button>
+                                <button type="button" class="re-btn" onclick="toggleSiteForm(false)">Cancel</button>
+                              </div>
+                            </form>
+                            <script>
+                              function toggleSiteForm(open) {
+                                const f = document.getElementById('siteForm');
+                                f.hidden = !open;
+                                if (open) f.querySelector('input').focus();
+                              }
+                            </script>
                             <a href ="/addgeneral/<%= receiptEdit._id %>"><button type="button" id="myButton"><i id="myIcon" class="fas fa-pen-to-square"></i> ADD GENERAL ITEM</button></a>
                             <a href ="/addscaffolding/<%= receiptEdit._id %>"><button type="button" id="myButton"><i id="myIcon" class="fas fa-pen-to-square"></i> ADD SCAFFOLDING ITEM</button></a>
                             <a href ="/addfarma/<%= receiptEdit._id %>"> <button type="button" id="myButton"><i id="myIcon" class="fas fa-pen-to-square"></i> ADD FARMA ITEM</button></a>
@@ -737,7 +817,7 @@ else {
                                       </td>
                                       <% }%>
                                       <% const date = new Date(ongoingItemId.returndateAt); %>
-                                      <% const formattedDatee = date.toLocaleDateString('en-GB'); %>
+                                      <% const formattedDatee = fmtDT(ongoingItemId.returndateAt); %>
                                     <td>
                                       <%= formattedDatee %>
                                     </td>
@@ -747,25 +827,25 @@ else {
                                       <div>
                                         Farma <%= item.length1farma %> X <%= item.length2farma %> 
                                         <%  if(ongoingItemId.plate9inchfarma) {   %>
-                                          <div> Plate9" : <%= item.plate9inchfarma %></div>
+                                          <div> Plate9" : <%= ongoingItemId.plate9inchfarma %></div>
                                         <% } %>
                                         <%  if(ongoingItemId.plate12inchfarma) {   %>
-                                          <div>Plate12" : <%= item.plate12inchfarma %></div>
+                                          <div>Plate12" : <%= ongoingItemId.plate12inchfarma %></div>
                                         <% } %>
                                         <%  if(ongoingItemId.plate15inchfarma) {   %>
-                                          <div>Plate15" : <%= item.plate15inchfarma %></div>
+                                          <div>Plate15" : <%= ongoingItemId.plate15inchfarma %></div>
                                         <% } %>
                                         <%  if(ongoingItemId.plate18inchfarma) {   %>
-                                          <div>Plate18" : <%= item.plate18inchfarma %></div>
+                                          <div>Plate18" : <%= ongoingItemId.plate18inchfarma %></div>
                                         <% } %>
                                         <%  if(ongoingItemId.plate21inchfarma) {   %>
-                                          <div>Plate21" : <%= item.plate21inchfarma %></div>
+                                          <div>Plate21" : <%= ongoingItemId.plate21inchfarma %></div>
                                         <% } %>
                                         <%  if(ongoingItemId.plate24inchfarma) {   %>
-                                          <div>Plate24" : <%= item.plate24inchfarma %></div>
+                                          <div>Plate24" : <%= ongoingItemId.plate24inchfarma %></div>
                                         <% } %>
                                         <%  if(ongoingItemId.plate27inchfarma) {   %>
-                                          <div>Plate27" : <%= item.plate27inchfarma %></div>
+                                          <div>Plate27" : <%= ongoingItemId.plate27inchfarma %></div>
                                         <% } %>
                                       </div>
                                     </td>
@@ -893,9 +973,16 @@ else {
     <td><%= item.quantityscaffolding %> Set</td>
 
     <td>
-      <%= item.rentmultipledayscaffolding %>
-      for <%= item.numberofdayscaffolding %> days then
-      <%= item.rateafterdaysscaffolding %> per day
+      <% if (Number(item.numberofdayscaffolding) === 1) { %>
+        <%= rs(item.rentmultipledayscaffolding) %> per day
+      <% } else if (!Number(item.numberofdayscaffolding) && !Number(item.rateafterdayscaffolding)) { %>
+        <%= rs(item.rentmultipledayscaffolding) %> package
+        <div class="re-muted" style="font-size:11px">days and per-day rate not set</div>
+      <% } else { %>
+        <%= rs(item.rentmultipledayscaffolding) %>
+        for <%= item.numberofdayscaffolding || '—' %> days, then
+        <%= rs(item.rateafterdayscaffolding) %> per day
+      <% } %>
     </td>
 
     <% var a = 0; %>
@@ -917,7 +1004,7 @@ else {
         <% const returnDate = new Date(returnItem.Dateandtimescaffoldingreturn); %>
 
         <td>
-          <%= returnDate.toLocaleDateString('en-GB') %>
+          <%= fmtDT(returnItem.Dateandtimescaffoldingreturn) %>
         </td>
 
         <td>
@@ -1026,62 +1113,6 @@ else {
     <% } %>
 
 <% }); %>
-
-
-
-
-
-
-
-
-
-
-
-
-
-                    <tr>
-                      <td>
-  
-                      </td>
-                      <td>
-  
-                      </td><td>
-  
-                      </td><td>
-  
-                      </td><td>
-  
-                      </td><td>
-  
-                      </td><td>
-  
-                      </td><td>
-  
-                      </td><td>
-  
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>
-  
-                      </td> <td>
-  
-                      </td> <td>
-  
-                      </td> <td>
-  
-                      </td> <td>
-  
-                      </td> <td>
-  
-                      </td> <td>
-  
-                      </td> <td>
-  
-                      </td> <td>
-  
-                      </td>
-                    </tr>
                    </tbody>
                </table>
                <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
@@ -1093,24 +1124,36 @@ else {
                    name="Comment"
                    placeholder="Comment"
                    class="ml-2 w-full h-16 py-1 px-2 bg-transparent border-none focus:outline-none text-gray-800 placeholder-gray-500  text-lg font-bold"
-                   oninput="updateComment(this.value)"
+                   oninput="queueComment(this.value)"
+                   onblur="saveCommentNow()"
                  ><%= receiptEdit.comment %></textarea>
+                 <span id="commentStatus" class="re-comment-status" aria-live="polite"></span>
                  </div>
                </div>
-              
-              
+
+
                <script>
-                // Function to update the comment using Axios
-                function updateComment(comment) {
-                  const id = '<%= receiptEdit._id %>';
-                  axios.put(`/updateComment/${id}`, { comment })
-                    .then(response => {
-                      console.log('Comment updated:', response.data);
-                      // You can handle UI updates or additional logic here if needed
-                    })
-                    .catch(error => {
-                      console.error('Error updating comment:', error);
-                    });
+                // Save the receipt comment once typing pauses (not on every key, which also
+                // filled the daybook with one "comment changed" line per letter)
+                let commentTimer = null, pendingComment = null, lastSavedComment = <%- JSON.stringify(receiptEdit.comment || '').replace(/</g, '\\u003c') %>;
+                function queueComment(value) {
+                  pendingComment = value;
+                  document.getElementById('commentStatus').textContent = '…';
+                  clearTimeout(commentTimer);
+                  commentTimer = setTimeout(saveCommentNow, 1200);
+                }
+                function saveCommentNow() {
+                  clearTimeout(commentTimer);
+                  if (pendingComment === null || pendingComment === lastSavedComment) {
+                    document.getElementById('commentStatus').textContent = '';
+                    return;
+                  }
+                  const comment = pendingComment;
+                  const status = document.getElementById('commentStatus');
+                  status.textContent = 'Saving…';
+                  axios.put('/updateComment/<%= receiptEdit._id %>', { comment })
+                    .then(() => { lastSavedComment = comment; status.textContent = '✓ Saved'; })
+                    .catch(error => { console.error('Error updating comment:', error); status.textContent = 'Not saved — try again'; });
                 }
               </script>
               
@@ -1261,6 +1304,55 @@ display:flex;
 
 
 
+<style>
+  /* Cards grow with what is in them (they used to be a fixed 320px tall) */
+  .card-head { height: auto !important; min-height: 320px; padding-bottom: 12px; }
+  .container, .container2, .container3 { height: auto !important; }
+  .product-detail h2 a, .product-detail h2 .re-icon { margin-left: 4px; }
+  .re-link { color: #1d4ed8; text-decoration: underline; }
+  .re-wa i { color: #16a34a; font-size: 16px; }
+  .re-sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; color: #6b7280; text-transform: none; }
+  .re-ok { color: #15803d; font-weight: 700; }
+  .re-warn { color: #b45309; font-weight: 700; }
+  .re-bad { color: #b91c1c; font-weight: 700; }
+  .re-muted { color: #6b7280; font-weight: 500; text-transform: none; }
+  .re-icon { border: 0; background: none; padding: 0; cursor: pointer; }
+  .re-returns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 5px 0; }
+  .re-returns-title { flex-basis: 100%; font-size: 12px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: .04em; }
+  .re-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 14px; border: 1px solid #3498db; border-radius: 8px; background: #fff; color: #1d6fb8; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none; }
+  .re-btn:hover { background: #eaf4fc; }
+  .re-btn.re-primary { background: #3498db; color: #fff; }
+  .re-empty { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px; padding: 10px; border: 1px dashed #bbbaba; border-radius: 5px; font-size: 13px; color: #6b7280; }
+  .re-saved { margin: 6px 5px; font-size: 12px; font-weight: 700; color: #15803d; }
+  .re-site-form { display: grid; gap: 6px; margin: 8px 5px; }
+  .re-site-form[hidden] { display: none; }
+  .re-site-form input { width: 100%; padding: 8px 10px; border: 1px solid #9ca3af; border-radius: 6px; font-size: 14px; color: #111; }
+  .re-form-row { display: flex; gap: 6px; }
+  .re-godown { display: flex; align-items: center; gap: 8px; margin: 8px 5px 0; font-size: 13px; font-weight: 700; color: #374151; }
+  .re-godown select { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid #bbbaba; border-radius: 6px; background: #fff; font-size: 13px; color: #111; }
+  .re-godown .re-saved { margin: 0; }
+  .re-comment-status { flex: none; margin-left: 8px; font-size: 12px; font-weight: 600; color: #6b7280; white-space: nowrap; }
+  /* Even table rows were painted black */
+  .table__body tbody tr:nth-child(even) { background-color: rgba(0, 0, 0, .04) !important; }
+
+  @media (max-width: 768px) {
+    body.m-nav .form-conntainer { height: auto !important; overflow: visible !important; }
+    body.m-nav .table__header { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+    body.m-nav .table__header h1 { font-size: 17px; }
+    body.m-nav .table__header > div { display: flex; gap: 16px; }
+    body.m-nav #materialBtn { width: 100%; text-align: left; }
+    body.m-nav .flee { flex-direction: column; }
+    body.m-nav .container, body.m-nav .container2, body.m-nav .container3 { width: auto !important; margin: 8px 0 18px !important; }
+    body.m-nav .card-head { min-height: 0; }
+    body.m-nav .product-detail { padding: 10px 12px; }
+    body.m-nav #myButton, body.m-nav #myyButton { width: 100%; }
+    body.m-nav .on-rent, body.m-nav .received { margin: 6px 0 !important; font-size: 17px; }
+    body.m-nav .on-rent + .received::before { content: '→ '; }
+    body.m-nav .table__body > table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; font-size: 12px; }
+    body.m-nav .table__body > table td, body.m-nav .table__body > table th { min-width: 90px; }
+  }
+</style>
+
 <div id="materialSettlementModal" class="material-settlement-overlay">
 
     <div class="material-settlement-dialog">
@@ -1358,5 +1450,4 @@ display:flex;
 
 
 
-<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-clude('nav bar/navbardown.ejs') %>
+<%- include('nav bar/navbardown.ejs') %>

@@ -1,0 +1,126 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title><%= row.name %> · Stock | TT Timber Trader</title>
+    <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/labour.css">
+    <link rel="stylesheet" href="/stylesheets/ops.css">
+
+<%
+  const n = v => (Math.round(Number(v) * 1000) / 1000).toLocaleString('en-IN');
+  const listedRow = !!row.per;
+  const day = d => (d && !isNaN(new Date(d))) ? new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }) : '';
+%>
+
+<main class="table lab op">
+  <div class="lab-wrap">
+    <header class="lab-head">
+      <div>
+        <p class="lab-eyebrow"><a href="/stock">← Stock</a></p>
+        <h1 class="lab-title"><%= row.name %></h1>
+        <p class="lab-sub"><%= listedRow ? (row.listed ? 'In the item list' : 'Not in the item list') : 'Typed on receipts but not in the item list' %><%= row.unit ? ' · ' + row.unit : '' %><%= row.alert ? ' · alert at ' + n(row.alert) : '' %></p>
+      </div>
+      <% if (listedRow && godowns.length) { %>
+        <div class="lab-actions"><button type="button" class="lab-btn" data-open="move"><i class="fa-solid fa-plus" aria-hidden="true"></i>Stock entry</button></div>
+      <% } %>
+    </header>
+
+    <% if (listedRow) { %>
+      <div class="op-gcards">
+        <% row.per.forEach(p => { %>
+          <div class="lab-stat">
+            <span class="lb"><i class="fa-solid fa-warehouse" aria-hidden="true"></i><%= gName.get(p.godown) %></span>
+            <b class="lab-num <%= p.inGodown < 0 ? 'op-bad' : '' %>"><%= n(p.inGodown) %></b>
+            <small>in godown · owns <%= n(p.owned) %> · <%= n(p.rent) %> on rent</small>
+          </div>
+        <% }) %>
+        <div class="lab-stat">
+          <span class="lb"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>All godowns</span>
+          <b class="lab-num <%= row.inGodowns < 0 ? 'op-bad' : '' %>"><%= n(row.inGodowns) %></b>
+          <small>owns <%= n(row.owned) %> · <%= n(row.rent) %> on rent<%= row.rentNoGodown ? ' (' + n(row.rentNoGodown) + ' no godown)' : '' %></small>
+        </div>
+      </div>
+
+      <section class="lab-card op-panel" id="panel-move" hidden>
+        <div class="lab-card-head"><h2><i class="fa-solid fa-plus" aria-hidden="true"></i>Stock entry · <%= row.name %></h2><button type="button" class="op-x" data-close aria-label="Close">&times;</button></div>
+        <form class="lab-card-body op-form" method="post" action="/stock/move">
+          <input type="hidden" name="name" value="<%= row.name %>">
+          <input type="hidden" name="back" value="<%= row.key %>">
+          <label>Type<select name="kind" id="moveKind"><% Object.entries(KINDS).forEach(([k, v]) => { %><option value="<%= k %>"><%= v.label %></option><% }) %></select></label>
+          <label><span id="godownLabel">Godown</span><select name="godown" required><% godowns.forEach(g => { %><option value="<%= g._id %>"><%= g.name %></option><% }) %></select></label>
+          <label id="toGodownField" hidden>To godown<select name="toGodown"><% godowns.forEach((g, i) => { %><option value="<%= g._id %>" <%= i === 1 ? 'selected' : '' %>><%= g.name %></option><% }) %></select></label>
+          <label>Quantity<input name="qty" id="moveQty" type="number" step="any" required placeholder="0"></label>
+          <label class="op-wide">Note <span class="op-muted">(optional)</span><input name="note" maxlength="200"></label>
+          <div class="op-wide op-row"><button class="lab-btn" type="submit">Save</button></div>
+        </form>
+      </section>
+    <% } %>
+
+    <section class="lab-card">
+      <div class="lab-card-head"><h2><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i>Out on rent now <span class="op-muted">· <%= holders.length %> receipt<%= holders.length === 1 ? '' : 's' %></span></h2></div>
+      <div class="lab-card-body op-tablewrap">
+        <% if (!holders.length) { %><p class="op-muted">Nothing out on rent.</p><% } else { %>
+          <table class="op-table">
+            <thead><tr><th>Receipt</th><th>Client</th><th>Since</th><th>Godown</th><th class="r">Qty out</th></tr></thead>
+            <tbody>
+              <% holders.forEach(h => { const r = h.receipt; %>
+                <tr>
+                  <td class="nw"><a href="/return/<%= r._id %>"><%= r.receiptChallannumber || 'Receipt' %></a></td>
+                  <td><%= (r.receiptclientname && r.receiptclientname.clientName) || '—' %></td>
+                  <td class="nw"><%= day(r.receiptdate) %></td>
+                  <td><%= h.godown === 'none' ? '' : (gName.get(h.godown) || '') %><% if (h.godown === 'none') { %><a class="op-tag" href="/return/<%= r._id %>">set godown</a><% } %></td>
+                  <td class="r lab-num"><b><%= n(h.qty) %></b></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        <% } %>
+      </div>
+    </section>
+
+    <section class="lab-card">
+      <div class="lab-card-head"><h2><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Stock entries</h2></div>
+      <div class="lab-card-body">
+        <% if (!moves.length) { %><p class="op-muted">No stock entered for this item yet.</p><% } else { %>
+          <ul class="op-list">
+            <% moves.forEach(m => { %>
+              <li>
+                <span class="op-ic <%= m.kind %>"><i class="fa-solid fa-box" aria-hidden="true"></i></span>
+                <div class="op-li-main"><b><%= KINDS[m.kind].label %></b> · <b class="lab-num"><%= (m.kind === 'adjust' && m.qty > 0 ? '+' : '') + n(m.qty) %></b> · <%= gName.get(String(m.godown)) || 'hidden godown' %><%= m.kind === 'transfer' ? ' → ' + (gName.get(String(m.toGodown)) || 'hidden godown') : '' %>
+                  <small><%= when(m.createdAt) %><%= names.get(String(m.by)) ? ' · by ' + names.get(String(m.by)) : '' %><%= m.note ? ' · ' + m.note : '' %></small></div>
+                <% if (String(m.by) === me) { %>
+                  <form method="post" action="/stock/move/<%= m._id %>/delete" onsubmit="return confirm('Delete this stock entry?')"><button class="op-del" type="submit" title="Delete" aria-label="Delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></form>
+                <% } %>
+              </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => {
+    const p = document.getElementById('panel-' + b.dataset.open);
+    p.hidden = false; p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => { const f = p.querySelector('[name=qty]'); if (f) f.focus(); }, 250);
+  }));
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.op-panel').hidden = true; }));
+  const kind = document.getElementById('moveKind');
+  if (!kind) return;
+  const sync = () => {
+    const k = kind.value;
+    document.getElementById('toGodownField').hidden = k !== 'transfer';
+    document.getElementById('godownLabel').textContent = k === 'transfer' ? 'From godown' : 'Godown';
+    document.getElementById('moveQty').min = k === 'adjust' ? '' : '0';
+  };
+  kind.addEventListener('change', sync); sync();
+})();
+</script>
+
+<script src="/javascripts/once.js"></script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

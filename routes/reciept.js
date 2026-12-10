@@ -60,6 +60,12 @@ const ttreceiptSchema = new mongoose.Schema({
         type: Number
     },
 
+    // Godown the material left from (returns go back to the same godown)
+    godown: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Godown'
+    },
+
     dropboxdate: {
         type: Date
     },

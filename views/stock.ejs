@@ -1,0 +1,258 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Godown stock | TT Timber Trader</title>
+    <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/labour.css">
+    <link rel="stylesheet" href="/stylesheets/ops.css">
+
+<%
+  const n = v => (Math.round(Number(v) * 1000) / 1000).toLocaleString('en-IN');
+  const totalRent = rows.reduce((s, r) => s + r.rent, 0);
+  const lowCount = rows.filter(r => r.low).length;
+  const enteredCount = rows.filter(r => r.entered).length;
+%>
+
+<main class="table lab op">
+  <div class="lab-wrap">
+    <header class="lab-head">
+      <div>
+        <p class="lab-eyebrow">Godowns</p>
+        <h1 class="lab-title">Stock</h1>
+        <p class="lab-sub">What is in each godown and what is out on rent from it. Material on rent is counted from the open receipts, so issuing and returning items updates this by itself.</p>
+      </div>
+      <% if (godowns.length) { %>
+        <div class="lab-actions">
+          <button type="button" class="lab-btn" data-open="move"><i class="fa-solid fa-plus" aria-hidden="true"></i>Stock entry</button>
+        </div>
+      <% } %>
+    </header>
+
+    <% if (message) { %>
+      <div class="lab-alert <%= isError ? 'op-alert-bad' : '' %>" role="status"><i class="fa-solid <%= isError ? 'fa-circle-exclamation' : 'fa-circle-check' %>" aria-hidden="true"></i><%= message %></div>
+    <% } %>
+
+    <% if (!godowns.length) { %>
+      <!-- First time: add the godowns -->
+      <section class="lab-card">
+        <div class="lab-card-head"><h2><i class="fa-solid fa-warehouse" aria-hidden="true"></i>Add your godowns</h2></div>
+        <form class="lab-card-body op-form op-pairs" method="post" action="/godowns">
+          <p class="op-wide op-muted">Give each godown a short name (you can change it later).</p>
+          <% for (let i = 1; i <= 4; i++) { %>
+            <label>Godown <%= i %> name<input name="name" maxlength="60" placeholder="e.g. Main godown" <%= i === 1 ? 'required' : '' %>></label>
+            <label>Place<input name="place" maxlength="120" placeholder="Area / road (optional)"></label>
+          <% } %>
+          <div class="op-wide op-row"><button class="lab-btn" type="submit">Save godowns</button></div>
+        </form>
+      </section>
+    <% } else { %>
+
+      <div class="lab-stats op-stats">
+        <div class="lab-stat"><span class="lb"><i class="fa-solid fa-warehouse" aria-hidden="true"></i>Godowns</span><b class="lab-num"><%= godowns.length %></b><small><%= godowns.map(g => g.name).join(' · ') %></small></div>
+        <div class="lab-stat"><span class="lb"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i>Pieces on rent</span><b class="lab-num"><%= n(totalRent) %></b><small>on <%= receipts.length %> open receipts</small></div>
+        <div class="lab-stat <%= lowCount ? 'owe' : '' %>"><span class="lb"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Low stock</span><b class="lab-num"><%= lowCount %></b><small>at or below alert level</small></div>
+        <div class="lab-stat"><span class="lb"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i>Items with stock entered</span><b class="lab-num"><%= enteredCount %></b><small>of <%= rows.length %></small></div>
+      </div>
+
+      <% if (noGodownReceipts) { %>
+        <a class="op-banner" href="/stock/assign">
+          <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+          <span><b><%= noGodownReceipts %> open receipt<%= noGodownReceipts === 1 ? '' : 's' %></b> don't say which godown the material came from, so it isn't counted against any godown yet. <u>Set their godowns</u></span>
+        </a>
+      <% } %>
+      <% if (!enteredCount) { %>
+        <div class="op-banner soft"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i>
+          <span><b>Start here:</b> add each godown's <b>opening stock</b> with “Stock entry” — count what is in the godown <i>plus</i> what is out on rent from it today. After that, receipts keep it up to date.</span></div>
+      <% } %>
+
+      <!-- Stock entry form -->
+      <section class="lab-card op-panel" id="panel-move" hidden>
+        <div class="lab-card-head"><h2><i class="fa-solid fa-plus" aria-hidden="true"></i>Stock entry</h2><button type="button" class="op-x" data-close aria-label="Close">&times;</button></div>
+        <form class="lab-card-body op-form" method="post" action="/stock/move">
+          <label>Type
+            <select name="kind" id="moveKind">
+              <% Object.entries(KINDS).forEach(([k, v]) => { %><option value="<%= k %>"><%= v.label %></option><% }) %>
+            </select>
+          </label>
+          <label>Item
+            <input name="name" list="itemNames" required maxlength="80" placeholder="Start typing…" autocomplete="off">
+          </label>
+          <label><span id="godownLabel">Godown</span>
+            <select name="godown" required><% godowns.forEach(g => { %><option value="<%= g._id %>"><%= g.name %></option><% }) %></select>
+          </label>
+          <label id="toGodownField" hidden>To godown
+            <select name="toGodown"><% godowns.forEach((g, i) => { %><option value="<%= g._id %>" <%= i === 1 ? 'selected' : '' %>><%= g.name %></option><% }) %></select>
+          </label>
+          <label>Quantity
+            <input name="qty" id="moveQty" type="number" step="any" required placeholder="0">
+          </label>
+          <label>Note <span class="op-muted">(optional)</span><input name="note" maxlength="200" placeholder="e.g. bill no. / reason"></label>
+          <p class="op-wide op-hint" id="moveHint"></p>
+          <div class="op-wide op-row"><button class="lab-btn" type="submit">Save</button></div>
+        </form>
+        <datalist id="itemNames"><% itemNames.forEach(nm => { %><option value="<%= nm %>"><% }) %></datalist>
+      </section>
+
+      <!-- Grid -->
+      <section class="lab-card">
+        <div class="lab-card-head op-tools">
+          <h2><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>Items</h2>
+          <div class="op-filters">
+            <input type="search" id="stockSearch" placeholder="Search item…" aria-label="Search item">
+            <label><input type="checkbox" id="onlyActive" checked> Only items with stock or on rent</label>
+            <label><input type="checkbox" id="onlyLow"> Low stock only</label>
+          </div>
+        </div>
+        <div class="op-tablewrap">
+          <table class="op-table op-grid">
+            <thead>
+              <tr>
+                <th class="sticky">Item</th>
+                <% godowns.forEach(g => { %><th class="r"><%= g.name %><small>in godown · on rent</small></th><% }) %>
+                <th class="r">All godowns<small>in godowns · on rent</small></th>
+              </tr>
+            </thead>
+            <tbody>
+              <% rows.forEach(r => { const busy = r.entered || r.rent > 0; %>
+                <tr data-name="<%= r.name.toLowerCase() %>" data-active="<%= busy ? 1 : 0 %>" data-low="<%= r.low ? 1 : 0 %>" class="<%= r.low ? 'is-low' : '' %>">
+                  <td class="sticky"><a href="/stock/item/<%= encodeURIComponent(r.key) %>"><%= r.name %></a>
+                    <% if (r.low) { %><span class="op-tag bad">low</span><% } %>
+                    <% if (!r.entered && r.rent) { %><span class="op-tag" title="No opening stock entered yet">not counted</span><% } %>
+                  </td>
+                  <% r.per.forEach(p => { %>
+                    <td class="r lab-num">
+                      <b class="<%= p.inGodown < 0 ? 'op-bad' : '' %>"><%= (p.owned || p.rent) ? n(p.inGodown) : '·' %></b>
+                      <% if (p.rent) { %><small class="op-rent"><%= n(p.rent) %> out</small><% } %>
+                    </td>
+                  <% }) %>
+                  <td class="r lab-num">
+                    <b class="<%= r.inGodowns < 0 ? 'op-bad' : '' %>"><%= (r.owned || r.rent) ? n(r.inGodowns) : '·' %></b>
+                    <% if (r.rent) { %><small class="op-rent"><%= n(r.rent) %> out<%= r.rentNoGodown ? ' (' + n(r.rentNoGodown) + ' no godown)' : '' %></small><% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+          <p class="op-muted op-pad" id="noRows" hidden>No items match.</p>
+        </div>
+        <p class="op-muted op-pad">A red number means the godown has more out on rent than its stock entered — usually opening stock is missing for it.</p>
+      </section>
+
+      <% if (unlisted.length) { %>
+        <details class="lab-card">
+          <summary class="lab-card-head"><h2><i class="fa-solid fa-spell-check" aria-hidden="true"></i>On rent but not in the item list <span class="op-muted">· <%= unlisted.length %></span></h2><span class="op-muted">usually spelling differences</span></summary>
+          <div class="lab-card-body">
+            <p class="op-muted">These names were typed on receipts and don't match any item in the item list. Their quantities are not in the table above.</p>
+            <ul class="op-chips">
+              <% unlisted.forEach(u => { %><li><a href="/stock/item/<%= encodeURIComponent(u.key) %>"><%= u.name %></a> <b class="lab-num"><%= n(u.qty) %></b> <span class="op-muted">on <%= u.receipts %></span></li><% }) %>
+            </ul>
+          </div>
+        </details>
+      <% } %>
+
+      <section class="lab-card">
+        <div class="lab-card-head"><h2><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Stock entries <span class="op-muted">· last 30 days</span></h2></div>
+        <div class="lab-card-body">
+          <% if (!recent.length) { %><p class="op-muted">None yet.</p><% } else { %>
+            <ul class="op-list">
+              <% recent.forEach(m => { %>
+                <li>
+                  <span class="op-ic <%= m.kind %>"><i class="fa-solid <%= m.kind === 'transfer' ? 'fa-right-left' : m.kind === 'damage' ? 'fa-heart-crack' : m.kind === 'sold' ? 'fa-tag' : m.kind === 'adjust' ? 'fa-scale-balanced' : 'fa-box' %>" aria-hidden="true"></i></span>
+                  <div class="op-li-main">
+                    <b><%= KINDS[m.kind].label %></b> · <a href="/stock/item/<%= encodeURIComponent(m.key) %>"><%= m.name %></a> · <b class="lab-num"><%= (m.kind === 'adjust' && m.qty > 0 ? '+' : '') + n(m.qty) %></b>
+                    · <%= gName.get(String(m.godown)) || 'removed godown' %><%= m.kind === 'transfer' ? ' → ' + (gName.get(String(m.toGodown)) || 'removed godown') : '' %>
+                    <small><%= when(m.createdAt) %><%= names.get(String(m.by)) ? ' · by ' + names.get(String(m.by)) : '' %><%= m.note ? ' · ' + m.note : '' %></small>
+                  </div>
+                  <% if (String(m.by) === me) { %>
+                    <form method="post" action="/stock/move/<%= m._id %>/delete" onsubmit="return confirm('Delete this stock entry?')"><button class="op-del" type="submit" title="Delete" aria-label="Delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></form>
+                  <% } %>
+                </li>
+              <% }) %>
+            </ul>
+          <% } %>
+        </div>
+      </section>
+
+      <% const dupNames = allGodowns.some((g, i) => allGodowns.findIndex(x => x.name.trim().toLowerCase() === g.name.trim().toLowerCase()) !== i); %>
+      <details class="lab-card op-setup" <%= dupNames ? 'open' : '' %>>
+        <summary class="lab-card-head"><h2><i class="fa-solid fa-warehouse" aria-hidden="true"></i>Godowns</h2><span class="op-muted">rename or add</span></summary>
+        <div class="lab-card-body">
+          <% allGodowns.forEach(g => { %>
+            <form class="op-form op-inline" method="post" action="/godowns/<%= g._id %>">
+              <label>Name<input name="name" value="<%= g.name %>" maxlength="60" required></label>
+              <label>Place<input name="place" value="<%= g.place || '' %>" maxlength="120"></label>
+              <label>Show<select name="active"><option value="1" <%= g.active !== false ? 'selected' : '' %>>Yes</option><option value="0" <%= g.active === false ? 'selected' : '' %>>Hide</option></select></label>
+              <button class="lab-btn small ghost" type="submit">Save</button>
+            </form>
+            <% if (!usedIds.has(String(g._id))) { %>
+              <form class="op-gdel" method="post" action="/godowns/<%= g._id %>/delete" onsubmit="return confirm('Delete godown &quot;<%= g.name %>&quot;?')">
+                <button class="op-del" type="submit" title="Delete this godown (not used yet)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete</button>
+              </form>
+            <% } %>
+          <% }) %>
+          <% if (dupNames) { %><p class="op-bad" style="font-size:13px">Some godowns have the same name. Delete the extra ones (those not used yet show a Delete button).</p><% } %>
+          <form class="op-form op-inline" method="post" action="/godowns">
+            <label>New godown<input name="name" maxlength="60" placeholder="Name" required></label>
+            <label>Place<input name="place" maxlength="120" placeholder="optional"></label>
+            <button class="lab-btn small" type="submit">Add</button>
+          </form>
+        </div>
+      </details>
+    <% } %>
+  </div>
+</main>
+
+<script>
+(function () {
+  // Open / close the entry form
+  document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => {
+    const p = document.getElementById('panel-' + b.dataset.open);
+    p.hidden = false; p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => { const f = p.querySelector('[name=name]'); if (f) f.focus(); }, 250);
+  }));
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.op-panel').hidden = true; }));
+
+  // Form changes with the type
+  const kind = document.getElementById('moveKind');
+  if (kind) {
+    const hints = {
+      opening: 'Everything this godown owns today: what is inside it now plus what is out on rent from it.',
+      purchase: 'New material bought and put in this godown.',
+      transfer: 'Material moved from one godown to another.',
+      damage: 'Broken or lost material taken out of stock (from this godown).',
+      sold: 'Material sold, taken out of this godown.',
+      adjust: 'After counting: + for extra found, − for missing.',
+    };
+    const sync = () => {
+      const k = kind.value;
+      document.getElementById('toGodownField').hidden = k !== 'transfer';
+      document.getElementById('godownLabel').textContent = k === 'transfer' ? 'From godown' : 'Godown';
+      document.getElementById('moveQty').min = k === 'adjust' ? '' : '0';
+      document.getElementById('moveHint').textContent = hints[k] || '';
+    };
+    kind.addEventListener('change', sync); sync();
+  }
+
+  // Search and filters
+  const search = document.getElementById('stockSearch');
+  if (!search) return;
+  const onlyActive = document.getElementById('onlyActive'), onlyLow = document.getElementById('onlyLow');
+  const rows = [...document.querySelectorAll('.op-grid tbody tr')];
+  const apply = () => {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    rows.forEach(tr => {
+      const show = (!q || tr.dataset.name.includes(q)) && (!onlyActive.checked || q || tr.dataset.active === '1') && (!onlyLow.checked || tr.dataset.low === '1');
+      tr.hidden = !show; if (show) shown++;
+    });
+    document.getElementById('noRows').hidden = shown > 0;
+  };
+  [search, onlyActive, onlyLow].forEach(el => el.addEventListener('input', apply));
+  apply();
+})();
+</script>
+
+<script src="/javascripts/once.js"></script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

@@ -48,7 +48,7 @@
         <div class="flex flex-wrap -mx-2 mb-4">
           <div class="w-full md:w-1/4 px-2 mb-4 md:mb-0 relative">
             <!-- Label + Checkbox in one row -->
-            <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center justify-between mb-2" style="height:20px">
               <label for="datetimereceipt" class="text-gray-700 text-sm font-semibold">
                 Date and Time
               </label>
@@ -116,29 +116,30 @@
           </div>
     
           <div class="w-full md:w-1/6 px-2">
-  <div class="rounded-lg border-2 border-red-500 bg-amber-50 p-3 shadow-md">
+            <label class="block text-gray-700 text-sm font-bold mb-2" for="callafter">Call After</label>
+            <input id="callafter" name="callafter" placeholder="Days (optional)" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="number" min="0" step="1">
+          </div>
 
-    <label
-      class="block text-red-700 text-sm font-extrabold mb-2 uppercase tracking-wide"
-      for="callafter">
-      Call After
-    </label>
-
-    <input
-      id="callafter"
-      name="callafter"
-      placeholder="Enter days"
-      class="form-input w-full py-2 px-3 border-2 border-red-500 rounded-md bg-white font-bold placeholder:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-400"
-      type="number"
-      min="0"
-      step="1"
-      required
-      aria-required="true">
-
-    </p>
-
-  </div>
-</div>
+          <% if (typeof godowns !== 'undefined' && godowns.length) { %>
+          <div class="w-full md:w-1/6 px-2">
+            <label class="block text-gray-700 text-sm font-bold mb-2" for="godownSelect">Godown</label>
+            <select id="godownSelect" name="godown" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500 bg-white">
+              <option value="">Not set</option>
+              <% godowns.forEach(g => { %><option value="<%= g._id %>"><%= g.name %></option><% }) %>
+            </select>
+          </div>
+          <script>
+            // Start with the godown this device used last time
+            (function () {
+              const sel = document.getElementById('godownSelect');
+              try {
+                const last = localStorage.getItem('tt.lastGodown');
+                if (last && [...sel.options].some(o => o.value === last)) sel.value = last;
+                sel.addEventListener('change', () => localStorage.setItem('tt.lastGodown', sel.value));
+              } catch (e) {}
+            })();
+          </script>
+          <% } %>
           
        <div style="display:flex; gap:15px; align-items:center;">
 
@@ -248,11 +249,44 @@
 </script>              
             
               <div class="w-full md:w-1/4 px-3">
-                <label class="block text-gray-700 text-sm font-bold mb-2" for="inputcomment">Comment</label>
-                <input id="inputcomment" name="comment" placeholder="Comment" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text">
-
+                <div class="flex items-center justify-between mb-2" style="height:20px">
+                  <label class="block text-gray-700 text-sm font-bold" for="inputProffession">Profession</label>
+                  <button type="button" id="clientCommentToggle" class="cc-toggle" aria-expanded="false" aria-controls="clientCommentBox">+ Comment</button>
+                </div>
+                <input id="inputProffession" name="Proffession" list="proffessionList" maxlength="60" autocomplete="off" placeholder="Owner, contractor… or type" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text">
+                <datalist id="proffessionList">
+                  <option value="Owner"><option value="Labour contractor"><option value="Contractor"><option value="Mistri"><option value="Builder"><option value="Don't know">
+                </datalist>
+              </div>
+              <!-- Client comment: rarely needed, so it stays folded away until "+ Comment" is tapped -->
+              <div id="clientCommentBox" class="w-full px-3 mt-3" hidden>
+                <label class="block text-gray-700 text-sm font-bold mb-2" for="inputcomment">Client comment</label>
+                <input id="inputcomment" name="comment" maxlength="200" placeholder="Anything to remember about this client" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text">
               </div>
             </div>
+<style>
+  .cc-toggle { padding: 0 8px; height: 20px; font-size: 11px !important; line-height: 18px !important; border: 1px solid #c7c2e8; border-radius: 999px; background: #fff; color: #695cfe; font-size: 12px; font-weight: 600; line-height: 1.5; cursor: pointer; }
+  .cc-toggle:hover, .cc-toggle[aria-expanded="true"] { background: #695cfe; border-color: #695cfe; color: #fff; }
+  .cc-toggle.has-note::after { content: ' •'; }
+</style>
+<script>
+  // "+ Comment" opens/closes the client comment field; it opens by itself when a picked client already has one
+  (function () {
+    const btn = document.getElementById('clientCommentToggle');
+    const box = document.getElementById('clientCommentBox');
+    const input = document.getElementById('inputcomment');
+    if (!btn || !box || !input) return;
+    function show(open, focus) {
+      box.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      btn.textContent = open ? '− Comment' : '+ Comment';
+      btn.classList.toggle('has-note', !open && input.value.trim() !== '');
+      if (open && focus) input.focus();
+    }
+    btn.addEventListener('click', () => show(box.hidden, true));
+    window.syncClientComment = () => show(input.value.trim() !== '', false);
+  })();
+</script>
         
         
             <div class="flex flex-wrap p-6 rounded-md">
@@ -1771,7 +1805,7 @@ document.addEventListener("input", function (e) {
     const dropdown = document.getElementById("autocompleteDropdown");
     const inputAddress = document.getElementById("inputAddress");
     const inputPhone = document.getElementById("inputPhone");
-    const inputcomment = document.getElementById("inputcomment");
+    const inputProffession = document.getElementById("inputProffession");
 
     // Existing box: receipts for the selected Client document/site.
     const receiptInitCountBox = document.getElementById("receiptInitCountBox");
@@ -1804,7 +1838,9 @@ document.addEventListener("input", function (e) {
         dropdown.innerHTML = "";
         if (inputAddress) inputAddress.value = "";
         if (inputPhone) inputPhone.value = "";
-        if (inputcomment) inputcomment.value = "";
+        if (inputProffession) { inputProffession.value = ""; }
+        const cc = document.getElementById("inputcomment");
+        if (cc) { cc.value = ""; if (window.syncClientComment) window.syncClientComment(); }
         return;
       }
 
@@ -1844,7 +1880,9 @@ document.addEventListener("input", function (e) {
               inp.value = selectedClient.clientName || "";
               if (inputAddress) inputAddress.value = selectedClient.address || "";
               if (inputPhone) inputPhone.value = selectedClient.phone || "";
-              if (inputcomment) inputcomment.value = selectedClient.comment || "";
+              if (inputProffession) { inputProffession.value = selectedClient.Proffession && selectedClient.Proffession !== "0" ? selectedClient.Proffession : ""; }
+              const cc = document.getElementById("inputcomment");
+              if (cc) { cc.value = selectedClient.comment || ""; if (window.syncClientComment) window.syncClientComment(); }
 
               selectedUserId = selectedClient._id;
               selectedPhone = String(selectedClient.phone || "").trim();

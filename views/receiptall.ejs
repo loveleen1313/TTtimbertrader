@@ -1,4 +1,4 @@
-<%- include('nav bar/navbar.ejs') %>
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
     <title>ITEM Database</title>
     <link rel='stylesheet' href='/stylesheets/productallstyle.css' />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -2191,3 +2191,165 @@ function copyClientInfo(iconElement) {
     color: #aaa; /* Light/faded icon */
   }
 </style>
+<!-- =====================================
+     PHONE LAYOUT: each receipt becomes a card.
+     Only applies on small screens; the desktop table is unchanged.
+===================================== -->
+<style>
+@media (max-width: 768px) {
+  body.m-nav .table__header { display: flex; flex-direction: column; align-items: stretch; }
+  body.m-nav .custom-container { padding: 0; gap: 8px; }
+  body.m-nav .dropdown { flex: 1; min-width: 0; position: relative; }
+  body.m-nav .dropbtn { width: 100%; margin: 0; padding: 11px 14px; font-size: 15px; border-radius: 10px; }
+  body.m-nav .dropbtn::after { content: ' \25BE'; }
+  body.m-nav .dropdown-content { left: 0; right: 0; min-width: 0; z-index: 30; }
+  body.m-nav .dropdown-content a { padding: 13px 16px; }
+  body.m-nav .custom-link { margin: 0; padding: 10px 14px; border-radius: 10px; background: #fff; }
+  body.m-nav .result-count { margin: 0; font-size: 13px; }
+  body.m-nav .input-group { width: 100% !important; max-width: 100%; margin: 0; }
+  body.m-nav .input-group input { width: 100% !important; }
+
+  body.m-nav .receipt-filter-panel { margin: 0 0 8px; padding: 6px; }
+  body.m-nav .receipt-settlement-filters { gap: 6px; }
+  body.m-nav .receipt-filter-option { min-height: 38px; font-size: 12px; padding: 6px; }
+
+  /* Table becomes a list of cards */
+  body.m-nav .table__body { overflow: visible !important; padding: 0 !important; background: transparent !important; }
+  body.m-nav #mainTable,
+  body.m-nav #mainTable tbody { display: block; width: 100%; }
+  body.m-nav #mainTable thead { display: none; }
+  body.m-nav #mainTable tbody tr.receipt-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "num  date days"
+      "cli  cli  cli"
+      "item item item"
+      "act  act  act";
+    margin: 0 0 12px;
+    border: 1px solid #d5dbea;
+    border-radius: 14px;
+    background: #fff !important;
+    box-shadow: 0 2px 8px rgba(20, 20, 60, .08);
+    overflow: hidden;
+    color: #111;
+  }
+  body.m-nav #mainTable tbody tr.receipt-row.hide { display: none !important; }
+  body.m-nav #mainTable tbody tr.receipt-row > td {
+    display: block;
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 8px 10px;
+    border: 0;
+    text-align: left;
+    background: transparent;
+  }
+  body.m-nav #mainTable tbody tr.receipt-row > td.security-amount { display: none !important; }
+
+  /* Row 1: number + pin | challan & date | days */
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(1) {
+    grid-area: num;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 10px 4px 8px 10px;
+    font-weight: 700; color: #3d5095;
+  }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(1) .pin-btn { margin: 0; font-size: 20px; line-height: 1; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(2) {
+    grid-area: date;
+    padding-top: 10px;
+    font-size: 13px; line-height: 1.45; color: #374151;
+  }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(2) br + br { display: none; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(2) strong { display: block; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(2) div {
+    margin-top: 6px;
+    font-size: 11px;
+    white-space: normal !important;
+  }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(5) {
+    grid-area: days;
+    align-self: start;
+    margin: 10px 10px 0 0;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: #3d5095;
+    font-weight: 700; font-size: 15px; text-align: center; white-space: nowrap;
+  }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(5)::after {
+    content: 'days';
+    display: block;
+    font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+  }
+
+  /* Row 2: client */
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(3) {
+    grid-area: cli;
+    border-top: 1px solid #eef0f6;
+    font-size: 14px; line-height: 1.5;
+  }
+  body.m-nav #mainTable tr.receipt-row .client-block { margin: 0 !important; }
+  body.m-nav #mainTable tr.receipt-row .client-block h4 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; }
+  body.m-nav #mainTable tr.receipt-row .copyIcon i { font-size: 16px; color: #6b7280; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(3) .item-container { background: transparent; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(3) .item-header div { font-size: 14px !important; }
+
+  /* Row 3: items, as a compact list */
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(4) { grid-area: item; padding-top: 2px; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(4) .item-container { border-radius: 10px; overflow: hidden; background: #f6f7fb; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(4) .item-header { background: #e8ebf5; font-size: 11px; font-weight: 700; text-transform: uppercase; color: #4b5563; }
+  body.m-nav #mainTable tr.receipt-row .item-header div,
+  body.m-nav #mainTable tr.receipt-row .item-row div { padding: 6px 7px; border: 0; border-bottom: 1px solid #e3e6ef; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+  body.m-nav #mainTable tr.receipt-row .item-row div div { padding: 0; border: 0; font-size: 12px; color: #4b5563; }
+  body.m-nav #mainTable tr.receipt-row .item-header div:first-child,
+  body.m-nav #mainTable tr.receipt-row .item-row > div:first-child { flex: 1.6; text-align: left; }
+  body.m-nav #mainTable tr.receipt-row .item-row:empty { display: none; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(4) > .item-container ~ * .item-row > div:only-child,
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(4) > .item-row > div:only-child { text-align: left; }
+
+  /* Row 4: actions (touch-sized) + security */
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(6) {
+    grid-area: act;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 10px;
+    border-top: 1px solid #eef0f6;
+    background: #fafbfe;
+  }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(6) > a,
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(6) > div[style*="inline-block"],
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(6) > i.transport-icon {
+    display: inline-grid !important; place-items: center;
+    width: 42px; height: 42px;
+    border: 1px solid #e3e6ef; border-radius: 10px;
+    background: #fff;
+    cursor: pointer;
+  }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(6) i { font-size: 19px !important; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(6) .tooltiptext { display: none; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(6) > div:last-child {
+    flex-basis: 100%;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(6) > div:last-child h3 { font-size: 15px; margin: 0; color: #111; }
+  body.m-nav #mainTable tr.receipt-row > td:nth-child(6) > div:last-child > div[style] { flex-basis: 100%; border-radius: 8px; text-align: center; }
+
+  /* "Final Security" heading, which the browser moves above the table */
+  body.m-nav .table__body > h3 { margin: 4px 2px 10px; font-size: 16px; color: #111; }
+}
+
+/* Tap to open the receipts menu (hover does not exist on phones) */
+.dropdown.open .dropdown-content { display: block; }
+</style>
+<script>
+  (function () {
+    var dd = document.querySelector('.table__header .dropdown');
+    if (!dd) return;
+    dd.querySelector('.dropbtn').addEventListener('click', function (e) {
+      e.stopPropagation();
+      dd.classList.toggle('open');
+    });
+    document.addEventListener('click', function () { dd.classList.remove('open'); });
+  })();
+</script>

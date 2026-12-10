@@ -31,6 +31,8 @@ const userSchema = new mongoose.Schema({
   fullname : {
     type: 'string',
   },
+  // Ticked on the Cash page: this person takes or pays cash at the counter
+  cashHolder: { type: Boolean, default: false },
 });
 
 userSchema.plugin(plm);
