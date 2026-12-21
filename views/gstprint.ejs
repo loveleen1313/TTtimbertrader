@@ -28,14 +28,32 @@
           <button onclick="window.print()" class="print-hidden" id="print-button">Print</button>
           <button onclick="window.location.href='/ttreceiptall'" class="print-hidden" id="receipt-button">All receipt</button>
           <button onclick="window.location.href='/receipt1234'" class="print-hidden" id="receipt-button">Create New receipt</button>
-        
+          <button type="button" class="print-hidden gst-save-btn" id="gstSaveBtn" data-receipt="<%= receiptEdit._id %>" data-final="<%= (typeof gstFinal !== 'undefined' && gstFinal) ? '1' : '0' %>"><%= (typeof gstFinal !== 'undefined' && gstFinal) ? '✔ Save corrected version' : '✔ Finalise & Save bill' %></button>
+          <span class="print-hidden gst-saved" id="gstSaved">
+            <% const sb = (typeof savedBills !== 'undefined' && savedBills) || []; %>
+            <% if (sb.length) { %>
+              Saved: <a href="/bills/<%= sb[0]._id %>">v<%= sb[0].version %> (latest)</a>
+              <% if (sb.length > 1) { %> · <a href="/bills?receipt=<%= receiptEdit._id %>">all <%= sb.length %> versions</a><% } %>
+            <% } %>
+          </span>
+          <style>
+            .gst-save-btn { background: #10b981; color: #fff; border: 0; border-radius: 6px; padding: 4px 12px; font-weight: 700; cursor: pointer; }
+            .gst-save-btn[disabled] { opacity: .6; cursor: wait; }
+            .gst-saved { margin-left: 8px; font: 13px Arial, sans-serif; color: #065f46; }
+            .gst-saved a { color: #1d4ed8; }
+            .gst-saved.err { color: #c0262d; }
+          </style>
+
            
           
           <script>
-            // Automatically trigger the print function when the page loads
+            // Open the print window on load only for a finalised bill (it has its real GST number).
+            // A bill not finalised yet is printed after "Finalise & Save" instead.
+            <% if (typeof gstFinal !== 'undefined' && gstFinal) { %>
             window.onload = function() {
               document.getElementById('print-button').click();
             };
+            <% } %>
           </script>
         <style>
             body {
@@ -231,28 +249,14 @@
             <div class="serialinfo">
                 <p>
                     Bill no: 
-                    <strong id="serial-no" contenteditable="true" style="cursor: pointer; outline: none;" onclick="enableEditMode()">GST/<%= receiptEdit.receiptChallannumber %></strong>
+                    <%
+                      // GST numbers come from the series (GST/TT/0047…, then TT/GST/JAN/1… each month),
+                      // given when the bill is finalised, so they are never typed by hand
+                      const isFinal = typeof gstFinal !== 'undefined' && gstFinal;
+                      const shownNo = (typeof gstBillNo !== 'undefined' && gstBillNo) || ('GST/' + receiptEdit.receiptChallannumber);
+                    %>
+                    <strong id="serial-no"><%= shownNo %></strong>
                   </p>
-                  
-                  <script>
-                    function enableEditMode() {
-                      const serialNoElement = document.getElementById("serial-no");
-                  
-                      // Save the original value to restore if needed
-                      const originalValue = serialNoElement.innerText;
-                  
-                      // Add a listener to detect when editing is complete (on blur)
-                      serialNoElement.addEventListener("blur", function () {
-                        const updatedValue = serialNoElement.innerText.trim();
-                  
-                        // Validate the updated value (example: ensure it starts with GST/)
-                        if (!updatedValue.startsWith("GST/")) {
-                          alert("Serial number must start with 'GST/'.");
-                          serialNoElement.innerText = originalValue; // Restore original value
-                        }
-                      });
-                    }
-                  </script>
                   
                 <p>Bill Date:
                     <% 
@@ -969,6 +973,72 @@ function toggleGST() {
         var totalAmount = <%= final %> ;
         document.getElementById('result').textContent = 'Rupees ' + inWords(totalAmount) + ' Only ';
     });
+    </script>
+
+    <script>
+    // ===== Finalise & Save: keep this bill in the software exactly as it is on screen =====
+    (function () {
+      var btn = document.getElementById('gstSaveBtn');
+      var note = document.getElementById('gstSaved');
+      if (!btn) return;
+
+      function snapshot() {
+        // Finish any term being edited (textarea inside a list item)
+        document.querySelectorAll('li > textarea').forEach(function (t) { t.parentNode.innerText = t.value.trim(); });
+        var src = document.documentElement;
+        var copy = src.cloneNode(true);
+        // cloneNode does not copy what was typed or ticked: write it into the copy
+        var a = src.querySelectorAll('input, textarea, select'), b = copy.querySelectorAll('input, textarea, select');
+        for (var i = 0; i < a.length; i++) {
+          var o = a[i], c = b[i];
+          if (!c) continue;
+          if (o.type === 'checkbox' || o.type === 'radio') { if (o.checked) c.setAttribute('checked', ''); else c.removeAttribute('checked'); }
+          else if (o.tagName === 'TEXTAREA') c.textContent = o.value;
+          else if (o.tagName === 'SELECT') Array.prototype.forEach.call(c.options, function (opt, k) { if (o.options[k].selected) opt.setAttribute('selected', ''); else opt.removeAttribute('selected'); });
+          else c.setAttribute('value', o.value);
+        }
+        // Buttons, the IGST tick box and scripts are not part of the bill
+        copy.querySelectorAll('.print-hidden, .igst-option, script, #gstSaveBtn, #gstSaved').forEach(function (el) { el.remove(); });
+        copy.querySelectorAll('[contenteditable]').forEach(function (el) { el.removeAttribute('contenteditable'); });
+        return '<!DOCTYPE html>\n' + copy.outerHTML;
+      }
+
+      function grandTotal() {
+        var cells = document.querySelectorAll('td');
+        for (var i = 0; i < cells.length; i++) {
+          if (/Grand Total/i.test(cells[i].textContent)) { var last = cells[i].parentNode.lastElementChild; return last ? last.textContent.trim() : ''; }
+        }
+        return '';
+      }
+
+      btn.addEventListener('click', function () {
+        var billNoEl = document.getElementById('serial-no');
+        var firstTime = btn.dataset.final !== '1';
+        var billNo = billNoEl ? billNoEl.textContent.trim() : '';
+        var question = firstTime
+          ? 'Finalise this bill exactly as it looks now?\n\nIt gets the next GST number (expected ' + billNo + ') and is kept in Saved bills.'
+          : 'Save a corrected version of bill ' + billNo + '?\n\nIt keeps the same number; the earlier version is kept too.';
+        if (!confirm(question)) return;
+        btn.disabled = true; btn.textContent = 'Saving…';
+        note.classList.remove('err');
+        var url = '/bills/save/' + btn.dataset.receipt + '?total=' + encodeURIComponent(grandTotal());
+        fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'text/html;charset=utf-8', 'Accept': 'application/json' }, body: snapshot() })
+          .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'Could not save (are you logged in?).' }; }); })
+          .then(function (d) {
+            if (!d.ok) throw new Error(d.error || 'Could not save the bill.');
+            // Show the number the bill actually got (someone else may have taken the expected one)
+            if (billNoEl && d.billNo) billNoEl.textContent = d.billNo;
+            btn.dataset.final = '1';
+            note.innerHTML = '';
+            note.append('✔ ' + (d.billNo || '') + ' saved (version ' + d.version + ') · ');
+            var link = document.createElement('a'); link.href = d.url; link.textContent = 'open saved copy'; note.append(link);
+            btn.textContent = '✔ Save corrected version';
+            if (d.firstTime) setTimeout(function () { window.print(); }, 300);   // print the finalised bill
+          })
+          .catch(function (e) { note.classList.add('err'); note.textContent = e.message; btn.textContent = '✔ Finalise & Save bill'; })
+          .then(function () { btn.disabled = false; });
+      });
+    })();
     </script>
 </body>
 </html>

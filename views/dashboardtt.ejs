@@ -1,5 +1,5 @@
 <%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
-     <link rel="icon" type="image/x-icon" href="/images/TT-removebg-preview.ico">
+     <link rel="icon" type="image/png" href="/images/tt-favicon.png">
      <title>Dashboard</title>
     <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
     <link rel='stylesheet' href='/stylesheets/receipt.css' />
@@ -1555,7 +1555,7 @@ display:flex;
 </a>
 
       <div class="card-body">
-        <form action="/sale" method="POST">
+        <form action="/sale" method="POST" autocomplete="off">
           <div class="row mb-4">
             <div class="flex flex-wrap p-6 rounded-md">
                 <div class="flex flex-wrap -mx-2 mb-4">
@@ -1570,7 +1570,7 @@ display:flex;
                     <div class="w-full md:w-1/4 px-3 mb-6 md:mb-0 relative">
                         <label class="block text-gray-700 text-sm font-bold mb-2" for="inputusername">Name</label>
                         <div>
-                          <input id="inputusername" name="Name" placeholder="Name" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text">
+                          <input id="inputusername" name="Name" placeholder="Name" autocomplete="off" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text">
 
                           <div id="autocompleteDropdown" class="autocomplete-dropdown"></div>
                         </div>
@@ -2517,7 +2517,7 @@ function navigateLeftRight(element, direction) {
     </div>
 </a>
         <div class="card-body"> 
-            <form action="/buy" method="POST"> 
+            <form action="/buy" method="POST" autocomplete="off">
  
                 <!-- Purchase Details --> 
                 <div class="row mb-4"> 

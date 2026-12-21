@@ -9,357 +9,407 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
 
     <style>
-        /* ---------- Theme (follows the sidebar's dark-mode switch) ---------- */
-        .cash {
-            --plane: #f4f5fb;
+        /* =====================================================================
+           Cash flow page. Light by default; follows the sidebar's dark switch.
+           Everything is scoped under .cf so the shared receipt.css table
+           styles don't leak in.
+           ===================================================================== */
+        .cf {
+            --plane: #f5f6f8;
             --surface: #ffffff;
-            --surface-2: #f7f7fb;
-            --ink: #191919;
-            --ink-2: #6b6b76;
-            --ink-3: #9a9aa5;
-            --grid: #ececf1;
-            --line: rgba(11, 11, 11, 0.08);
-            --accent: #695cfe;
-            --accent-soft: #efedff;
+            --surface-2: #f8f9fb;
+            --surface-3: #eef0f4;
+            --border: #e4e7ec;
+            --ink: #101828;
+            --ink-2: #5d6676;
+            --ink-3: #98a2b3;
+            --grid: #eceef2;
+            --axis: #c2c7d0;
+            --accent: #2563eb;
+            --accent-soft: #eaf1fe;
             --series-in: #257de0;
-            --series-out: #f47230;
-            --series-run: #6a4ce2;
-            --good: #006c10;
-            --good-soft: #e6f4e8;
+            --series-out: #ec4647;
+            --series-net: #6a4ce2;
+            /* spending categories: fixed per category, validated as a set (light and dark) */
+            --d0: #98a2b3; --d1: #6a4ce2; --d2: #00b894; --d3: #f2a600; --d4: #ee7fac;
+            --good: #067647;
+            --good-soft: #e7f6ee;
             --bad: #b42318;
-            --bad-soft: #fdecea;
-            --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .06);
-            --hero-a: #5b4cf0;
-            --hero-b: #8a5cf6;
+            --bad-soft: #fdeceb;
+            --warn: #93370d;
+            --warn-soft: #fef4e6;
+            --info: #3e4784;
+            --info-soft: #eef0fb;
+            --shadow: 0 1px 2px rgba(16, 24, 40, .05);
+            --shadow-lg: 0 12px 32px rgba(16, 24, 40, .16);
+            --radius: 12px;
+            --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         }
-
-        body.dark .cash {
-            --plane: #18191a;
-            --surface: #242526;
-            --surface-2: #2c2d30;
-            --ink: #efefef;
-            --ink-2: #a6a6b0;
-            --ink-3: #7d7d87;
-            --grid: #34353a;
-            --line: rgba(255, 255, 255, 0.08);
-            --accent: #8b80ff;
-            --accent-soft: #2f2b52;
+        body.dark .cf {
+            --plane: #121314;
+            --surface: #1c1d1f;
+            --surface-2: #232427;
+            --surface-3: #2b2c30;
+            --border: #313338;
+            --ink: #eef0f3;
+            --ink-2: #a5abb6;
+            --ink-3: #737a86;
+            --grid: #2c2e33;
+            --axis: #474a50;
+            --accent: #5b8def;
+            --accent-soft: #1d2a44;
             --series-in: #338ced;
-            --series-out: #e76624;
-            --series-run: #9887ef;
+            --series-out: #eb6263;
+            --series-net: #9887ef;
+            --d0: #7d828c; --d1: #9887ef; --d2: #00a888; --d3: #d28e05; --d4: #e24d8b;
             --good: #53c556;
-            --good-soft: #1f3322;
+            --good-soft: #17301d;
             --bad: #ff8a80;
-            --bad-soft: #3a2422;
-            --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25);
-            --hero-a: #4a3fd1;
-            --hero-b: #7346d9;
+            --bad-soft: #3a2220;
+            --warn: #fbb315;
+            --warn-soft: #3a2e14;
+            --info: #b3bdf5;
+            --info-soft: #262b45;
+            --shadow: 0 1px 2px rgba(0, 0, 0, .35);
+            --shadow-lg: 0 12px 32px rgba(0, 0, 0, .5);
         }
 
-        main.table.cash-frame {
-            background: transparent;
-            backdrop-filter: none;
-            box-shadow: 0 .4rem 1.6rem #0004;
-        }
+        main.table.cf-frame { background: transparent; backdrop-filter: none; box-shadow: 0 .4rem 1.6rem #0004; }
 
-        .cash {
+        .cf {
             min-height: 100%;
             background: var(--plane);
             color: var(--ink);
-            padding: 22px 24px 32px;
-            font-variant-numeric: tabular-nums;
+            font-family: var(--font);
+            font-size: 14px;
+            line-height: 1.45;
+            padding: 24px 28px 40px;
         }
+        .cf a { color: inherit; text-decoration: none; }
+        .cf .num, .cf table { font-variant-numeric: tabular-nums; }
+        .cf button, .cf input, .cf select { font: inherit; color: inherit; }
+        .cf [hidden] { display: none !important; }
+        .cf :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-        .cash a { text-decoration: none; }
+        /* ---------- Buttons & inputs ---------- */
+        .cf .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            height: 36px; padding: 0 14px; border-radius: 9px;
+            border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+            font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+            box-shadow: var(--shadow); transition: background .12s, border-color .12s;
+        }
+        .cf .btn:hover { background: var(--surface-2); border-color: var(--axis); }
+        .cf .btn i { font-size: 12px; color: var(--ink-2); }
+        .cf .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .cf .btn-primary i { color: #fff; }
+        .cf .btn-primary:hover { background: var(--accent); filter: brightness(1.07); border-color: var(--accent); }
+        .cf .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; }
+        .cf .btn:disabled { opacity: .5; cursor: default; }
+
+        .cf .field {
+            height: 36px; padding: 0 10px; border-radius: 9px;
+            border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+            font-size: 13px; min-width: 0; outline: none; color-scheme: light;
+        }
+        body.dark .cf .field { color-scheme: dark; }
+        .cf .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
         /* ---------- Header ---------- */
-        .cash-head {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-end;
-            justify-content: space-between;
-            gap: 14px;
-            margin-bottom: 18px;
-        }
+        .cf-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+        .cf-head h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.015em; }
+        .cf-head .sub { margin-top: 4px; color: var(--ink-2); font-size: 13px; }
+        .cf-head .sub b { color: var(--ink); font-weight: 600; }
+        .cf-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-        .eyebrow {
-            font-size: 11px;
-            font-weight: 600;
-            letter-spacing: .12em;
-            text-transform: uppercase;
-            color: var(--accent);
+        /* ---------- Filters ---------- */
+        .cf-filters {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+            padding: 10px; margin-bottom: 22px;
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
         }
+        .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-3); flex-wrap: wrap; }
+        .seg a, .seg button {
+            border: 0; background: transparent; cursor: pointer;
+            padding: 6px 11px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--ink-2); white-space: nowrap;
+        }
+        .seg a:hover, .seg button:hover { color: var(--ink); }
+        .seg .active, .seg [aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(16,24,40,.12); }
+        .cf-filters > * { min-width: 0; max-width: 100%; }
+        .cf-filters .spacer { flex: 1; }
+        .cf-filters form { display: inline-flex; align-items: center; gap: 6px; }
+        .cf-filters form .lbl { font-size: 12px; color: var(--ink-3); }
 
-        .cash-head h1 { margin: 2px 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
-        .cash-head .sub { font-size: 13px; color: var(--ink-2); }
-
-        .btn-ghost {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 9px 14px;
-            border-radius: 10px;
-            background: var(--surface);
-            color: var(--ink);
-            font-size: 13px;
-            font-weight: 500;
-            box-shadow: var(--shadow);
-            transition: transform .15s ease;
-        }
-        .btn-ghost:hover { transform: translateY(-1px); color: var(--accent); }
-
-        /* ---------- Toolbar ---------- */
-        .toolbar {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            margin-bottom: 18px;
-        }
-
-        .segmented {
-            display: inline-flex;
-            padding: 4px;
-            gap: 2px;
-            border-radius: 12px;
-            background: var(--surface);
-            box-shadow: var(--shadow);
-            flex-wrap: wrap;
-        }
-        .segmented a {
-            padding: 7px 14px;
-            border-radius: 9px;
-            font-size: 13px;
-            font-weight: 500;
-            color: var(--ink-2);
-            transition: background .15s, color .15s;
-        }
-        .segmented a:hover { color: var(--ink); background: var(--surface-2); }
-        .segmented a.active { background: var(--accent); color: #fff; }
-
-        .range-form {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 4px 4px 4px 12px;
-            border-radius: 12px;
-            background: var(--surface);
-            box-shadow: var(--shadow);
-            color: var(--ink-2);
-            font-size: 13px;
-        }
-        .toolbar-right { display: flex; flex-wrap: wrap; gap: 10px; }
-        .range-form input[type="month"] { width: 150px; }
-        .range-form input[type="date"],
-        .range-form input[type="month"] {
-            border: 0;
-            background: transparent;
-            color: var(--ink);
-            font: inherit;
-            padding: 6px 4px;
-            outline: none;
-            color-scheme: light;
-        }
-        body.dark .range-form input[type="date"],
-        body.dark .range-form input[type="month"] { color-scheme: dark; }
-        .range-form button {
-            border: 0;
-            border-radius: 9px;
-            padding: 8px 14px;
-            background: var(--accent);
-            color: #fff;
-            font: inherit;
-            font-weight: 500;
-            cursor: pointer;
-        }
-        .range-form button:hover { filter: brightness(1.08); }
+        /* ---------- Section labels ---------- */
+        .sect { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; }
+        .sect h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+        .sect span { font-size: 12px; color: var(--ink-3); }
 
         /* ---------- Grid & cards ---------- */
-        .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
-        .span-3 { grid-column: span 3; }
-        .span-4 { grid-column: span 4; }
-        .span-6 { grid-column: span 6; }
-        .span-8 { grid-column: span 8; }
-        .span-12 { grid-column: span 12; }
+        .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; margin-bottom: 26px; }
+        .s3 { grid-column: span 3; } .s4 { grid-column: span 4; } .s5 { grid-column: span 5; }
+        .s6 { grid-column: span 6; } .s7 { grid-column: span 7; } .s8 { grid-column: span 8; } .s12 { grid-column: span 12; }
 
         .card {
-            background: var(--surface);
-            border-radius: 16px;
-            padding: 18px 20px;
-            box-shadow: var(--shadow);
-            min-width: 0;
+            position: relative; min-width: 0;
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+            box-shadow: var(--shadow); padding: 18px 20px;
         }
-
-        .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
-        .card h2 { margin: 0; font-size: 15px; font-weight: 600; }
-        .card .hint { margin: 3px 0 0; font-size: 12px; color: var(--ink-2); }
+        .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+        .card-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+        .card-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-2); }
         .chart-box { position: relative; height: 300px; }
 
-        /* ---------- KPI tiles ---------- */
-        .kpi { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 6px; min-height: 168px; padding-bottom: 56px; }
-        .kpi-label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); font-weight: 500; }
-        .kpi-icon {
-            width: 30px; height: 30px; border-radius: 9px;
-            display: grid; place-items: center; font-size: 13px;
-            background: var(--surface-2); color: var(--ink-2);
-        }
-        .kpi-value { font-size: 26px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
-        .kpi-meta { font-size: 12px; color: var(--ink-2); }
-        .kpi .spark { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; opacity: .55; pointer-events: none; }
-        .kpi.hero .spark { opacity: .45; }
-        .kpi-body { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 6px; }
+        /* ---------- KPI cards ---------- */
+        .kpi { display: flex; flex-direction: column; gap: 8px; padding-bottom: 16px; overflow: hidden; }
+        .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .kpi-label { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+        .kpi-ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; font-size: 13px; background: var(--surface-3); color: var(--ink-2); flex: none; }
+        .kpi-ic.in { background: var(--accent-soft); color: var(--series-in); }
+        .kpi-ic.out { background: var(--bad-soft); color: var(--series-out); }
+        .kpi-ic.net { background: var(--info-soft); color: var(--series-net); }
+        .kpi-ic.good { background: var(--good-soft); color: var(--good); }
+        .kpi-ic.warn { background: var(--warn-soft); color: var(--warn); }
+        .kpi-value { font-size: 27px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15; }
+        .kpi-value.muted { color: var(--ink-3); font-size: 18px; font-weight: 500; }
+        .kpi-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); }
+        .kpi-split { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: 12.5px; color: var(--ink-2); }
+        .kpi-split b { color: var(--ink); font-weight: 600; text-align: right; }
+        .kpi .spark { height: 44px; margin: 4px -20px -16px; }
+        .kpi-note { font-size: 12px; color: var(--ink-3); }
+        .kpi a.more { font-size: 12.5px; color: var(--accent); font-weight: 500; }
+        .kpi a.more:hover { text-decoration: underline; }
+        .asof { font-size: 11px; font-weight: 500; color: var(--ink-3); background: var(--surface-3); padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
 
-        .delta {
-            display: inline-flex; align-items: center; gap: 5px;
-            width: fit-content;
-            padding: 3px 8px; border-radius: 999px;
-            font-size: 12px; font-weight: 600;
-        }
+        .delta { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+        .delta i { font-size: 10px; }
         .delta.good { color: var(--good); background: var(--good-soft); }
         .delta.bad { color: var(--bad); background: var(--bad-soft); }
-        .delta.flat { color: var(--ink-2); background: var(--surface-2); }
-        .delta small { font-weight: 400; opacity: .85; }
+        .delta.flat { color: var(--ink-2); background: var(--surface-3); }
 
-        .kpi.hero {
-            background: linear-gradient(135deg, var(--hero-a), var(--hero-b));
-            color: #fff;
-        }
-        .kpi.hero .kpi-label, .kpi.hero .kpi-meta { color: rgba(255, 255, 255, .85); }
-        .kpi.hero .kpi-icon { background: rgba(255, 255, 255, .18); color: #fff; }
-        .kpi.hero .delta { background: rgba(255, 255, 255, .18); color: #fff; }
+        /* ---------- Notices ---------- */
+        .notice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin-bottom: 18px; border-radius: 10px; font-size: 13px; border: 1px solid; }
+        .notice i { margin-top: 2px; }
+        .notice.warn { background: var(--warn-soft); border-color: rgba(220, 104, 3, .25); color: var(--warn); }
+        .notice.warn b { color: var(--ink); }
 
-        .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+        /* ---------- Highlights ---------- */
+        .hl { list-style: none; margin: 0; padding: 0; }
+        .hl li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--grid); border-radius: 6px; }
+        .hl li:last-child { border-bottom: 0; }
+        .hl li[data-day] { cursor: pointer; }
+        .hl li[data-day]:hover { background: var(--surface-2); }
+        .hl .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; background: var(--surface-3); color: var(--ink-2); }
+        .hl .t { font-size: 13px; font-weight: 500; }
+        .hl .s { font-size: 12px; color: var(--ink-2); }
+        .hl .v { font-size: 13.5px; font-weight: 600; text-align: right; white-space: nowrap; }
 
-        /* ---------- Insights list ---------- */
-        .insights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-        .insights li {
-            display: grid;
-            grid-template-columns: 34px 1fr auto;
-            align-items: center;
-            gap: 12px;
-            padding: 11px 0;
-            border-bottom: 1px solid var(--line);
-        }
-        .insights li:last-child { border-bottom: 0; }
-        .insights .ic {
-            width: 34px; height: 34px; border-radius: 10px;
-            display: grid; place-items: center; font-size: 14px;
-            background: var(--accent-soft); color: var(--accent);
-        }
-        .insights .t { font-size: 13px; font-weight: 500; }
-        .insights .s { font-size: 12px; color: var(--ink-2); }
-        .insights .v { font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+        /* ---------- Legend list next to the donut / mode bars ---------- */
+        .legend-list { list-style: none; margin: 12px 0 0; padding: 0; }
+        .legend-list li { display: grid; grid-template-columns: 10px 1fr auto auto; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--grid); font-size: 13px; }
+        .legend-list li:last-child { border-bottom: 0; }
+        .legend-list .pct { color: var(--ink-3); font-size: 12px; min-width: 44px; text-align: right; }
+        .legend-list .amt { font-weight: 600; text-align: right; }
+        .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+        .donut-wrap { position: relative; height: 200px; }
+        .donut-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+        .donut-center b { display: block; font-size: 18px; font-weight: 650; }
+        .donut-center span { font-size: 11.5px; color: var(--ink-2); }
+        .foot-note { margin-top: 10px; font-size: 12px; color: var(--ink-3); }
 
-        /* ---------- Tables ---------- */
-        .cash details { margin-top: 12px; }
-        .cash summary {
-            display: inline-flex; align-items: center; gap: 6px;
-            cursor: pointer; list-style: none;
-            font-size: 12px; font-weight: 500; color: var(--ink-2);
-            padding: 5px 10px; border-radius: 8px; background: var(--surface-2);
-        }
-        .cash summary::-webkit-details-marker { display: none; }
-        .cash summary:hover { color: var(--accent); }
+        /* ---------- Compare table ---------- */
+        .cmp { width: 100%; border-collapse: collapse; }
+        .cmp td { padding: 11px 0; border-bottom: 1px solid var(--grid); font-size: 13px; }
+        .cmp tr:last-child td { border-bottom: 0; }
+        .cmp .lbl { color: var(--ink-2); }
+        .cmp .now { font-weight: 600; text-align: right; }
+        .cmp .was { color: var(--ink-3); text-align: right; font-size: 12px; padding-left: 10px; }
+        .cmp .chg { text-align: right; padding-left: 10px; }
+        .cmp tr.total td { font-weight: 650; }
 
-        .cash table.dt { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-        .cash table.dt th, .cash table.dt td {
-            padding: 8px 10px;
-            text-align: right;
-            border-bottom: 1px solid var(--line);
-            background: transparent;
+        /* ---------- Generic data tables (scoped; overrides receipt.css) ---------- */
+        .cf table, .cf th, .cf td { padding: 0; text-align: left; }
+        .cf tbody tr, .cf tbody tr td { transition: none; }
+        .cf tbody tr:nth-child(even) { background: transparent; }
+        .cf tbody tr:hover { background: transparent !important; }
+        .cf thead th { position: static; cursor: default; }
+        .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .dt { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .dt th, .dt td { padding: 9px 12px !important; text-align: right !important; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+        .dt th:first-child, .dt td:first-child { text-align: left !important; padding-left: 4px !important; }
+        .dt thead th { font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; background: transparent; }
+        .dt tbody tr:hover { background: var(--surface-2) !important; }
+        .dt tfoot td { font-weight: 650; border-bottom: 0; }
+        .dt .m-in { color: var(--good); }
+        .dt .m-out { color: var(--bad); }
+        .dt .m-none { color: var(--ink-3); }
+        .dt td.wrap { white-space: normal; }
+        .dt a.link { color: var(--accent); font-size: 12px; margin-right: 6px; }
+        .dt a.link:hover { text-decoration: underline; }
+        .cf details > summary {
+            display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; cursor: pointer; list-style: none;
+            font-size: 12px; font-weight: 500; color: var(--ink-2); padding: 5px 10px; border-radius: 8px; background: var(--surface-3);
         }
-        .cash table.dt th:first-child, .cash table.dt td:first-child { text-align: left; }
-        .cash table.dt thead th {
-            position: static; cursor: default;
-            font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
-            color: var(--ink-3);
-        }
-        .cash table.dt tbody tr { transition: none; }
-        .cash table.dt tbody tr:nth-child(even) { background: transparent; }
-        .cash table.dt tbody tr:hover { background: var(--surface-2) !important; }
-        .cash table.dt tfoot td { font-weight: 700; border-bottom: 0; }
+        .cf details > summary::-webkit-details-marker { display: none; }
+        .cf details > summary:hover { color: var(--accent); }
+        .cf details[open] > summary { margin-bottom: 6px; }
+        .cf details { overflow-x: auto; }
 
-        /* ---------- Largest transactions ---------- */
-        .tx-list { list-style: none; margin: 0; padding: 0; }
-        .tx-list li {
-            display: grid;
-            grid-template-columns: 1fr auto;
-            gap: 4px 14px;
-            padding: 12px 0;
-            border-bottom: 1px solid var(--line);
-        }
-        .tx-list li:last-child { border-bottom: 0; }
-        .tx-amt { font-weight: 700; font-size: 15px; text-align: right; }
-        .tx-title { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tx-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2); }
-        .chip { padding: 2px 8px; border-radius: 999px; background: var(--surface-2); font-size: 11px; font-weight: 500; color: var(--ink-2); }
-        .cash a.tx-edit, .cash a.tx-edit i {
-            color: var(--ink-3) !important; font-size: 12px !important; text-align: right;
-        }
-        .cash a.tx-edit:hover, .cash a.tx-edit:hover i { color: var(--accent) !important; }
+        /* ---------- Transactions ---------- */
+        .tx-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+        .tx-tools .search { position: relative; flex: 1 1 220px; min-width: 180px; }
+        .tx-tools .search i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--ink-3); }
+        .tx-tools .search input { width: 100%; padding-left: 32px; }
+        .tx-tools select.field { max-width: 190px; }
+        .tx-tools input[type="date"].field { width: 140px; }
+        .tx-sum { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 10px 12px; margin-bottom: 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; color: var(--ink-2); }
+        .tx-sum b { color: var(--ink); font-weight: 600; }
+        .tx-sum .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+        .fchip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 500; border: 0; cursor: pointer; }
+        .fchip i { font-size: 10px; opacity: .8; }
 
-        .empty {
-            text-align: center;
-            padding: 56px 20px;
-            color: var(--ink-2);
-        }
-        .empty .ic { font-size: 34px; color: var(--accent); margin-bottom: 10px; }
+        .tx { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tx th, .tx td { padding: 10px 10px !important; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+        .tx thead th { font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; background: var(--surface-2); }
+        .tx thead th:first-child { border-radius: 8px 0 0 8px; }
+        .tx thead th:last-child { border-radius: 0 8px 8px 0; }
+        .tx thead th button { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; display: inline-flex; align-items: center; gap: 5px; }
+        .tx thead th button:hover { color: var(--ink); }
+        .tx thead th button i { font-size: 10px; opacity: .45; }
+        .tx thead th button[aria-sort="ascending"] i, .tx thead th button[aria-sort="descending"] i { opacity: 1; color: var(--accent); }
+        .tx tbody tr:hover { background: var(--surface-2) !important; }
+        .tx .r { text-align: right !important; }
+        .tx .id { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+        .tx .date { white-space: nowrap; }
+        .tx .date small { display: block; color: var(--ink-3); font-size: 11.5px; }
+        .tx .c-type .mode { display: block; margin-top: 3px; padding-left: 2px; font-size: 11.5px; color: var(--ink-3); }
+        .tx .c-by { font-size: 12.5px; color: var(--ink-2); max-width: 120px; }
+        .tx .desc { max-width: 260px; min-width: 150px; }
+        .tx .desc div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tx .desc small { color: var(--ink-3); font-size: 11.5px; }
+        .tx .who { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tx .who a { color: var(--accent); }
+        .tx .who a:hover { text-decoration: underline; }
+        .tx .amt { font-weight: 600; white-space: nowrap; text-align: right !important; }
+        .tx .amt.in { color: var(--good); }
+        .tx .amt.out { color: var(--bad); }
+        .tx .amt.pend { color: var(--ink-3); text-decoration: line-through; }
+        .tx .muted { color: var(--ink-3); }
+        .tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; white-space: nowrap; background: var(--surface-3); color: var(--ink-2); }
+        .tag i { font-size: 9px; }
+        .tag.good { background: var(--good-soft); color: var(--good); }
+        .tag.warn { background: var(--warn-soft); color: var(--warn); }
+        .tag.info { background: var(--info-soft); color: var(--info); }
+        .tag.out { background: var(--bad-soft); color: var(--bad); }
+        .tag.edit { background: transparent; border: 1px dashed var(--border); color: var(--ink-3); padding: 1px 6px; margin-left: 4px; }
+        .kebab { width: 30px; height: 30px; border-radius: 8px; border: 1px solid transparent; background: transparent; cursor: pointer; color: var(--ink-2); }
+        .kebab:hover { background: var(--surface-3); border-color: var(--border); }
+        .who-btn { border: 0; background: none; padding: 0; cursor: pointer; font-weight: 500; color: var(--ink); text-align: left; }
+        .who-btn:hover { color: var(--accent); text-decoration: underline; }
 
-        @media (max-width: 1200px) {
-            .span-3 { grid-column: span 6; }
-            .span-4, .span-8 { grid-column: span 12; }
-        }
-        @media (max-width: 800px) {
-            .span-3, .span-6 { grid-column: span 12; }
-        }
+        .tx-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+        .tx-pager .pg { display: flex; align-items: center; gap: 6px; }
+        .tx-state { padding: 48px 16px; text-align: center; color: var(--ink-2); }
+        .tx-state .ic { font-size: 26px; color: var(--ink-3); margin-bottom: 8px; }
+        .tx-state b { display: block; color: var(--ink); margin-bottom: 4px; }
+        .skel { height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--surface-3), var(--surface-2), var(--surface-3)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
+        @keyframes sk { to { background-position: -200% 0; } }
+        @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 
-        /* ---------- Phones: sit beside the collapsed sidebar and below the top bar ---------- */
+        /* ---------- Shortcuts to other money pages ---------- */
+        .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+        .links a { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); transition: border-color .12s, background .12s; }
+        .links a:hover { border-color: var(--accent); background: var(--surface-2); }
+        .links .ic { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-3); color: var(--ink-2); flex: none; }
+        .links b { display: block; font-size: 13.5px; font-weight: 600; }
+        .links span { font-size: 12px; color: var(--ink-2); }
+
+        .empty { text-align: center; padding: 56px 20px; color: var(--ink-2); }
+        .empty .ic { font-size: 30px; color: var(--ink-3); margin-bottom: 10px; }
+
+        /* ---------- Dialogs & menu (live in the top layer / body) ---------- */
+        .cf-dialog { border: 1px solid var(--border, #e4e7ec); border-radius: 14px; padding: 0; width: min(480px, calc(100vw - 24px)); background: var(--surface, #fff); color: var(--ink, #101828); box-shadow: 0 24px 60px rgba(16, 24, 40, .25); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
+        .cf-dialog::backdrop { background: rgba(16, 24, 40, .45); }
+        .cf-dialog .dh { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid var(--border, #e4e7ec); }
+        .cf-dialog .dh h4 { margin: 0; font-size: 16px; font-weight: 600; }
+        .cf-dialog .x { width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; cursor: pointer; color: inherit; font-size: 16px; }
+        .cf-dialog .x:hover { background: var(--surface-3, #eef0f4); }
+        .cf-dialog .db { padding: 16px 18px; }
+        .cf-dialog .df { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; }
+        .cf-dialog dl { display: grid; grid-template-columns: 130px 1fr; gap: 9px 12px; margin: 0; font-size: 13.5px; }
+        .cf-dialog dt { color: var(--ink-2, #5d6676); }
+        .cf-dialog dd { margin: 0; font-weight: 500; word-break: break-word; }
+        .cf-dialog dd a { color: var(--accent, #2563eb); }
+        .cf-dialog label { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink-2, #5d6676); margin: 12px 0 5px; }
+        .cf-dialog label:first-child { margin-top: 0; }
+        .cf-dialog .field { width: 100%; height: 38px; }
+        .cf-dialog .err { margin-top: 10px; color: var(--bad, #b42318); font-size: 13px; }
+        .cf-dialog .hint { margin-top: 10px; color: var(--ink-3, #98a2b3); font-size: 12px; }
+
+        .cf-menu { position: fixed; z-index: 10050; min-width: 180px; padding: 6px; border-radius: 10px; background: var(--surface, #fff); color: var(--ink, #101828); border: 1px solid var(--border, #e4e7ec); box-shadow: 0 12px 32px rgba(16, 24, 40, .16); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; }
+        .cf-menu button, .cf-menu a { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: none; }
+        .cf-menu button:hover, .cf-menu a:hover { background: var(--surface-3, #eef0f4); }
+        .cf-menu i { width: 14px; color: var(--ink-2, #5d6676); font-size: 12px; }
+
+        .cf-toast { position: fixed; z-index: 10060; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 16px; border-radius: 10px; background: #101828; color: #fff; font: 500 13px Inter, system-ui, sans-serif; box-shadow: 0 12px 32px rgba(16,24,40,.3); }
+        .cf-toast a { color: #93c5fd; margin-left: 10px; text-decoration: underline; }
+
+        /* ---------- Responsive ---------- */
+        @media (max-width: 1280px) {
+            .s3 { grid-column: span 6; }
+            .s4.kpi { grid-column: span 4; }
+            .s4:not(.kpi), .s5, .s7, .s8 { grid-column: span 12; }
+            .s6.split-lg { grid-column: span 12; }
+        }
+        @media (max-width: 1000px) {
+            .cf td:not(:first-of-type) { min-width: 0; }
+            .s4.kpi { grid-column: span 12; }
+            .s6 { grid-column: span 12; }
+        }
         @media (max-width: 768px) {
-            main.table.cash-frame {
-                top: calc(8vh + 6px);
-                left: 88px;
-                right: 0;
-                bottom: 0;
-                width: auto;
-                height: auto;
-                max-height: none;
-                border-radius: 14px 0 0 0;
+            main.table.cf-frame {
+                top: calc(8vh + 6px); left: 88px; right: 0; bottom: 0;
+                width: auto; height: auto; max-height: none; border-radius: 14px 0 0 0;
             }
+            .cf { padding: 16px 12px 32px; }
+            .cf-head h1 { font-size: 21px; }
+            .cf-actions { width: 100%; }
+            .cf-actions .btn { flex: 1; }
+            .cf-filters { flex-direction: column; align-items: stretch; }
+            .cf-filters .seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+            .cf-filters .seg::-webkit-scrollbar { display: none; }
+            .cf-filters .spacer { display: none; }
+            .cf-filters form { flex-wrap: wrap; }
+            .cf-filters form .field { flex: 1 1 120px; }
+            .grid { gap: 12px; margin-bottom: 20px; }
+            .card { padding: 14px; }
+            .kpi .spark { margin: 4px -14px -16px; }
+            .kpi-value { font-size: 24px; }
+            .chart-box { height: 240px !important; }
 
-            .cash { padding: 14px 12px 28px; }
-            .cash-head { align-items: flex-start; margin-bottom: 12px; }
-            .cash-head h1 { font-size: 21px; }
-            .cash-head .sub { font-size: 12px; }
-            .btn-ghost { padding: 7px 12px; }
-
-            /* Quick ranges scroll sideways in one row instead of stacking */
-            .toolbar { flex-direction: column; align-items: stretch; gap: 10px; margin-bottom: 14px; }
-            .segmented { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; min-width: 0; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-            .segmented::-webkit-scrollbar { display: none; }
-            .segmented a { white-space: nowrap; flex: none; }
-
-            .toolbar-right { flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
-            .range-form { display: flex; flex-wrap: wrap; width: 100%; min-width: 0; padding: 6px; gap: 6px; }
-            .range-form > i, .range-form > span { display: none; }
-            .range-form input[type="date"], .range-form input[type="month"] {
-                flex: 1 1 110px; min-width: 0; width: auto; font-size: 13px;
-                padding: 7px 8px; border-radius: 8px; background: var(--surface-2);
+            /* Transactions become cards */
+            .tx-tools select.field, .tx-tools input[type="date"].field { flex: 1 1 140px; max-width: none; width: auto; }
+            .tx thead { display: none; }
+            .tx, .tx tbody { display: block; }
+            .tx tbody tr {
+                display: grid; grid-template-columns: 1fr auto; gap: 4px 10px;
+                padding: 12px 4px; border-bottom: 1px solid var(--grid);
             }
-            .range-form:not(.month-form) button { flex: 1 1 100%; }
-
-            .grid { gap: 12px; }
-            .card { padding: 14px; border-radius: 14px; }
-            .kpi { min-height: 0; }
-            .kpi-value { font-size: 23px; }
-            .chart-box:not(.chart-box--cats) { height: 240px !important; }
-
-            .insights li { grid-template-columns: 30px 1fr auto; gap: 10px; }
-            .insights .ic { width: 30px; height: 30px; }
-
-            .cash details { overflow-x: auto; }
-            .cash table.dt { min-width: 420px; }
-            .cash table.dt td, .cash table.dt th { min-width: 0 !important; padding: 7px 8px; }
+            .tx tbody td { display: block; padding: 0 !important; border: 0; max-width: none; min-width: 0; }
+            .tx td.c-by { display: none; }
+            .tx td.c-date { grid-column: 1; grid-row: 1; font-size: 12px; color: var(--ink-2); }
+            .tx td.c-date small { display: inline; margin-left: 6px; }
+            .tx td.c-type .mode { display: inline; margin: 0; align-self: center; }
+            .tx td.c-amt { grid-column: 2; grid-row: 1 / span 2; font-size: 15px; align-self: center; }
+            .tx td.c-desc { grid-column: 1; grid-row: 2; }
+            .tx td.c-who { grid-column: 1; grid-row: 3; font-size: 12.5px; color: var(--ink-2); }
+            .tx td.c-type { grid-column: 1; grid-row: 4; display: flex; flex-wrap: wrap; gap: 6px; }
+            .tx td.c-status { grid-column: 1; grid-row: 5; }
+            .tx td.c-act { grid-column: 2; grid-row: 3 / span 3; align-self: end; text-align: right; }
+            .tx-sum .chips { margin-left: 0; }
+        }
+        @media print {
+            .cf-filters, .cf-actions, .tx-tools, .tx-pager, .kebab, .links { display: none !important; }
         }
     </style>
 </head>
@@ -371,141 +421,173 @@
     const net = totals.in - totals.out;
     const prevNet = prev.in - prev.out;
     const bucketWord = { day: 'Daily', week: 'Weekly', month: 'Monthly' }[bucket];
+    const share = (part, whole) => whole ? (part / whole * 100).toFixed(1) + '%' : '–';
 
-    // Change vs previous period. goodWhenUp decides the colour; the arrow and text always say which way it went.
+    // Change vs previous period. goodWhenUp decides the colour; the arrow and the text always say which way it went.
     function delta(cur, before, goodWhenUp, asMoney) {
         if (!before && !cur) return { cls: 'flat', icon: 'fa-minus', text: 'No change' };
         if (asMoney) {
             const diff = cur - before;
-            if (diff === 0) return { cls: 'flat', icon: 'fa-minus', text: 'No change' };
+            if (Math.round(diff) === 0) return { cls: 'flat', icon: 'fa-minus', text: 'No change' };
             const up = diff > 0;
             return { cls: up === goodWhenUp ? 'good' : 'bad', icon: up ? 'fa-arrow-up' : 'fa-arrow-down', text: inr.format(Math.abs(diff)) };
         }
         if (!before) return { cls: goodWhenUp === null ? 'flat' : (goodWhenUp ? 'good' : 'bad'), icon: 'fa-arrow-up', text: 'New' };
-        const pct = (cur - before) / before * 100;
+        const pct = (cur - before) / Math.abs(before) * 100;
         if (Math.abs(pct) < 0.05) return { cls: 'flat', icon: 'fa-minus', text: '0%' };
         const up = pct > 0;
         const cls = goodWhenUp === null ? 'flat' : (up === goodWhenUp ? 'good' : 'bad');
         return { cls, icon: up ? 'fa-arrow-up' : 'fa-arrow-down', text: Math.abs(pct).toFixed(Math.abs(pct) < 10 ? 1 : 0) + '%' };
     }
+    const deltaHtml = (d, extra) => '<span class="delta ' + d.cls + '"><i class="fa-solid ' + d.icon + '" aria-hidden="true"></i>' + d.text + '</span>' + (extra ? ' <span>' + extra + '</span>' : '');
 
     const dIn = delta(totals.in, prev.in, true);
     const dOut = delta(totals.out, prev.out, false);
     const dNet = delta(net, prevNet, true, true);
-    const dCount = delta(totals.count, prev.count, null);
 
     const busiestWeekday = weekdays.reduce((a, b) => (b.in + b.out > a.in + a.out ? b : a), weekdays[0]);
     const topInType = byType.filter(t => t.in > 0).sort((a, b) => b.in - a.in)[0];
-    const topOutType = byType.filter(t => t.out > 0).sort((a, b) => b.out - a.out)[0];
-    const share = (part, whole) => whole ? (part / whole * 100).toFixed(1) + '%' : '–';
+    const topSpend = spendRows.filter(r => r.label !== 'Not set')[0] || spendRows[0];
+    const spendColor = { 'Staff & Labour Payments': 'var(--d1)', 'Material Buy': 'var(--d2)', 'Other': 'var(--d3)', 'Business Sale': 'var(--d4)' };
+    const P = position || {};
+    const entriesHref = '/totalmoneydate?start=' + startDate + '&end=' + endDate;
 %>
-    <main class="table cash-frame">
-        <div class="cash">
-            <header class="cash-head">
+    <main class="table cf-frame">
+        <div class="cf" id="cf">
+            <!-- ================= Header ================= -->
+            <header class="cf-head">
                 <div>
-                    <div class="eyebrow">Cash flow</div>
-                    <h1>Money In &amp; Out</h1>
-                    <div class="sub">
-                        <strong style="color: var(--ink); font-weight: 600"><%= periodLabel %></strong>
-                        · <%= days %> day<%= days === 1 ? '' : 's' %>
-                        · compared with <%= compareLabel %>
-                    </div>
+                    <h1>Cash Flow</h1>
+                    <div class="sub">Financial overview and transaction performance · <b><%= periodLabel %></b> · <%= days %> day<%= days === 1 ? '' : 's' %> · compared with <%= compareLabel %></div>
                 </div>
-                <a class="btn-ghost" href="/totalmoneydate?start=<%= startDate %>&end=<%= endDate %>">
-                    <i class="fa-solid fa-table-list"></i> View entries
-                </a>
+                <div class="cf-actions">
+                    <button type="button" class="btn" id="exportBtn" title="Download every entry of this period as a spreadsheet (CSV)"><i class="fa-solid fa-download"></i> Export report</button>
+                    <a class="btn btn-primary" href="<%= entriesHref %>"><i class="fa-solid fa-table-list"></i> View all entries</a>
+                </div>
             </header>
 
-            <div class="toolbar">
-                <nav class="segmented" aria-label="Quick date ranges">
+            <!-- ================= Date filters ================= -->
+            <div class="cf-filters">
+                <nav class="seg" aria-label="Quick periods">
                     <% presets.forEach(function(p) { %>
-                        <a class="<%= p.active ? 'active' : '' %>" href="<%= p.href %>"><%= p.label %></a>
+                        <a class="<%= p.active ? 'active' : '' %>" href="<%= p.href %>"<%- p.active ? ' aria-current="page"' : '' %>><%= p.label %></a>
                     <% }); %>
                 </nav>
-                <div class="toolbar-right">
-                <form class="range-form month-form" method="get" action="/totalmoneychart" title="Pick any month">
-                    <i class="fa-regular fa-calendar-days"></i>
-                    <input type="month" name="month" value="<%= month %>" required aria-label="Month"
-                           placeholder="YYYY-MM" pattern="\d{4}-\d{2}" onchange="if (this.value) this.form.submit()">
-                    <button type="submit">Go</button>
+                <span class="spacer"></span>
+                <form method="get" action="/totalmoneychart" title="Pick any month">
+                    <input class="field" type="month" name="month" value="<%= month || endDate.slice(0, 7) %>" required aria-label="Month" onchange="if (this.value) this.form.submit()">
                 </form>
-                <form class="range-form" method="get" action="/totalmoneychart">
-                    <i class="fa-regular fa-calendar"></i>
-                    <input type="date" name="start" value="<%= startDate %>" required aria-label="Start date">
-                    <span>→</span>
-                    <input type="date" name="end" value="<%= endDate %>" required aria-label="End date">
-                    <button type="submit">Apply</button>
+                <form method="get" action="/totalmoneychart">
+                    <input class="field" type="date" name="start" value="<%= startDate %>" required aria-label="From">
+                    <span class="lbl">to</span>
+                    <input class="field" type="date" name="end" value="<%= endDate %>" required aria-label="To">
+                    <button type="submit" class="btn btn-primary">Apply</button>
                 </form>
-                </div>
             </div>
 
-            <!-- KPI tiles -->
-            <section class="grid" style="margin-bottom: 16px">
-                <div class="card kpi span-3">
-                    <div class="kpi-body">
-                        <div class="kpi-label"><span class="kpi-icon"><i class="fa-solid fa-arrow-down-long" style="color: var(--series-in)"></i></span>Money in</div>
-                        <div class="kpi-value"><%= inr.format(totals.in) %></div>
-                        <span class="delta <%= dIn.cls %>"><i class="fa-solid <%= dIn.icon %>"></i><%= dIn.text %> <small><%= compareShort %></small></span>
-                        <div class="kpi-meta"><%= totals.countIn %> entries · avg <%= inr.format(totals.countIn ? totals.in / totals.countIn : 0) %></div>
-                    </div>
+            <% if (pendingIn.amount > 0) { %>
+            <div class="notice warn" role="note">
+                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                <div><b><%= inr.format(pendingIn.amount) %></b> in <%= pendingIn.count %> entr<%= pendingIn.count === 1 ? 'y is' : 'ies are' %> marked <b>Pending</b> (recorded, not received). They are left out of every total below and listed in the table with a <i>Pending</i> label.</div>
+            </div>
+            <% } %>
+
+            <!-- ================= This period ================= -->
+            <div class="sect"><h2>This period</h2><span><%= periodLabel %></span></div>
+            <section class="grid">
+                <div class="card kpi s4">
+                    <div class="kpi-top"><div class="kpi-label"><span class="kpi-ic in"><i class="fa-solid fa-arrow-down"></i></span>Total money in</div></div>
+                    <div class="kpi-value num"><%= inr.format(totals.in) %></div>
+                    <div class="kpi-row"><%- deltaHtml(dIn, compareShort + ' (' + inr.format(prev.in) + ')') %></div>
+                    <div class="kpi-row"><%= totals.countIn.toLocaleString('en-IN') %> entries · avg <%= inr.format(totals.countIn ? totals.in / totals.countIn : 0) %> · <%= inr.format(totals.in / days) %>/day</div>
                     <div class="spark" aria-hidden="true"><canvas id="sparkIn"></canvas></div>
                 </div>
 
-                <div class="card kpi span-3">
-                    <div class="kpi-body">
-                        <div class="kpi-label"><span class="kpi-icon"><i class="fa-solid fa-arrow-up-long" style="color: var(--series-out)"></i></span>Money out</div>
-                        <div class="kpi-value"><%= inr.format(totals.out) %></div>
-                        <span class="delta <%= dOut.cls %>"><i class="fa-solid <%= dOut.icon %>"></i><%= dOut.text %> <small><%= compareShort %></small></span>
-                        <div class="kpi-meta"><%= totals.countOut %> entries · avg <%= inr.format(totals.countOut ? totals.out / totals.countOut : 0) %></div>
+                <div class="card kpi s4">
+                    <div class="kpi-top"><div class="kpi-label"><span class="kpi-ic out"><i class="fa-solid fa-arrow-up"></i></span>Total money out</div></div>
+                    <div class="kpi-value num"><%= inr.format(totals.out) %></div>
+                    <div class="kpi-row"><%- deltaHtml(dOut, compareShort + ' (' + inr.format(prev.out) + ')') %></div>
+                    <div class="kpi-split">
+                        <span>Deposits returned to clients</span><b class="num"><%= inr.format(totals.depositsBack) %></b>
+                        <span>Spending (staff, material, other)</span><b class="num"><%= inr.format(totals.spend) %></b>
                     </div>
                     <div class="spark" aria-hidden="true"><canvas id="sparkOut"></canvas></div>
                 </div>
 
-                <div class="card kpi hero span-3">
-                    <div class="kpi-body">
-                        <div class="kpi-label"><span class="kpi-icon"><i class="fa-solid fa-scale-balanced"></i></span>Net cash flow</div>
-                        <div class="kpi-value"><%= money(net) %></div>
-                        <span class="delta"><i class="fa-solid <%= dNet.icon %>"></i><%= dNet.text %> <small><%= compareShort %></small></span>
-                        <div class="kpi-meta">
-                            <% if (totals.in > 0 && net >= 0) { %>Kept <%= share(net, totals.in) %> of money in
-                            <% } else if (net < 0) { %>Spent <%= inr.format(-net) %> more than came in
-                            <% } else { %>Nothing came in<% } %>
-                        </div>
-                    </div>
+                <div class="card kpi s4">
+                    <div class="kpi-top"><div class="kpi-label"><span class="kpi-ic net"><i class="fa-solid fa-scale-balanced"></i></span>Net cash flow</div></div>
+                    <div class="kpi-value num"><%= money(net) %></div>
+                    <div class="kpi-row"><%- deltaHtml(dNet, compareShort + ' (' + money(prevNet) + ')') %></div>
+                    <div class="kpi-note">Money in − money out. <b>Not profit</b>: it counts deposits taken and given back, and leaves out rent not yet collected.</div>
                     <div class="spark" aria-hidden="true"><canvas id="sparkNet"></canvas></div>
                 </div>
+            </section>
 
-                <div class="card kpi span-3">
-                    <div class="kpi-body">
-                        <div class="kpi-label"><span class="kpi-icon"><i class="fa-solid fa-receipt"></i></span>Activity</div>
-                        <div class="kpi-value"><%= totals.count.toLocaleString('en-IN') %> <span style="font-size: 14px; font-weight: 500; color: var(--ink-2)">entries</span></div>
-                        <span class="delta <%= dCount.cls %>"><i class="fa-solid <%= dCount.icon %>"></i><%= dCount.text %> <small><%= compareShort %></small></span>
-                        <div class="kpi-meta">Active on <%= activeDays %> of <%= days %> days</div>
-                        <div class="kpi-meta">Per day: <%= inr.format(totals.in / days) %> in · <%= inr.format(totals.out / days) %> out</div>
-                    </div>
+            <!-- ================= Position today ================= -->
+            <div class="sect"><h2>Position today</h2><span>As of <%= fmtDay(todayStr) %>; not affected by the dates above</span></div>
+            <section class="grid">
+                <div class="card kpi s4">
+                    <div class="kpi-top"><div class="kpi-label"><span class="kpi-ic good"><i class="fa-solid fa-wallet"></i></span>Cash with people</div><span class="asof">Today</span></div>
+                    <% if (P.cashHeld) { %>
+                        <div class="kpi-value num"><%= money(P.cashHeld.total) %></div>
+                        <div class="kpi-row">Cash the counter staff should be holding, <%= P.cashHeld.people %> <%= P.cashHeld.people === 1 ? 'person' : 'people' %>.</div>
+                        <% if (P.cashHeld.total < 0) { %><div class="kpi-row"><span class="delta bad"><i class="fa-solid fa-triangle-exclamation"></i>Below zero</span> More cash was paid out than recorded coming in. A cash count on the Cash page resets this.</div><% } %>
+                    <% } else { %>
+                        <div class="kpi-value muted">Not available right now</div>
+                    <% } %>
+                    <div class="kpi-note">Paytm / UPI goes to the bank. The app does not keep a bank balance, so this is cash only.</div>
+                    <a class="more" href="/cash">Open Cash page <i class="fa-solid fa-angle-right"></i></a>
+                </div>
+
+                <div class="card kpi s4">
+                    <div class="kpi-top"><div class="kpi-label"><span class="kpi-ic in"><i class="fa-solid fa-hand-holding-dollar"></i></span>Total receivables</div><span class="asof">Today</span></div>
+                    <% if (P.collect) { %>
+                        <div class="kpi-value num"><%= inr.format(P.collect.owed) %></div>
+                        <div class="kpi-row">Rent + charges not yet paid on <%= P.collect.owedCount %> active receipt<%= P.collect.owedCount === 1 ? '' : 's' %><% if (P.followUp) { %> · <span class="delta bad"><%= P.followUp %> to follow up</span><% } %></div>
+                        <% if (P.stale && P.stale.owed) { %><div class="kpi-note">Plus <%= inr.format(P.stale.owed) %> on <%= P.stale.owedCount %> receipts with no activity for <%= P.staleDays %>+ days (probably finished but not cleared).</div><% } %>
+                    <% } else { %>
+                        <div class="kpi-value muted">Still being worked out</div>
+                        <div class="kpi-note">Worked out from every receipt. Refresh in a few seconds.</div>
+                    <% } %>
+                    <a class="more" href="/itemsummary#collect">See who owes <i class="fa-solid fa-angle-right"></i></a>
+                </div>
+
+                <div class="card kpi s4">
+                    <div class="kpi-top"><div class="kpi-label"><span class="kpi-ic warn"><i class="fa-solid fa-file-invoice"></i></span>Total payables</div><span class="asof">Today</span></div>
+                    <% if (P.collect) { %>
+                        <div class="kpi-value num"><%= inr.format(P.collect.advance + (P.supplierDue ? P.supplierDue.amount : 0)) %></div>
+                        <div class="kpi-split">
+                            <span>Client money held beyond rent so far</span><b class="num"><%= inr.format(P.collect.advance) %></b>
+                            <span>Supplier bills due<% if (P.supplierDue) { %> (<%= P.supplierDue.count %>)<% } %></span><b class="num"><%= P.supplierDue ? inr.format(P.supplierDue.amount) : '–' %></b>
+                        </div>
+                        <div class="kpi-note">Deposits and advances on active receipts that go back when the receipt is cleared (less any rent still to come).</div>
+                    <% } else { %>
+                        <div class="kpi-value muted">Still being worked out</div>
+                        <div class="kpi-note">Refresh in a few seconds.</div>
+                    <% } %>
+                    <a class="more" href="/buyall">Purchases <i class="fa-solid fa-angle-right"></i></a>
                 </div>
             </section>
 
             <% if (totals.count === 0) { %>
                 <section class="card empty">
                     <div class="ic"><i class="fa-regular fa-folder-open"></i></div>
-                    <div style="font-weight: 600; color: var(--ink)">No money entries in this range</div>
-                    <div>Nothing was recorded between <%= fmtDay(startDate) %> and <%= fmtDay(endDate) %>. Try a longer range.</div>
+                    <div style="font-weight: 600; color: var(--ink)">No money entries in this period</div>
+                    <div>Nothing was recorded between <%= fmtDay(startDate) %> and <%= fmtDay(endDate) %>. Pick a longer period above.</div>
                 </section>
             <% } else { %>
 
+            <!-- ================= Analytics ================= -->
+            <div class="sect"><h2>Analytics</h2><span>Tap a bar or a highlight to see its entries below</span></div>
             <section class="grid">
-                <!-- Trend -->
-                <div class="card span-8">
+                <div class="card s8">
                     <div class="card-head">
-                        <div>
-                            <h2><%= bucketWord %> money in and out</h2>
-                            <p class="hint">Totals per <%= bucket %>. Tap or hover a bar for exact amounts.</p>
-                        </div>
+                        <div><h3><%= bucketWord %> money in vs money out</h3><p>Totals per <%= bucket %>.</p></div>
                     </div>
-                    <div class="chart-box" style="height: 380px"><canvas id="trendChart" role="img" aria-label="<%= bucketWord %> money in and money out"></canvas></div>
+                    <div class="chart-box" style="height: 400px"><canvas id="trendChart" role="img" aria-label="<%= bucketWord %> money in and money out"></canvas></div>
                     <details>
                         <summary><i class="fa-solid fa-table"></i> Show as table</summary>
+                        <div class="scroll-x">
                         <table class="dt">
                             <thead><tr><th><%= bucket.charAt(0).toUpperCase() + bucket.slice(1) %></th><th>In</th><th>Out</th><th>Net</th><th>Running</th></tr></thead>
                             <tbody>
@@ -515,72 +597,54 @@
                             </tbody>
                             <tfoot><tr><td>Total</td><td><%= inr.format(totals.in) %></td><td><%= inr.format(totals.out) %></td><td><%= money(net) %></td><td></td></tr></tfoot>
                         </table>
+                        </div>
                     </details>
                 </div>
 
-                <!-- Insights -->
-                <div class="card span-4">
-                    <div class="card-head"><div><h2>Highlights</h2><p class="hint">What stood out in this range</p></div></div>
-                    <ul class="insights">
-                        <% if (highlights.bestInDay) { %>
-                        <li><span class="ic"><i class="fa-solid fa-trophy"></i></span>
-                            <div><div class="t">Best day for money in</div><div class="s"><%= highlights.bestInDay.label %></div></div>
-                            <div class="v"><%= inr.format(highlights.bestInDay.amount) %></div></li>
-                        <% } %>
-                        <% if (highlights.bestOutDay) { %>
-                        <li><span class="ic"><i class="fa-solid fa-fire"></i></span>
-                            <div><div class="t">Biggest spending day</div><div class="s"><%= highlights.bestOutDay.label %></div></div>
-                            <div class="v"><%= inr.format(highlights.bestOutDay.amount) %></div></li>
-                        <% } %>
-                        <% if (highlights.bestNetDay && highlights.bestNetDay.amount > 0) { %>
-                        <li><span class="ic"><i class="fa-solid fa-arrow-trend-up"></i></span>
-                            <div><div class="t">Best net day</div><div class="s"><%= highlights.bestNetDay.label %></div></div>
-                            <div class="v"><%= money(highlights.bestNetDay.amount) %></div></li>
-                        <% } %>
-                        <% if (highlights.worstNetDay && highlights.worstNetDay.amount < 0) { %>
-                        <li><span class="ic"><i class="fa-solid fa-arrow-trend-down"></i></span>
-                            <div><div class="t">Worst net day</div><div class="s"><%= highlights.worstNetDay.label %></div></div>
-                            <div class="v"><%= money(highlights.worstNetDay.amount) %></div></li>
-                        <% } %>
+                <div class="card s4">
+                    <div class="card-head"><div><h3>Highlights</h3><p>What stood out in this period</p></div></div>
+                    <ul class="hl">
+                        <% const H = highlights; const hl = [
+                            H.bestInDay && ['fa-trophy', 'Best income day', H.bestInDay, inr.format(H.bestInDay.amount)],
+                            H.bestOutDay && ['fa-fire', 'Highest spending day', H.bestOutDay, inr.format(H.bestOutDay.amount)],
+                            H.bestNetDay && H.bestNetDay.amount > 0 && ['fa-arrow-trend-up', 'Best net cash flow day', H.bestNetDay, money(H.bestNetDay.amount)],
+                            H.worstNetDay && H.worstNetDay.amount < 0 && ['fa-arrow-trend-down', 'Worst net cash flow day', H.worstNetDay, money(H.worstNetDay.amount)],
+                            H.busiestDay && ['fa-bolt', 'Busiest day', H.busiestDay, H.busiestDay.count + ' entries']
+                        ].filter(Boolean); %>
+                        <% hl.forEach(function(h) { %>
+                        <li data-day="<%= h[2].key %>" tabindex="0" role="button" title="Show this day's entries">
+                            <span class="ic"><i class="fa-solid <%= h[0] %>"></i></span>
+                            <div><div class="t"><%= h[1] %></div><div class="s"><%= h[2].label %></div></div>
+                            <div class="v num"><%= h[3] %></div>
+                        </li>
+                        <% }); %>
                         <li><span class="ic"><i class="fa-solid fa-calendar-week"></i></span>
-                            <div><div class="t">Busiest day of the week</div><div class="s">Most money moved on <%= busiestWeekday.label %></div></div>
-                            <div class="v"><%= inr.format(busiestWeekday.in + busiestWeekday.out) %></div></li>
+                            <div><div class="t">Busiest weekday</div><div class="s">Most money moved on <%= busiestWeekday.label %></div></div>
+                            <div class="v num"><%= inr.format(busiestWeekday.in + busiestWeekday.out) %></div></li>
                         <% if (topInType) { %>
                         <li><span class="ic"><i class="fa-solid fa-sack-dollar"></i></span>
-                            <div><div class="t">Top source of money in</div><div class="s"><%= topInType.label %> · <%= share(topInType.in, totals.in) %> of in</div></div>
-                            <div class="v"><%= inr.format(topInType.in) %></div></li>
+                            <div><div class="t">Top source of income</div><div class="s"><%= topInType.label %> · <%= share(topInType.in, totals.in) %> of money in</div></div>
+                            <div class="v num"><%= inr.format(topInType.in) %></div></li>
                         <% } %>
-                        <% if (topOutType) { %>
+                        <% if (topSpend) { %>
                         <li><span class="ic"><i class="fa-solid fa-cart-shopping"></i></span>
-                            <div><div class="t">Top spending</div><div class="s"><%= topOutType.label %> · <%= share(topOutType.out, totals.out) %> of out</div></div>
-                            <div class="v"><%= inr.format(topOutType.out) %></div></li>
+                            <div><div class="t">Top spending category</div><div class="s"><%= topSpend.label %> · <%= share(topSpend.amount, totals.spend) %> of spending</div></div>
+                            <div class="v num"><%= inr.format(topSpend.amount) %></div></li>
                         <% } %>
                     </ul>
                 </div>
 
-                <!-- Running balance -->
-                <div class="card span-6">
-                    <div class="card-head">
-                        <div>
-                            <h2>Running net balance</h2>
-                            <p class="hint">Net cash added up from <%= fmtDay(startDate) %>. Above zero means more came in than went out so far.</p>
-                        </div>
-                    </div>
-                    <div class="chart-box" style="height: 260px"><canvas id="runningChart" role="img" aria-label="Running net balance over the range"></canvas></div>
+                <div class="card s6">
+                    <div class="card-head"><div><h3>Running net cash balance</h3><p>Net cash added up from <%= fmtDay(startDate) %> (starts at zero; no opening balance is recorded).</p></div></div>
+                    <div class="chart-box" style="height: 250px"><canvas id="runningChart" role="img" aria-label="Running net cash balance over the period"></canvas></div>
                 </div>
 
-                <!-- Weekday pattern -->
-                <div class="card span-6">
-                    <div class="card-head">
-                        <div>
-                            <h2>By day of the week</h2>
-                            <p class="hint">Total money in and out on each weekday.</p>
-                        </div>
-                    </div>
-                    <div class="chart-box" style="height: 260px"><canvas id="weekdayChart" role="img" aria-label="Money in and out by day of the week"></canvas></div>
+                <div class="card s6">
+                    <div class="card-head"><div><h3>Weekly pattern</h3><p>Money in and out on each day of the week, Monday to Sunday.</p></div></div>
+                    <div class="chart-box" style="height: 250px"><canvas id="weekdayChart" role="img" aria-label="Money in and out by day of the week"></canvas></div>
                     <details>
                         <summary><i class="fa-solid fa-table"></i> Show as table</summary>
-                        <table class="dt">
+                        <table class="dt" style="min-width: 0">
                             <thead><tr><th>Day</th><th>In</th><th>Out</th><th>Net</th></tr></thead>
                             <tbody>
                                 <% weekdays.forEach(function(w) { %>
@@ -591,81 +655,650 @@
                     </details>
                 </div>
 
-                <!-- Breakdowns -->
-                <% [['typeChart', 'By transaction type', byType, 'Type'], ['modeChart', 'By payment mode', byMode, 'Mode']].forEach(function(c) { %>
-                <div class="card span-6">
-                    <div class="card-head">
-                        <div>
-                            <h2><%= c[1] %></h2>
-                            <p class="hint">Money in and out for each <%= c[3].toLowerCase() %>, largest first.</p>
-                        </div>
-                    </div>
-                    <div class="chart-box chart-box--cats" style="height: <%= Math.max(200, c[2].length * 52 + 60) %>px">
-                        <canvas id="<%= c[0] %>" role="img" aria-label="Money in and out <%= c[1].toLowerCase() %>"></canvas>
-                    </div>
-                    <details>
-                        <summary><i class="fa-solid fa-table"></i> Show as table</summary>
-                        <table class="dt">
-                            <thead><tr><th><%= c[3] %></th><th>In</th><th>% of in</th><th>Out</th><th>% of out</th><th>Entries</th></tr></thead>
-                            <tbody>
-                                <% c[2].forEach(function(r) { %>
-                                <tr>
-                                    <td><%= r.label %></td>
-                                    <td><%= inr.format(r.in) %></td><td><%= share(r.in, totals.in) %></td>
-                                    <td><%= inr.format(r.out) %></td><td><%= share(r.out, totals.out) %></td>
-                                    <td><%= r.countIn + r.countOut %></td>
-                                </tr>
-                                <% }); %>
-                            </tbody>
-                        </table>
-                    </details>
-                </div>
-                <% }); %>
-
-                <!-- Largest transactions -->
-                <% [['Largest money in', largestIn, 'var(--series-in)'], ['Largest money out', largestOut, 'var(--series-out)']].forEach(function(c) { %>
-                <div class="card span-6">
-                    <div class="card-head">
-                        <div>
-                            <h2><span class="swatch" style="background: <%= c[2] %>; margin-right: 8px"></span><%= c[0] %></h2>
-                            <p class="hint">Top <%= c[1].length %> single entries in this range.</p>
-                        </div>
-                    </div>
-                    <% if (!c[1].length) { %>
-                        <p class="hint">No entries.</p>
+                <!-- Spending breakdown -->
+                <div class="card s4">
+                    <div class="card-head"><div><h3>Expense breakdown</h3><p>Spending by category (deposits returned are not spending).</p></div></div>
+                    <% if (!spendRows.length) { %>
+                        <p class="kpi-note">No spending recorded in this period.</p>
                     <% } else { %>
-                    <ul class="tx-list">
-                        <% c[1].forEach(function(t) { %>
-                        <li>
-                            <div class="tx-title" title="<%= t.comment %>"><%= t.comment || 'No comment' %></div>
-                            <div class="tx-amt"><%= inr.format(t.amount) %></div>
-                            <div class="tx-meta">
-                                <span><%= t.date %></span>
-                                <span class="chip"><%= t.type %></span>
-                                <span class="chip"><%= t.mode %></span>
-                            </div>
-                            <a class="tx-edit" href="/edit/<%= t.id %>" title="Edit entry"><i class="fa-solid fa-pen"></i></a>
-                        </li>
+                    <div class="donut-wrap">
+                        <canvas id="spendChart" role="img" aria-label="Spending by category"></canvas>
+                        <div class="donut-center"><div><b class="num"><%= inr.format(totals.spend) %></b><span>spending</span></div></div>
+                    </div>
+                    <ul class="legend-list">
+                        <% spendRows.forEach(function(r) { %>
+                        <li><span class="sw" style="background: <%= spendColor[r.label] || 'var(--d0)' %>"></span><span><%= r.label %></span><span class="pct"><%= share(r.amount, totals.spend) %></span><span class="amt num"><%= inr.format(r.amount) %></span></li>
                         <% }); %>
                     </ul>
                     <% } %>
+                    <% if (totals.depositsBack) { %><p class="foot-note">Not included: <%= inr.format(totals.depositsBack) %> of deposits returned on <%= totals.countDepositsBack %> cleared receipts.</p><% } %>
                 </div>
-                <% }); %>
+
+                <!-- Payment modes -->
+                <div class="card s4">
+                    <div class="card-head"><div><h3>Payment modes</h3><p>How money came in and went out.</p></div></div>
+                    <div class="chart-box" style="height: <%= Math.max(160, byMode.length * 56 + 50) %>px"><canvas id="modeChart" role="img" aria-label="Money in and out by payment mode"></canvas></div>
+                    <ul class="legend-list">
+                        <% byMode.forEach(function(r) { %>
+                        <li><span class="sw" style="background: var(--series-in)"></span><span><%= r.label %> in</span><span class="pct"><%= share(r.in, totals.in) %></span><span class="amt num"><%= inr.format(r.in) %></span></li>
+                        <% if (r.out) { %><li><span class="sw" style="background: var(--series-out)"></span><span><%= r.label %> out</span><span class="pct"><%= share(r.out, totals.out) %></span><span class="amt num"><%= inr.format(r.out) %></span></li><% } %>
+                        <% }); %>
+                    </ul>
+                </div>
+
+                <!-- This period vs previous -->
+                <div class="card s4">
+                    <div class="card-head"><div><h3>Compared with before</h3><p><%= compareLabel %></p></div></div>
+                    <table class="cmp">
+                        <% [
+                            ['Money in', totals.in, prev.in, true],
+                            ['Spending', totals.spend, prev.spend, false],
+                            ['Deposits returned', totals.depositsBack, prev.depositsBack, null],
+                            ['Entries', totals.count, prev.count, null, true]
+                        ].forEach(function(r) { var d = delta(r[1], r[2], r[3]); %>
+                        <tr><td class="lbl"><%= r[0] %></td>
+                            <td class="now num"><%= r[4] ? r[1].toLocaleString('en-IN') : inr.format(r[1]) %></td>
+                            <td class="was num"><%= r[4] ? r[2].toLocaleString('en-IN') : inr.format(r[2]) %></td>
+                            <td class="chg"><span class="delta <%= d.cls %>"><i class="fa-solid <%= d.icon %>"></i><%= d.text %></span></td></tr>
+                        <% }); %>
+                        <tr class="total"><td class="lbl">Net cash flow</td><td class="now num"><%= money(net) %></td><td class="was num"><%= money(prevNet) %></td>
+                            <td class="chg"><span class="delta <%= dNet.cls %>"><i class="fa-solid <%= dNet.icon %>"></i><%= dNet.text %></span></td></tr>
+                    </table>
+                    <p class="foot-note">Columns: this period · before · change.</p>
+                </div>
+
+                <!-- Twelve months -->
+                <div class="card s12">
+                    <div class="card-head">
+                        <div><h3>Monthly comparison</h3><p>Twelve months up to <%= months.length ? months[months.length - 1].label : '' %>. Tap a month to open it.</p></div>
+                    </div>
+                    <div class="chart-box" style="height: 300px"><canvas id="monthChart" role="img" aria-label="Money in, money out and net cash flow for the last twelve months"></canvas></div>
+                    <details>
+                        <summary><i class="fa-solid fa-table"></i> Show as table</summary>
+                        <div class="scroll-x">
+                        <table class="dt">
+                            <thead><tr><th>Month</th><th>Money in</th><th>Deposits returned</th><th>Spending</th><th>Net cash flow</th><th>Kept of in</th></tr></thead>
+                            <tbody>
+                                <% months.forEach(function(mr) { %>
+                                <tr><td><a class="link" href="/totalmoneychart?month=<%= mr.key %>"><%= mr.label %></a><%= mr.partial ? ' (so far)' : '' %></td><td><%= inr.format(mr.in) %></td><td><%= inr.format(mr.depositsBack) %></td><td><%= inr.format(mr.spend) %></td><td><%= money(mr.net) %></td><td><%= mr.in > 0 ? share(mr.net, mr.in) : '–' %></td></tr>
+                                <% }); %>
+                            </tbody>
+                        </table>
+                        </div>
+                    </details>
+                </div>
             </section>
             <% } %>
+
+            <!-- ================= Transactions ================= -->
+            <div class="sect" id="txs"><h2>Transactions</h2><span><%= periodLabel %></span></div>
+            <section class="grid">
+                <div class="card s12" id="txCard">
+                    <div class="tx-tools" role="search">
+                        <div class="search"><i class="fa-solid fa-magnifying-glass"></i><input class="field" id="fQ" type="search" placeholder="Search description, client, receipt, amount…" aria-label="Search transactions"></div>
+                        <div class="seg" role="group" aria-label="Money in or out">
+                            <button type="button" data-dir="" aria-pressed="true">All</button>
+                            <button type="button" data-dir="1" aria-pressed="false">In</button>
+                            <button type="button" data-dir="0" aria-pressed="false">Out</button>
+                        </div>
+                        <select class="field" id="fType" aria-label="Category"><option value="">All categories</option></select>
+                        <select class="field" id="fMode" aria-label="Payment mode"><option value="">All modes</option></select>
+                        <select class="field" id="fStatus" aria-label="Status">
+                            <option value="">Any status</option>
+                            <option value="received">Received</option>
+                            <option value="paid">Paid</option>
+                            <option value="deposit">Deposit returned</option>
+                            <option value="pending">Pending (not received)</option>
+                            <option value="edited">Edited</option>
+                            <option value="zero">Zero amount</option>
+                        </select>
+                        <input class="field" id="fWho" list="whoList" placeholder="Customer / worker" aria-label="Customer or worker" style="flex: 0 1 190px">
+                        <datalist id="whoList"></datalist>
+                        <select class="field" id="fBy" aria-label="Entered by"><option value="">Anyone</option></select>
+                        <input class="field" id="fFrom" type="date" min="<%= startDate %>" max="<%= endDate %>" aria-label="From date">
+                        <input class="field" id="fTo" type="date" min="<%= startDate %>" max="<%= endDate %>" aria-label="To date">
+                        <button type="button" class="btn btn-sm" id="fClear"><i class="fa-solid fa-xmark"></i> Clear</button>
+                    </div>
+
+                    <div class="tx-sum" id="txSum" aria-live="polite"></div>
+
+                    <div id="txState" class="tx-state">
+                        <div class="skel" style="width: 60%; margin: 0 auto 10px"></div>
+                        <div class="skel" style="width: 80%; margin: 0 auto 10px"></div>
+                        <div class="skel" style="width: 70%; margin: 0 auto"></div>
+                    </div>
+
+                    <div class="scroll-x" id="txWrap" hidden>
+                        <table class="tx">
+                            <thead><tr>
+                                <th><button type="button" data-sort="ts" aria-sort="descending">Date · ID <i class="fa-solid fa-sort-down"></i></button></th>
+                                <th>Description</th>
+                                <th><button type="button" data-sort="who">Customer / vendor <i class="fa-solid fa-sort"></i></button></th>
+                                <th><button type="button" data-sort="type">Category · mode <i class="fa-solid fa-sort"></i></button></th>
+                                <th class="r"><button type="button" data-sort="amt" title="Sort by size">Amount <i class="fa-solid fa-sort"></i></button></th>
+                                <th><button type="button" data-sort="by">Entered by <i class="fa-solid fa-sort"></i></button></th>
+                                <th>Status</th>
+                                <th><span class="sr-only" style="position:absolute;left:-9999px">Actions</span></th>
+                            </tr></thead>
+                            <tbody id="txBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="tx-pager" id="txPager" hidden>
+                        <label>Rows per page
+                            <select class="field" id="pgSize" style="height: 30px; margin-left: 6px">
+                                <option>25</option><option selected>50</option><option>100</option><option>250</option>
+                            </select>
+                        </label>
+                        <div class="pg">
+                            <span id="pgInfo"></span>
+                            <button type="button" class="btn btn-sm" id="pgPrev" aria-label="Previous page"><i class="fa-solid fa-chevron-left"></i></button>
+                            <button type="button" class="btn btn-sm" id="pgNext" aria-label="Next page"><i class="fa-solid fa-chevron-right"></i></button>
+                            <button type="button" class="btn btn-sm" id="exportFiltered" title="Download the rows that match the filters"><i class="fa-solid fa-download"></i> Export these</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <% if (totals.count > 0) { %>
+            <!-- ================= Customers, staff, people ================= -->
+            <div class="sect"><h2>Customers &amp; people</h2><span>Who the money came from and went to</span></div>
+            <section class="grid">
+                <div class="card s8">
+                    <div class="card-head"><div><h3>Customers who paid</h3><p>Money from each client through their receipts and sale bills · <%= clientCount %> client<%= clientCount === 1 ? '' : 's' %> in this period.</p></div></div>
+                    <% if (!topClients.length) { %>
+                        <p class="kpi-note">No money in this period is linked to a receipt or sale bill.</p>
+                    <% } else { %>
+                    <div class="scroll-x">
+                    <table class="dt">
+                        <thead><tr><th>Customer</th><th>Receipts</th><th>Money in</th><th>% of in</th><th>Paid back</th><th>Last payment</th></tr></thead>
+                        <tbody>
+                            <% topClients.forEach(function(c) { %>
+                            <tr>
+                                <td><button type="button" class="who-btn" data-who="<%= c.label %>" title="Show this customer's entries"><%= c.label %></button></td>
+                                <td class="wrap"><% c.receipts.forEach(function(r) { %><a class="link" href="/print3/<%= r.id %>" title="Open receipt"><%= r.no || 'receipt' %></a><% }); %><% if (c.receiptCount > c.receipts.length) { %><span class="m-none">+<%= c.receiptCount - c.receipts.length %></span><% } %></td>
+                                <td><%= inr.format(c.in) %></td>
+                                <td><%= share(c.in, totals.in) %></td>
+                                <td><%= c.out ? inr.format(c.out) : '–' %></td>
+                                <td><%= c.last %></td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                        <tfoot>
+                            <% if (otherClients.n) { %><tr><td colspan="2"><%= otherClients.n %> more client<%= otherClients.n === 1 ? '' : 's' %></td><td><%= inr.format(otherClients.in) %></td><td><%= share(otherClients.in, totals.in) %></td><td><%= otherClients.out ? inr.format(otherClients.out) : '–' %></td><td></td></tr><% } %>
+                            <% if (unlinkedIn.count) { %><tr><td colspan="2" style="font-weight: 500">Not linked to a client (<%= unlinkedIn.count %> entries)</td><td><%= inr.format(unlinkedIn.amount) %></td><td><%= share(unlinkedIn.amount, totals.in) %></td><td></td><td></td></tr><% } %>
+                        </tfoot>
+                    </table>
+                    </div>
+                    <% } %>
+                </div>
+
+                <div class="card s4">
+                    <div class="card-head"><div><h3>Entered by</h3><p>Who recorded the money in this period.</p></div></div>
+                    <div class="scroll-x">
+                    <table class="dt">
+                        <thead><tr><th>Person</th><th>In</th><th>Out</th><th>Entries</th></tr></thead>
+                        <tbody>
+                            <% byUser.forEach(function(u) { %>
+                            <tr><td><%= u.label %></td><td><%= inr.format(u.in) %></td><td><%= inr.format(u.out) %></td><td><%= u.countIn + u.countOut %></td></tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p class="foot-note">"Not recorded" = older entries made before the app noted who entered money.</p>
+                </div>
+
+                <div class="card s12">
+                    <div class="card-head"><div><h3>Category by payment mode</h3><p>Each category split by mode: <span style="color: var(--good); font-weight: 600">in</span> and <span style="color: var(--bad); font-weight: 600">out</span>.</p></div></div>
+                    <div class="scroll-x">
+                    <table class="dt">
+                        <thead><tr><th>Category</th><% modeOrder.forEach(function(md) { %><th><%= md %></th><% }); %><th>Total</th><th><%= compareShort %> (in / out)</th></tr></thead>
+                        <tbody>
+                            <% byType.forEach(function(t) { var row = typeMode[t.label] || {}; var p = prevByType[t.label] || { in: 0, out: 0 };
+                                 var di = delta(t.in, p.in, true), dTo = delta(t.out, p.out, t.label === 'Rent' ? null : false); %>
+                            <tr>
+                                <td><%= t.label %></td>
+                                <% modeOrder.forEach(function(md) { var cell = row[md]; %>
+                                <td><% if (cell && cell.in) { %><div class="m-in"><%= inr.format(cell.in) %></div><% } %><% if (cell && cell.out) { %><div class="m-out"><%= inr.format(cell.out) %></div><% } %><% if (!cell) { %><span class="m-none">–</span><% } %></td>
+                                <% }); %>
+                                <td><% if (t.in) { %><div class="m-in"><%= inr.format(t.in) %></div><% } %><% if (t.out) { %><div class="m-out"><%= inr.format(t.out) %></div><% } %></td>
+                                <td><% if (t.in || p.in) { %><div><span class="delta <%= di.cls %>" title="Before: <%= inr.format(p.in) %>"><i class="fa-solid <%= di.icon %>"></i><%= di.text %></span></div><% } %><% if (t.out || p.out) { %><div style="margin-top: 4px"><span class="delta <%= dTo.cls %>" title="Before: <%= inr.format(p.out) %>"><i class="fa-solid <%= dTo.icon %>"></i><%= dTo.text %></span></div><% } %></td>
+                            </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                    </div>
+                    <p class="foot-note">Out under "Rent" is deposits returned when receipts are cleared.</p>
+                </div>
+
+                <% if (workers.length) { %>
+                <div class="card s12">
+                    <div class="card-head"><div><h3>Staff &amp; labour payments by worker</h3><p>Payments made from the labour page in this period.</p></div></div>
+                    <div class="scroll-x">
+                    <table class="dt">
+                        <thead><tr><th>Worker</th><th>Advance</th><th>Salary</th><th>Bonus</th><th>Other</th><th>Total paid</th><th>Given back</th><th>Entries</th></tr></thead>
+                        <tbody>
+                            <% workers.forEach(function(w) { %>
+                            <tr><td><%= w.label %></td><td><%= w.advance ? inr.format(w.advance) : '–' %></td><td><%= w.salary ? inr.format(w.salary) : '–' %></td><td><%= w.bonus ? inr.format(w.bonus) : '–' %></td><td><%= w.other ? inr.format(w.other) : '–' %></td><td><strong><%= inr.format(w.total) %></strong></td><td><%= w.in ? inr.format(w.in) : '–' %></td><td><%= w.count %></td></tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                    </div>
+                </div>
+                <% } %>
+            </section>
+            <% } %>
+
+            <!-- ================= Other money pages ================= -->
+            <div class="sect"><h2>More money pages</h2><span>Existing pages for customers, cash, staff and suppliers</span></div>
+            <nav class="links" aria-label="More money pages">
+                <a href="/itemsummary#collect"><span class="ic"><i class="fa-solid fa-hand-holding-dollar"></i></span><div><b>Customers &amp; outstanding</b><span>Who owes what, follow-ups, forgotten receipts</span></div></a>
+                <a href="/cash"><span class="ic"><i class="fa-solid fa-wallet"></i></span><div><b>Cash with people</b><span>Cash held, handovers to people and to the bank, counts</span></div></a>
+                <a href="/labouraccount"><span class="ic"><i class="fa-solid fa-people-group"></i></span><div><b>Staff &amp; labour</b><span>Advances, salary and bonus per worker</span></div></a>
+                <a href="/buyall"><span class="ic"><i class="fa-solid fa-truck-ramp-box"></i></span><div><b>Suppliers &amp; purchases</b><span>Purchase bills, amounts paid and due</span></div></a>
+                <a href="/bills"><span class="ic"><i class="fa-solid fa-file-invoice"></i></span><div><b>Saved GST bills</b><span>Finalised GST bills by month</span></div></a>
+                <a href="<%= entriesHref %>"><span class="ic"><i class="fa-solid fa-table-list"></i></span><div><b>Money database</b><span>Every entry of this period, with delete</span></div></a>
+            </nav>
         </div>
     </main>
 
-    <script id="cash-data" type="application/json"><%- JSON.stringify({ trend, weekdays, byType, byMode, hasData: totals.count > 0 }).replace(/</g, '\\u003c') %></script>
-    <script>
-        window.addEventListener('DOMContentLoaded', function () {
-            if (!window.Chart) return; // chart library failed to load; numbers and tables still work
+    <!-- Entry details -->
+    <dialog class="cf-dialog" id="dlgView" aria-labelledby="dlgViewTitle">
+        <div class="dh"><h4 id="dlgViewTitle">Transaction</h4><button type="button" class="x" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+        <div class="db"><dl id="dlgViewBody"></dl></div>
+        <div class="df"><button type="button" class="btn" data-close>Close</button><button type="button" class="btn btn-primary" id="dlgViewEdit"><i class="fa-solid fa-pen"></i> Edit</button></div>
+    </dialog>
 
-            const data = JSON.parse(document.getElementById('cash-data').textContent);
-            const root = document.querySelector('.cash');
-            const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
-            const money = n => (n < 0 ? '−' : '') + inr.format(Math.abs(n));
-            // Axis labels in K / L / Cr (browsers disagree on Indian compact notation)
+    <!-- Edit entry (same save as the dashboard: /editmoney) -->
+    <dialog class="cf-dialog" id="dlgEdit" aria-labelledby="dlgEditTitle">
+        <form id="editForm" method="dialog">
+            <div class="dh"><h4 id="dlgEditTitle">Edit transaction</h4><button type="button" class="x" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+            <div class="db">
+                <label for="eAmount">Amount (₹)</label>
+                <input class="field" id="eAmount" type="number" step="0.01" min="0" required inputmode="decimal">
+                <label for="eType">Category</label>
+                <select class="field" id="eType" required>
+                    <option value="">Choose a category</option>
+                    <option>Rent</option><option>Business Sale</option><option>Staff &amp; Labour Payments</option><option>Material Buy</option><option>Other</option>
+                </select>
+                <label for="eMode">Payment mode</label>
+                <select class="field" id="eMode" required>
+                    <option value="cash">Cash</option><option value="paytm">Paytm</option><option value="pending">Pending (not received)</option>
+                </select>
+                <label for="eComment">Description</label>
+                <input class="field" id="eComment" type="text" maxlength="200">
+                <div class="hint">Saving marks the description with "(E)" so everyone can see it was edited. Date, direction and receipt link stay the same.</div>
+                <div class="err" id="eErr" hidden></div>
+            </div>
+            <div class="df"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary" id="eSave">Save changes</button></div>
+        </form>
+    </dialog>
+
+    <script id="cash-data" type="application/json"><%- JSON.stringify({
+        trend, weekdays, byMode, spendRows, months, bucket, startDate, endDate,
+        hasData: totals.count > 0
+    }).replace(/</g, '\\u003c') %></script>
+    <script>
+    (function () {
+        const data = JSON.parse(document.getElementById('cash-data').textContent);
+        const root = document.getElementById('cf');
+        const inr0 = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+        const inr2 = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        const money = n => (n < 0 ? '−' : '') + inr0.format(Math.abs(n));
+        const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+        /* =========================================================
+           Transactions: loaded once (when scrolled near, or for export),
+           then searched, filtered, sorted and paged here.
+           ========================================================= */
+        const T = { rows: null, loading: null, view: [], page: 0, size: 50, sort: { key: 'ts', dir: -1 }, f: { q: '', dir: '', type: '', mode: '', status: '', who: '', by: '', from: '', to: '' } };
+        const $ = id => document.getElementById(id);
+        const modeNames = { cash: 'Cash', paytm: 'Paytm', upi: 'UPI', bank: 'Bank', cheque: 'Cheque', pending: 'Pending' };
+        const modeName = m => m ? (modeNames[m] || m.charAt(0).toUpperCase() + m.slice(1)) : 'Not set';
+        const dayKey = ts => new Date(ts).toISOString().slice(0, 10);
+        const dFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+        const tFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' });
+        const enteredFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+        function statusOf(r) {
+            if (r.flags & 2) return { key: 'pending', label: 'Pending', cls: 'warn', icon: 'fa-clock', tip: 'Recorded but not received. Not counted in totals.' };
+            if (!r.amount) return { key: 'zero', label: 'Zero amount', cls: '', icon: 'fa-circle', tip: 'Entry with no amount' };
+            if (r.flags & 4) return { key: 'deposit', label: 'Deposit returned', cls: 'info', icon: 'fa-rotate-left', tip: 'Security deposit returned when the receipt was cleared' };
+            return r.dir ? { key: 'received', label: 'Received', cls: 'good', icon: 'fa-check', tip: 'Money received' }
+                         : { key: 'paid', label: 'Paid', cls: 'out', icon: 'fa-arrow-up', tip: 'Money paid out' };
+        }
+
+        function decode(j) {
+            return j.rows.map(a => {
+                const r = { id: a[0], ts: a[1], dir: a[2], amount: a[3], type: j.types[a[4]] || '', modeKey: j.modes[a[5]] || '',
+                    who: j.who[a[6]] || '', by: j.users[a[7]] || '', comment: a[8], receiptId: a[9], receiptNo: a[10], flags: a[11],
+                    enteredAt: a[12], labourKind: a[13] };
+                finish(r);
+                return r;
+            });
+        }
+        function finish(r) {
+            r.mode = modeName(r.modeKey);
+            r.day = dayKey(r.ts);
+            r.status = statusOf(r);
+            r.short = r.id.slice(-6).toUpperCase();
+            r.hay = [r.short, r.comment, r.who, r.receiptNo, r.type, r.mode, r.by, r.amount, r.status.label].join(' ').toLowerCase();
+        }
+
+        function load() {
+            if (T.rows) return Promise.resolve(T.rows);
+            if (T.loading) return T.loading;
+            showState('loading');
+            T.loading = fetch('/totalmoneychart/entries?start=' + data.startDate + '&end=' + data.endDate, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                .then(j => { T.rows = decode(j); fillFilters(); apply(); return T.rows; })
+                .catch(err => { T.loading = null; showState('error'); throw err; });
+            return T.loading;
+        }
+
+        function showState(kind) {
+            const st = $('txState');
+            $('txWrap').hidden = kind !== 'table';
+            $('txPager').hidden = kind !== 'table';
+            st.hidden = kind === 'table';
+            if (kind === 'loading') st.innerHTML = '<div class="skel" style="width:60%;margin:0 auto 10px"></div><div class="skel" style="width:80%;margin:0 auto 10px"></div><div class="skel" style="width:70%;margin:0 auto"></div>';
+            if (kind === 'error') st.innerHTML = '<div class="ic"><i class="fa-solid fa-triangle-exclamation"></i></div><b>Could not load the transactions</b>Check the connection and try again.<div style="margin-top:12px"><button type="button" class="btn" id="txRetry">Try again</button></div>';
+            if (kind === 'empty') st.innerHTML = '<div class="ic"><i class="fa-regular fa-folder-open"></i></div><b>No transactions match</b>' + (T.rows && T.rows.length ? 'Try clearing a filter.' : 'Nothing was recorded in this period.');
+        }
+
+        function fillFilters() {
+            const uniq = key => [...new Set(T.rows.map(r => r[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+            const opts = (sel, values) => { sel.insertAdjacentHTML('beforeend', values.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('')); };
+            const types = uniq('type'); if (T.rows.some(r => !r.type)) types.push('Not set');
+            opts($('fType'), types);
+            opts($('fMode'), uniq('mode'));
+            opts($('fBy'), uniq('by').concat(T.rows.some(r => !r.by) ? ['Not recorded'] : []));
+            $('whoList').innerHTML = uniq('who').map(v => '<option value="' + esc(v) + '">').join('');
+        }
+
+        function apply() {
+            const f = T.f, q = f.q.trim().toLowerCase();
+            const terms = q ? q.split(/\s+/) : [];
+            const whoQ = f.who.trim().toLowerCase();
+            T.view = T.rows.filter(r =>
+                (f.dir === '' || String(r.dir) === f.dir) &&
+                (!f.type || (f.type === 'Not set' ? !r.type : r.type === f.type)) &&
+                (!f.mode || r.mode === f.mode) &&
+                (!f.by || (f.by === 'Not recorded' ? !r.by : r.by === f.by)) &&
+                (!f.status || (f.status === 'edited' ? (r.flags & 1) : r.status.key === f.status)) &&
+                (!whoQ || r.who.toLowerCase().includes(whoQ)) &&
+                (!f.from || r.day >= f.from) && (!f.to || r.day <= f.to) &&
+                terms.every(t => r.hay.includes(t)));
+            const k = T.sort.key, d = T.sort.dir;
+            const val = r => k === 'amt' ? r.amount : k === 'ts' ? r.ts : String(r[k] || '').toLowerCase();
+            T.view.sort((a, b) => { const x = val(a), y = val(b); return ((x > y) - (x < y)) * d || b.ts - a.ts; });
+            T.page = 0;
+            render();
+        }
+
+        function render() {
+            const v = T.view;
+            let tin = 0, tout = 0, pend = 0;
+            for (const r of v) { if (r.flags & 2) pend += r.amount; else if (r.dir) tin += r.amount; else tout += r.amount; }
+            const chips = [];
+            const f = T.f;
+            const chip = (k, label) => chips.push('<button type="button" class="fchip" data-clear="' + k + '">' + esc(label) + ' <i class="fa-solid fa-xmark"></i></button>');
+            if (f.dir) chip('dir', f.dir === '1' ? 'Money in' : 'Money out');
+            if (f.type) chip('type', f.type);
+            if (f.mode) chip('mode', f.mode);
+            if (f.status) chip('status', $('fStatus').selectedOptions[0].textContent);
+            if (f.who) chip('who', f.who);
+            if (f.by) chip('by', 'By ' + f.by);
+            if (f.from || f.to) chip('date', (f.from ? dFmt.format(new Date(f.from)) : '…') + ' – ' + (f.to ? dFmt.format(new Date(f.to)) : '…'));
+            if (f.q) chip('q', '“' + f.q + '”');
+            $('txSum').innerHTML = '<span><b>' + v.length.toLocaleString('en-IN') + '</b> of ' + T.rows.length.toLocaleString('en-IN') + ' entries</span>'
+                + '<span>In <b>' + money(tin) + '</b></span><span>Out <b>' + money(tout) + '</b></span><span>Net <b>' + money(tin - tout) + '</b></span>'
+                + (pend ? '<span>Pending <b>' + money(pend) + '</b> (not counted)</span>' : '')
+                + '<span class="chips">' + chips.join('') + '</span>';
+
+            if (!v.length) { showState('empty'); return; }
+            showState('table');
+            const pages = Math.max(1, Math.ceil(v.length / T.size));
+            if (T.page >= pages) T.page = pages - 1;
+            const from = T.page * T.size, slice = v.slice(from, from + T.size);
+            $('txBody').innerHTML = slice.map(row).join('');
+            $('pgInfo').textContent = (from + 1).toLocaleString('en-IN') + '–' + (from + slice.length).toLocaleString('en-IN') + ' of ' + v.length.toLocaleString('en-IN');
+            $('pgPrev').disabled = T.page === 0;
+            $('pgNext').disabled = T.page >= pages - 1;
+        }
+
+        function row(r) {
+            const d = new Date(r.ts);
+            const who = r.receiptId
+                ? '<a href="/print3/' + esc(r.receiptId) + '" title="Open receipt ' + esc(r.receiptNo) + '">' + esc(r.who || 'Receipt') + '</a>' + (r.receiptNo ? ' <span class="muted">· ' + esc(r.receiptNo) + '</span>' : '')
+                : (r.who ? esc(r.who) : '<span class="muted">–</span>');
+            const amtCls = r.flags & 2 ? 'pend' : r.dir ? 'in' : 'out';
+            const sign = r.flags & 2 ? '' : r.dir ? '+' : '−';
+            return '<tr data-id="' + r.id + '">'
+                + '<td class="date c-date">' + dFmt.format(d) + '<small>' + tFmt.format(d) + ' · <span class="id" title="' + r.id + '">#' + r.short + '</span></small></td>'
+                + '<td class="desc c-desc"><div title="' + esc(r.comment) + '">' + (r.comment ? esc(r.comment) : '<span class="muted">No description</span>') + '</div></td>'
+                + '<td class="who c-who">' + who + '</td>'
+                + '<td class="c-type"><span class="tag">' + esc(r.type || 'Not set') + '</span><small class="mode">' + esc(r.mode) + '</small></td>'
+                + '<td class="amt c-amt num ' + amtCls + '">' + sign + inr2.format(r.amount) + '</td>'
+                + '<td class="c-by">' + (r.by ? esc(r.by) : '<span class="muted">Not recorded</span>') + '</td>'
+                + '<td class="c-status"><span class="tag ' + r.status.cls + '" title="' + esc(r.status.tip) + '"><i class="fa-solid ' + r.status.icon + '"></i>' + r.status.label + '</span>' + (r.flags & 1 ? '<span class="tag edit" title="Edited after it was entered">Edited</span>' : '') + '</td>'
+                + '<td class="c-act r"><button type="button" class="kebab" data-menu="' + r.id + '" aria-label="Actions" aria-haspopup="menu"><i class="fa-solid fa-ellipsis-vertical"></i></button></td>'
+                + '</tr>';
+        }
+
+        // ---------- Filter controls ----------
+        let qTimer;
+        $('fQ').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { T.f.q = e.target.value; if (T.rows) apply(); }, 150); });
+        document.querySelectorAll('.tx-tools .seg button').forEach(b => b.addEventListener('click', () => setDir(b.dataset.dir)));
+        function setDir(v) {
+            T.f.dir = v;
+            document.querySelectorAll('.tx-tools .seg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.dir === v)));
+            if (T.rows) apply();
+        }
+        [['fType', 'type'], ['fMode', 'mode'], ['fStatus', 'status'], ['fBy', 'by'], ['fFrom', 'from'], ['fTo', 'to']].forEach(([id, k]) =>
+            $(id).addEventListener('change', e => { T.f[k] = e.target.value; if (T.rows) apply(); }));
+        $('fWho').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { T.f.who = e.target.value; if (T.rows) apply(); }, 150); });
+        $('fClear').addEventListener('click', () => clearFilters());
+        function clearFilters(keep) {
+            T.f = Object.assign({ q: '', dir: '', type: '', mode: '', status: '', who: '', by: '', from: '', to: '' }, keep || {});
+            $('fQ').value = T.f.q; $('fType').value = T.f.type; $('fMode').value = T.f.mode; $('fStatus').value = T.f.status;
+            $('fWho').value = T.f.who; $('fBy').value = T.f.by; $('fFrom').value = T.f.from; $('fTo').value = T.f.to;
+            setDir(T.f.dir);
+        }
+        $('txSum').addEventListener('click', e => {
+            const b = e.target.closest('[data-clear]'); if (!b) return;
+            const k = b.dataset.clear;
+            if (k === 'dir') return setDir('');
+            if (k === 'date') { T.f.from = T.f.to = ''; $('fFrom').value = $('fTo').value = ''; }
+            else { T.f[k] = ''; const map = { type: 'fType', mode: 'fMode', status: 'fStatus', who: 'fWho', by: 'fBy', q: 'fQ' }; $(map[k]).value = ''; }
+            apply();
+        });
+        $('pgSize').addEventListener('change', e => { T.size = Number(e.target.value) || 50; T.page = 0; render(); });
+        $('pgPrev').addEventListener('click', () => { if (T.page > 0) { T.page--; render(); $('txs').scrollIntoView({ block: 'start' }); } });
+        $('pgNext').addEventListener('click', () => { T.page++; render(); $('txs').scrollIntoView({ block: 'start' }); });
+        $('txState').addEventListener('click', e => { if (e.target.id === 'txRetry') load().catch(() => {}); });
+
+        document.querySelectorAll('.tx thead button[data-sort]').forEach(b => b.addEventListener('click', () => {
+            const k = b.dataset.sort;
+            T.sort = { key: k, dir: T.sort.key === k ? -T.sort.dir : (k === 'ts' || k === 'amt' ? -1 : 1) };
+            document.querySelectorAll('.tx thead button[data-sort]').forEach(x => {
+                const on = x === b;
+                if (on) x.setAttribute('aria-sort', T.sort.dir > 0 ? 'ascending' : 'descending'); else x.removeAttribute('aria-sort');
+                x.querySelector('i').className = 'fa-solid ' + (on ? (T.sort.dir > 0 ? 'fa-sort-up' : 'fa-sort-down') : 'fa-sort');
+            });
+            if (T.rows) apply();
+        }));
+
+        // Jump to the table with a filter (from charts, highlights, customers)
+        function focusTable(filters) {
+            clearFilters(filters);
+            $('txs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            load().then(apply).catch(() => {});
+        }
+        window.cfFocusTable = focusTable;
+        document.querySelectorAll('.hl li[data-day]').forEach(li => {
+            const go = () => focusTable({ from: li.dataset.day, to: li.dataset.day });
+            li.addEventListener('click', go);
+            li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+        });
+        document.querySelectorAll('[data-who]').forEach(b => b.addEventListener('click', () => focusTable({ who: b.dataset.who.replace(/ \(sale\)$/, '') })));
+
+        // Load the rows when the table comes near the screen
+        if ('IntersectionObserver' in window) {
+            const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); load().catch(() => {}); } }, { rootMargin: '800px 0px' });
+            io.observe($('txCard'));
+        } else load().catch(() => {});
+
+        // ---------- Row actions ----------
+        let menu = null;
+        function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+        const byId = id => T.rows && T.rows.find(r => r.id === id);
+        $('txBody').addEventListener('click', e => {
+            const b = e.target.closest('[data-menu]');
+            if (!b) return;
+            e.stopPropagation();
+            const r = byId(b.dataset.menu); if (!r) return;
+            closeMenu();
+            menu = document.createElement('div');
+            menu.className = 'cf-menu';
+            menu.setAttribute('role', 'menu');
+            menu.innerHTML = '<button type="button" role="menuitem" data-act="view"><i class="fa-regular fa-eye"></i>View details</button>'
+                + '<button type="button" role="menuitem" data-act="edit"><i class="fa-solid fa-pen"></i>Edit</button>'
+                + (r.receiptId ? '<a role="menuitem" href="/print3/' + esc(r.receiptId) + '"><i class="fa-solid fa-receipt"></i>Open receipt ' + esc(r.receiptNo) + '</a>' : '')
+                + '<button type="button" role="menuitem" data-act="copy"><i class="fa-regular fa-copy"></i>Copy ID</button>';
+            copyTheme(menu);
+            document.body.appendChild(menu);
+            const rect = b.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
+            menu.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, rect.right - mw)) + 'px';
+            menu.style.top = (rect.bottom + mh + 8 > window.innerHeight ? rect.top - mh - 4 : rect.bottom + 4) + 'px';
+            menu.addEventListener('click', ev => {
+                const a = ev.target.closest('[data-act]'); if (!a) return;
+                closeMenu();
+                if (a.dataset.act === 'view') openView(r);
+                if (a.dataset.act === 'edit') openEdit(r);
+                if (a.dataset.act === 'copy') { (navigator.clipboard ? navigator.clipboard.writeText(r.id) : Promise.reject()).then(() => toast('ID copied'), () => toast(r.id)); }
+            });
+            const first = menu.querySelector('button, a'); if (first) first.focus();
+        });
+        document.addEventListener('click', e => { if (menu && !menu.contains(e.target)) closeMenu(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+        document.querySelector('main.table').addEventListener('scroll', closeMenu, { passive: true });
+
+        // Dialogs sit in the top layer, outside .cf, so they get the theme colours copied over
+        function copyTheme(el) {
+            const css = getComputedStyle(root);
+            ['--surface', '--surface-2', '--surface-3', '--border', '--ink', '--ink-2', '--ink-3', '--accent', '--accent-soft', '--bad'].forEach(v => el.style.setProperty(v, css.getPropertyValue(v)));
+        }
+        document.querySelectorAll('.cf-dialog').forEach(d => d.addEventListener('click', e => {
+            if (e.target === d || e.target.closest('[data-close]')) d.close();
+        }));
+
+        let viewing = null;
+        function openView(r) {
+            viewing = r;
+            const dlg = $('dlgView'); copyTheme(dlg);
+            const d = new Date(r.ts);
+            const rows = [
+                ['ID', '<span style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px">' + esc(r.id) + '</span>'],
+                ['Date', dFmt.format(d) + ', ' + tFmt.format(d)],
+                ['Direction', r.dir ? 'Money in' : 'Money out'],
+                ['Amount', inr2.format(r.amount)],
+                ['Category', esc(r.type || 'Not set')],
+                ['Payment mode', esc(r.mode)],
+                ['Status', esc(r.status.label) + (r.flags & 1 ? ' · edited' : '') + '<div style="font-weight:400;color:var(--ink-2);font-size:12.5px">' + esc(r.status.tip) + '</div>'],
+                ['Customer / worker', r.who ? esc(r.who) + (r.labourKind ? ' · ' + esc(r.labourKind) : '') : '–'],
+                ['Receipt', r.receiptId ? '<a href="/print3/' + esc(r.receiptId) + '">' + esc(r.receiptNo || 'Open receipt') + '</a>' : '–'],
+                ['Description', r.comment ? esc(r.comment) : '–'],
+                ['Entered by', r.by ? esc(r.by) : 'Not recorded'],
+                ['Entered on', r.enteredAt ? enteredFmt.format(new Date(r.enteredAt)) : '–']
+            ];
+            $('dlgViewBody').innerHTML = rows.map(x => '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>').join('');
+            dlg.showModal();
+        }
+        $('dlgViewEdit').addEventListener('click', () => { $('dlgView').close(); if (viewing) openEdit(viewing); });
+
+        let editing = null;
+        function openEdit(r) {
+            editing = r;
+            const dlg = $('dlgEdit'); copyTheme(dlg);
+            $('eAmount').value = r.amount;
+            $('eType').value = r.type || '';
+            const modeSel = $('eMode');
+            if (![...modeSel.options].some(o => o.value === r.modeKey) && r.modeKey) modeSel.add(new Option(r.mode, r.modeKey));
+            modeSel.value = r.modeKey || 'cash';
+            $('eComment').value = r.comment || '';
+            $('eErr').hidden = true;
+            $('eSave').disabled = false;
+            dlg.showModal();
+            $('eAmount').focus();
+        }
+        $('editForm').addEventListener('submit', e => {
+            e.preventDefault();
+            if (!editing) return;
+            const amount = Number($('eAmount').value);
+            if (!Number.isFinite(amount) || amount < 0) return showErr('Please enter a valid amount.');
+            if (!$('eType').value) return showErr('Please choose a category.');
+            $('eSave').disabled = true;
+            fetch('/editmoney/' + encodeURIComponent(editing.id), {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ amount: amount, comment: $('eComment').value, modeofpayment: $('eMode').value, transactionType: $('eType').value })
+            })
+                .then(r => { if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error(r.status === 404 ? 'This entry no longer exists.' : 'Could not save. Are you still logged in?'); return r.json(); })
+                .then(u => {
+                    const r = editing;
+                    r.amount = Number(u.amount) || 0;
+                    r.comment = u.comment || '';
+                    r.type = u.transactionType || '';
+                    r.modeKey = String(u.modeofpayment || '').toLowerCase();
+                    r.flags = (r.flags & ~(1 | 2 | 4)) | (/\(E\)\s*$/.test(r.comment) ? 1 : 0) | (r.modeKey === 'pending' ? 2 : 0) | (!r.dir && r.type === 'Rent' && r.modeKey !== 'pending' ? 4 : 0);
+                    finish(r);
+                    $('dlgEdit').close();
+                    render();
+                    toast('Saved. Charts and totals update when you reload.', true);
+                })
+                .catch(err => { $('eSave').disabled = false; showErr(err.message); });
+        });
+        function showErr(msg) { $('eErr').textContent = msg; $('eErr').hidden = false; }
+
+        let toastTimer;
+        function toast(msg, withReload) {
+            document.querySelectorAll('.cf-toast').forEach(t => t.remove());
+            const t = document.createElement('div');
+            t.className = 'cf-toast'; t.setAttribute('role', 'status');
+            t.innerHTML = esc(msg) + (withReload ? '<a href="#" onclick="location.reload();return false">Reload</a>' : '');
+            document.body.appendChild(t);
+            clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 6000);
+        }
+
+        // ---------- Export (CSV opens in Excel / Google Sheets) ----------
+        function exportCsv(rows, name) {
+            const q = v => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+            const head = ['ID', 'Date', 'Time', 'Direction', 'Amount', 'Category', 'Payment mode', 'Customer / worker', 'Receipt', 'Description', 'Entered by', 'Status', 'Edited', 'Counted in totals'];
+            const lines = [head.join(',')].concat(rows.map(r => {
+                const d = new Date(r.ts);
+                return [r.id, d.toISOString().slice(0, 10), tFmt.format(d), r.dir ? 'In' : 'Out', r.amount, r.type || 'Not set', r.mode, r.who, r.receiptNo, r.comment, r.by || 'Not recorded', r.status.label, r.flags & 1 ? 'Yes' : '', r.flags & 2 ? 'No' : 'Yes'].map(q).join(',');
+            }));
+            const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob); a.download = name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        }
+        $('exportBtn').addEventListener('click', () => {
+            const b = $('exportBtn'); b.disabled = true;
+            load().then(rows => exportCsv(rows, 'cash-flow-' + data.startDate + '-to-' + data.endDate + '.csv'))
+                .catch(() => toast('Could not load the entries to export. Please try again.'))
+                .finally(() => { b.disabled = false; });
+        });
+        $('exportFiltered').addEventListener('click', () => { if (T.view.length) exportCsv(T.view, 'cash-flow-filtered-' + data.startDate + '-to-' + data.endDate + '.csv'); });
+
+        /* =========================================================
+           Charts
+           ========================================================= */
+        window.addEventListener('DOMContentLoaded', function () {
+            if (!window.Chart) return; // chart library failed to load; numbers, tables and transactions still work
+
             const axisMoney = n => {
                 const a = Math.abs(n), sign = n < 0 ? '−₹' : '₹';
                 const fmt = (x, s) => sign + (+x.toFixed(1)) + s;
@@ -674,185 +1307,181 @@
                 if (a >= 1e3) return fmt(a / 1e3, 'K');
                 return sign + a;
             };
-
             let charts = [];
 
             function build() {
                 charts.forEach(c => c.destroy());
                 charts = [];
-
                 const css = getComputedStyle(root);
                 const v = name => css.getPropertyValue(name).trim();
                 const C = {
-                    in: v('--series-in'), out: v('--series-out'), run: v('--series-run'),
-                    ink: v('--ink'), ink2: v('--ink-2'), grid: v('--grid'), surface: v('--surface')
+                    in: v('--series-in'), out: v('--series-out'), net: v('--series-net'),
+                    ink: v('--ink'), ink2: v('--ink-2'), grid: v('--grid'), axis: v('--axis'), surface: v('--surface'),
+                    d: [0, 1, 2, 3, 4].map(i => v('--d' + i))   // spending categories
                 };
 
-                Chart.defaults.font.family = 'Poppins, sans-serif';
+                Chart.defaults.font.family = getComputedStyle(root).fontFamily;
                 Chart.defaults.font.size = 12;
                 Chart.defaults.color = C.ink2;
 
-                const barStyle = color => ({
-                    backgroundColor: color,
-                    borderRadius: 4,
-                    borderSkipped: 'start',   // round only the data end
-                    borderWidth: 1,
-                    borderColor: C.surface,   // thin gap between the in/out pair
-                    categoryPercentage: 0.78,
-                    barPercentage: 1
-                });
-
+                const barStyle = color => ({ backgroundColor: color, hoverBackgroundColor: color, borderRadius: 4, borderSkipped: 'start', borderWidth: 1, borderColor: C.surface, categoryPercentage: 0.78, barPercentage: 1 });
                 const tooltip = {
-                    mode: 'index',
-                    intersect: false,
-                    backgroundColor: 'rgba(25,25,25,.92)',
-                    titleColor: '#fff',
-                    bodyColor: '#fff',
-                    footerColor: '#ddd',
-                    padding: 12,
-                    cornerRadius: 10,
-                    boxPadding: 5,
-                    usePointStyle: true,
-                    itemSort: (a, b) => a.datasetIndex - b.datasetIndex,
+                    mode: 'index', intersect: false,
+                    backgroundColor: 'rgba(16,24,40,.94)', titleColor: '#fff', bodyColor: '#fff', footerColor: '#d0d5dd',
+                    padding: 12, cornerRadius: 10, boxPadding: 5, usePointStyle: true,
                     callbacks: {
                         label: ctx => ' ' + ctx.dataset.label + ': ' + money(ctx.raw),
                         footer: items => {
-                            const i = items.find(x => x.dataset.label === 'In');
-                            const o = items.find(x => x.dataset.label === 'Out');
+                            const i = items.find(x => x.dataset.label === 'Money in');
+                            const o = items.find(x => x.dataset.label === 'Money out');
                             return i && o ? 'Net: ' + money(i.raw - o.raw) : '';
                         }
                     }
                 };
-
-                const legend = {
-                    position: 'top',
-                    align: 'end',
-                    labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, boxHeight: 10, padding: 16, color: C.ink2 }
-                };
-
-                const moneyAxis = extra => Object.assign({
-                    grid: { color: C.grid, drawTicks: false },
-                    border: { display: false },
-                    ticks: { callback: axisMoney, padding: 8, maxTicksLimit: 6 }
-                }, extra);
-                const catAxis = { grid: { display: false }, border: { color: C.grid }, ticks: { maxRotation: 0, autoSkipPadding: 14 } };
-
+                const legend = { position: 'top', align: 'end', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, boxHeight: 10, padding: 14, color: C.ink2 } };
+                const moneyAxis = extra => Object.assign({ grid: { color: C.grid, drawTicks: false }, border: { display: false }, ticks: { callback: axisMoney, padding: 8, maxTicksLimit: 6 } }, extra);
+                const catAxis = { grid: { display: false }, border: { color: C.axis }, ticks: { maxRotation: 0, autoSkipPadding: 14 } };
                 const inOut = rows => [
-                    Object.assign({ label: 'In', data: rows.map(r => r.in) }, barStyle(C.in)),
-                    Object.assign({ label: 'Out', data: rows.map(r => r.out) }, barStyle(C.out))
+                    Object.assign({ label: 'Money in', data: rows.map(r => r.in) }, barStyle(C.in)),
+                    Object.assign({ label: 'Money out', data: rows.map(r => r.out) }, barStyle(C.out))
                 ];
-
                 const fadeFill = (ctx, color) => {
-                    const { chart } = ctx;
-                    const area = chart.chartArea;
-                    if (!area) return 'transparent';
-                    const g = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
-                    g.addColorStop(0, color + '55');
-                    g.addColorStop(1, color + '00');
+                    const area = ctx.chart.chartArea;
+                    if (!area || !/^#[0-9a-f]{6}$/i.test(color)) return 'transparent';
+                    const g = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+                    g.addColorStop(0, color + '40'); g.addColorStop(1, color + '00');
                     return g;
                 };
+                const pointer = (evt, els) => { evt.native && (evt.native.target.style.cursor = els.length ? 'pointer' : 'default'); };
 
-                // Sparklines in the KPI tiles (decorative; the numbers sit above them)
                 function spark(id, values, color) {
                     const el = document.getElementById(id);
                     if (!el) return;
                     charts.push(new Chart(el, {
                         type: 'line',
-                        data: { labels: values.map((_, i) => i), datasets: [{
-                            data: values, borderColor: color, borderWidth: 2, pointRadius: 0, tension: 0.35,
-                            fill: true, backgroundColor: ctx => fadeFill(ctx, color)
-                        }] },
-                        options: {
-                            maintainAspectRatio: false, animation: false, events: [],
-                            plugins: { legend: { display: false }, tooltip: { enabled: false } },
-                            scales: { x: { display: false }, y: { display: false, beginAtZero: true } },
-                            layout: { padding: 0 }
-                        }
+                        data: { labels: values.map((_, i) => i), datasets: [{ data: values, borderColor: color, borderWidth: 2, pointRadius: 0, tension: 0.35, fill: true, backgroundColor: ctx => fadeFill(ctx, color) }] },
+                        options: { maintainAspectRatio: false, animation: false, events: [], plugins: { legend: { display: false }, tooltip: { enabled: false } }, scales: { x: { display: false }, y: { display: false } }, layout: { padding: { top: 4 } } }
                     }));
                 }
-                // In / out as running totals: a smooth "how it built up" line
-                const cumulative = key => { let sum = 0; return data.trend.map(t => (sum += t[key])); };
-                spark('sparkIn', cumulative('in'), C.in);
-                spark('sparkOut', cumulative('out'), C.out);
-                spark('sparkNet', data.trend.map(t => t.running), '#ffffff');
+                spark('sparkIn', data.trend.map(t => t.in), C.in);
+                spark('sparkOut', data.trend.map(t => t.out), C.out);
+                spark('sparkNet', data.trend.map(t => t.running), C.net);
 
                 if (!data.hasData) return;
 
-                // Trend: in/out bars
+                // Trend bars. Tapping a bar shows that day / week / month in the table.
+                const trendEnd = t => {
+                    if (data.bucket === 'day') return t.key;
+                    const d = new Date(t.key + 'T00:00:00Z');
+                    if (data.bucket === 'week') d.setUTCDate(d.getUTCDate() + 6); else { d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); }
+                    return d.toISOString().slice(0, 10);
+                };
                 charts.push(new Chart(document.getElementById('trendChart'), {
                     type: 'bar',
                     data: { labels: data.trend.map(t => t.label), datasets: inOut(data.trend) },
                     options: {
-                        maintainAspectRatio: false,
-                        interaction: { mode: 'index', intersect: false },
-                        plugins: { legend, tooltip },
-                        scales: { x: catAxis, y: moneyAxis({ beginAtZero: true }) }
-                    }
-                }));
-
-                // Running net balance: one line, zero line emphasised
-                charts.push(new Chart(document.getElementById('runningChart'), {
-                    type: 'line',
-                    data: {
-                        labels: data.trend.map(t => t.label),
-                        datasets: [{
-                            label: 'Running net', data: data.trend.map(t => t.running),
-                            borderColor: C.run, borderWidth: 2, tension: 0,
-                            pointRadius: data.trend.length > 40 ? 0 : 3, pointHoverRadius: 5,
-                            pointBackgroundColor: C.run, pointBorderColor: C.surface, pointBorderWidth: 2,
-                            fill: 'origin', backgroundColor: ctx => fadeFill(ctx, C.run)
-                        }]
-                    },
-                    options: {
-                        maintainAspectRatio: false,
-                        interaction: { mode: 'index', intersect: false },
-                        plugins: {
-                            legend: { display: false },
-                            tooltip: Object.assign({}, tooltip, { callbacks: { label: ctx => ' Running net: ' + money(ctx.raw) } })
-                        },
-                        scales: {
-                            x: catAxis,
-                            y: moneyAxis({
-                                grid: { drawTicks: false, color: ctx => ctx.tick.value === 0 ? C.ink2 : C.grid, lineWidth: ctx => ctx.tick.value === 0 ? 1.5 : 1 }
-                            })
+                        maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                        plugins: { legend, tooltip: Object.assign({}, tooltip, { callbacks: Object.assign({}, tooltip.callbacks, { afterFooter: () => 'Tap to see these entries' }) }) },
+                        scales: { x: catAxis, y: moneyAxis({ beginAtZero: true }) },
+                        onHover: pointer,
+                        onClick: (evt, els, chart) => {
+                            const pts = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, false);
+                            if (!pts.length) return;
+                            const t = data.trend[pts[0].index];
+                            const from = t.key < data.startDate ? data.startDate : t.key;
+                            const to = trendEnd(t) > data.endDate ? data.endDate : trendEnd(t);
+                            focusTable({ from, to });
                         }
                     }
                 }));
 
-                // Weekday pattern
+                charts.push(new Chart(document.getElementById('runningChart'), {
+                    type: 'line',
+                    data: { labels: data.trend.map(t => t.label), datasets: [{
+                        label: 'Running net', data: data.trend.map(t => t.running),
+                        borderColor: C.net, borderWidth: 2, tension: 0.3,
+                        pointRadius: data.trend.length > 40 ? 0 : 3, pointHoverRadius: 5,
+                        pointBackgroundColor: C.net, pointBorderColor: C.surface, pointBorderWidth: 2,
+                        fill: 'origin', backgroundColor: ctx => fadeFill(ctx, C.net)
+                    }] },
+                    options: {
+                        maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                        plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { callbacks: { label: ctx => ' Running net: ' + money(ctx.raw) } }) },
+                        scales: { x: catAxis, y: moneyAxis({ grid: { drawTicks: false, color: ctx => ctx.tick.value === 0 ? C.axis : C.grid, lineWidth: ctx => ctx.tick.value === 0 ? 1.5 : 1 } }) }
+                    }
+                }));
+
                 charts.push(new Chart(document.getElementById('weekdayChart'), {
                     type: 'bar',
                     data: { labels: data.weekdays.map(w => w.label), datasets: inOut(data.weekdays) },
-                    options: {
-                        maintainAspectRatio: false,
-                        interaction: { mode: 'index', intersect: false },
-                        plugins: { legend, tooltip },
-                        scales: { x: catAxis, y: moneyAxis({ beginAtZero: true }) }
-                    }
+                    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend, tooltip }, scales: { x: catAxis, y: moneyAxis({ beginAtZero: true }) } }
                 }));
 
-                // Breakdowns: horizontal in/out bars
-                function categoryChart(id, rows) {
-                    charts.push(new Chart(document.getElementById(id), {
-                        type: 'bar',
-                        data: { labels: rows.map(r => r.label), datasets: inOut(rows) },
+                // Spending donut (one colour per category, fixed)
+                const spendEl = document.getElementById('spendChart');
+                if (spendEl && data.spendRows.length) {
+                    const slot = { 'Staff & Labour Payments': 1, 'Material Buy': 2, 'Other': 3, 'Business Sale': 4 };
+                    const total = data.spendRows.reduce((s, r) => s + r.amount, 0);
+                    charts.push(new Chart(spendEl, {
+                        type: 'doughnut',
+                        data: { labels: data.spendRows.map(r => r.label), datasets: [{ data: data.spendRows.map(r => r.amount), backgroundColor: data.spendRows.map(r => C.d[slot[r.label] || 0]), borderColor: C.surface, borderWidth: 2, hoverOffset: 4 }] },
                         options: {
-                            indexAxis: 'y',
-                            maintainAspectRatio: false,
-                            interaction: { mode: 'index', intersect: false, axis: 'y' },
-                            plugins: { legend, tooltip: Object.assign({}, tooltip, { axis: 'y' }) },
-                            scales: {
-                                x: moneyAxis({ beginAtZero: true, ticks: { callback: axisMoney, maxTicksLimit: 5 } }),
-                                y: { grid: { display: false }, border: { color: C.grid }, ticks: { color: C.ink } }
-                            }
+                            maintainAspectRatio: false, cutout: '72%',
+                            plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { mode: 'nearest', intersect: true, callbacks: { label: ctx => ' ' + ctx.label + ': ' + money(ctx.raw) + ' (' + (ctx.raw / total * 100).toFixed(1) + '%)' } }) },
+                            onHover: pointer,
+                            onClick: (evt, els) => { if (els.length) { const lbl = data.spendRows[els[0].index].label; focusTable({ dir: '0', type: lbl }); } }
                         }
                     }));
                 }
-                categoryChart('typeChart', data.byType);
-                categoryChart('modeChart', data.byMode);
+
+                // Payment modes: in / out bars per mode
+                charts.push(new Chart(document.getElementById('modeChart'), {
+                    type: 'bar',
+                    data: { labels: data.byMode.map(r => r.label), datasets: inOut(data.byMode) },
+                    options: {
+                        indexAxis: 'y', maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false, axis: 'y' },
+                        plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { axis: 'y' }) },
+                        scales: { x: moneyAxis({ beginAtZero: true, ticks: { callback: axisMoney, maxTicksLimit: 4 } }), y: { grid: { display: false }, border: { color: C.axis }, ticks: { color: C.ink } } },
+                        onHover: pointer,
+                        onClick: (evt, els, chart) => {
+                            const pts = chart.getElementsAtEventForMode(evt, 'index', { intersect: false, axis: 'y' }, false);
+                            if (pts.length) focusTable({ mode: data.byMode[pts[0].index].label });
+                        }
+                    }
+                }));
+
+                // Twelve months: in / out bars and the net as a line on the same ₹ axis
+                charts.push(new Chart(document.getElementById('monthChart'), {
+                    data: {
+                        labels: data.months.map(m => m.label + (m.partial ? '*' : '')),
+                        datasets: [
+                            Object.assign({ type: 'bar', label: 'Money in', data: data.months.map(m => m.in), order: 2 }, barStyle(C.in)),
+                            Object.assign({ type: 'bar', label: 'Money out', data: data.months.map(m => m.out), order: 2 }, barStyle(C.out)),
+                            { type: 'line', label: 'Net cash flow', data: data.months.map(m => m.net), order: 1, borderColor: C.net, backgroundColor: C.net, borderWidth: 2, tension: 0.3, pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: C.net, pointBorderColor: C.surface, pointBorderWidth: 2 }
+                        ]
+                    },
+                    options: {
+                        maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend,
+                            tooltip: Object.assign({}, tooltip, { callbacks: {
+                                title: items => { const m = data.months[items[0].dataIndex]; return m.label + (m.partial ? ' (so far)' : ''); },
+                                label: ctx => ' ' + ctx.dataset.label + ': ' + money(ctx.raw),
+                                afterBody: items => { const m = data.months[items[0].dataIndex]; return m.out ? ['', 'Out = deposits returned ' + money(m.depositsBack) + ' + spending ' + money(m.spend)] : []; },
+                                footer: () => 'Tap to open this month'
+                            } })
+                        },
+                        scales: { x: catAxis, y: moneyAxis({ grid: { drawTicks: false, color: ctx => ctx.tick.value === 0 ? C.axis : C.grid } }) },
+                        onHover: pointer,
+                        onClick: (evt, els, chart) => {
+                            const pts = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, false);
+                            if (pts.length) location.href = '/totalmoneychart?month=' + data.months[pts[0].index].key;
+                        }
+                    }
+                }));
             }
 
-            // Wait for the Poppins font so labels and legends are measured at their real width
             (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(build);
 
             // Re-colour the charts when the sidebar's dark-mode switch is flipped
@@ -862,6 +1491,7 @@
                 if (isDark !== wasDark) { wasDark = isDark; build(); }
             }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
         });
+    })();
     </script>
     <%- include('nav bar/navbardown.ejs') %>
 </body>

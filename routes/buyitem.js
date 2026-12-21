@@ -1,10 +1,12 @@
 const mongoose = require('mongoose');
+const nameCase = require('./nameCase');
 
 const buySchema = new mongoose.Schema({
 
   // Supplier Details
   supplier: {
-    type: String
+    type: String,
+    set: nameCase
   },
 
   supplierAddress: {
@@ -29,7 +31,8 @@ const buySchema = new mongoose.Schema({
   // Materials Purchased
   items: [{
     itemName: {
-      type: String
+      type: String,
+      set: nameCase
     },
 
     quantity: {

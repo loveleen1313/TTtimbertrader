@@ -14,7 +14,7 @@ const PLATES = [9, 12, 15, 18, 21, 24, 27];
 // Scaffolding parts: field on the issue / return line → item name (same names the stock code uses)
 const SCAFF_PARTS = [
   ['cuplock10ftno', 'Cuplock 10ft'], ['cuplock8ftno', 'Cuplock 8ft'], ['cuplock5ftno', 'Cuplock 5ft'],
-  ['ledger5ftno', 'Ledger 5ft'], ['ledger3ftno', 'Ledger 3ft'], ['ledger6ft5inchno', 'ledger 6.5ft'], ['ledger1_5ftno', 'Ledger 1.5ft'],
+  ['ledger5ftno', 'Ledger 5ft'], ['ledger3ftno', 'Ledger 3ft'], ['ledger6ft5inchno', 'Ledger 6.5ft'], ['ledger1_5ftno', 'Ledger 1.5ft'],
   ['pinscaffoldingno', 'Pin'], ['basejackno', 'Base Jack'], ['wheelscaffolding', 'Wheel'],
   ['woodernchaliscaffolding', 'Woodern Chali'], ['steelchalscaffolding', 'Steel Chali'],
 ];
@@ -34,15 +34,25 @@ function receiptLines(r) {
   (r.farmaitemreceipt || []).forEach(it => {
     if (!it) return;
     const rets = it.onngoing || it.ongoing || [];
+    const sets = num(it.noofsetsfarma);
+    // Most farma returns record only the sets that came back, not the plates:
+    // then count plates back in proportion to the sets returned
+    const platesBack = (x, f) => {
+      if (!x) return 0;
+      const written = PLATES.some(n => num(x['plate' + n + 'inchfarma']));
+      return written ? num(x[f]) : (sets ? Math.round(num(it[f]) * num(x.noofsetsfarma) / sets) : 0);
+    };
     PLATES.forEach(n => {
       const f = 'plate' + n + 'inchfarma';
-      add('Farma plate ' + n + '"', it[f], rets.reduce((s, x) => s + num(x && x[f]), 0));
+      add('Farma Plate ' + n + '"', it[f], Math.min(num(it[f]), rets.reduce((s, x) => s + platesBack(x, f), 0)));
     });
   });
   (r.scaffoldingitemreceipt || []).forEach(it => {
     if (!it) return;
     const rets = it.returnscaffolding || [];
-    SCAFF_PARTS.forEach(([f, name]) => add(name, it[f], rets.reduce((s, x) => s + num(x && x[f]), 0)));
+    // Return lines keep Ledger 6.5ft in "currentLedger6ft5in", not "ledger6ft5inchno"
+    const back = (x, f) => num(x && x[f]) || (f === 'ledger6ft5inchno' ? num(x && x.currentLedger6ft5in) : 0);
+    SCAFF_PARTS.forEach(([f, name]) => add(name, it[f], rets.reduce((s, x) => s + back(x, f), 0)));
   });
   return lines;
 }

@@ -15,7 +15,7 @@
     
     
     
-    <main class="table">
+    <main class="table rcpt">
         <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
 
                 <script>
@@ -43,7 +43,8 @@
 
 
 
-    <div>
+    <div class="rc-card">
+      <div class="rc-sec"><i class="fa-regular fa-calendar"></i> Receipt details</div>
       <div class="-flex flex-wrap p-6 rounded-md ">
         <div class="flex flex-wrap -mx-2 mb-4">
           <div class="w-full md:w-1/4 px-2 mb-4 md:mb-0 relative">
@@ -208,6 +209,7 @@
         </div>
       </div>
 
+            <div class="rc-sec"><i class="fa-regular fa-user"></i> Client</div>
             <div class="flex flex-wrap p-6 rounded-md">
               <div class="w-full md:w-1/4 px-3 mb-6 md:mb-0 relative">
                 <label class="block text-gray-700 text-sm font-bold mb-2" for="inputusername">Name</label>
@@ -289,6 +291,7 @@
 </script>
         
         
+            <div class="rc-sec"><i class="fa-regular fa-address-book"></i> Contact person at site</div>
             <div class="flex flex-wrap p-6 rounded-md">
               <div class="w-full md:w-1/4 px-3 mb-6 md:mb-0 relative">
                 <label class="block text-gray-700 text-sm font-bold mb-2" for="inputusername"> Contact Person </label>
@@ -754,10 +757,10 @@ document.addEventListener("input", function (e) {
                   
                   <% if (allproducts && allproducts.length > 0) { %>
 
-                      <% const farma9inch5ft = allproducts.find(product => product.itemName === 'Farma plate 9" ' && product.itemCategory === '3'); %>
-                      <% const farma9inch6ft = allproducts.find(product => product.itemName === 'Farma plate 9" ' && product.itemCategory === '4'); %>
-                      <% const farma9inch9ft = allproducts.find(product => product.itemName === 'Farma plate 9" ' && product.itemCategory === '5'); %>
-                      <% const farma9inch10ft = allproducts.find(product => product.itemName === 'Farma plate 9" ' && product.itemCategory === '6'); %>
+                      <% const farma9inch5ft = allproducts.find(product => product.itemName === 'Farma Plate 9"' && product.itemCategory === '3'); %>
+                      <% const farma9inch6ft = allproducts.find(product => product.itemName === 'Farma Plate 9"' && product.itemCategory === '4'); %>
+                      <% const farma9inch9ft = allproducts.find(product => product.itemName === 'Farma Plate 9"' && product.itemCategory === '5'); %>
+                      <% const farma9inch10ft = allproducts.find(product => product.itemName === 'Farma Plate 9"' && product.itemCategory === '6'); %>
                       <% if (farma9inch5ft) { %>
                           <span class="stock-number" id="farmaStock"><%= farma9inch5ft.workingQuantity %>/<%= farma9inch6ft.workingQuantity %>/<%= farma9inch9ft.workingQuantity %>/<%= farma9inch10ft.workingQuantity %></span>
 
@@ -779,10 +782,10 @@ document.addEventListener("input", function (e) {
                   
           <% if (allproducts && allproducts.length > 0) { %>
 
-              <% const farma12inch5ft = allproducts.find(product => product.itemName === 'Farma plate 12"' && product.itemCategory === '3'); %>
-              <% const farma12inch6ft = allproducts.find(product => product.itemName === 'Farma plate 12"' && product.itemCategory === '4'); %>
-              <% const farma12inch9ft = allproducts.find(product => product.itemName === 'Farma plate 12"' && product.itemCategory === '5'); %>
-              <% const farma12inch10ft = allproducts.find(product => product.itemName === 'Farma plate 12"' && product.itemCategory === '6'); %>
+              <% const farma12inch5ft = allproducts.find(product => product.itemName === 'Farma Plate 12"' && product.itemCategory === '3'); %>
+              <% const farma12inch6ft = allproducts.find(product => product.itemName === 'Farma Plate 12"' && product.itemCategory === '4'); %>
+              <% const farma12inch9ft = allproducts.find(product => product.itemName === 'Farma Plate 12"' && product.itemCategory === '5'); %>
+              <% const farma12inch10ft = allproducts.find(product => product.itemName === 'Farma Plate 12"' && product.itemCategory === '6'); %>
               <% if (farma12inch5ft) { %>
                   <span class="stock-number" id="farmaStock"><%= farma12inch5ft.workingQuantity %>/<%= farma12inch6ft.workingQuantity %>/<%= farma12inch9ft.workingQuantity %>/<%= farma12inch10ft.workingQuantity %></span>
 
@@ -803,10 +806,10 @@ document.addEventListener("input", function (e) {
                   
           <% if (allproducts && allproducts.length > 0) { %>
 
-              <% const farma15inch5ft = allproducts.find(product => product.itemName === 'Farma plate 15"' && product.itemCategory === '3'); %>
-              <% const farma15inch6ft = allproducts.find(product => product.itemName === 'Farma plate 15"' && product.itemCategory === '4'); %>
-              <% const farma15inch9ft = allproducts.find(product => product.itemName === 'Farma plate 15"' && product.itemCategory === '5'); %>
-              <% const farma15inch10ft = allproducts.find(product => product.itemName === 'Farma plate 15"' && product.itemCategory === '6'); %>
+              <% const farma15inch5ft = allproducts.find(product => product.itemName === 'Farma Plate 15"' && product.itemCategory === '3'); %>
+              <% const farma15inch6ft = allproducts.find(product => product.itemName === 'Farma Plate 15"' && product.itemCategory === '4'); %>
+              <% const farma15inch9ft = allproducts.find(product => product.itemName === 'Farma Plate 15"' && product.itemCategory === '5'); %>
+              <% const farma15inch10ft = allproducts.find(product => product.itemName === 'Farma Plate 15"' && product.itemCategory === '6'); %>
               <% if (farma15inch5ft) { %>
                   <span class="stock-number" id="farmaStock"><%= farma15inch5ft.workingQuantity %>/<%= farma15inch6ft.workingQuantity %>/<%= farma15inch9ft.workingQuantity %>/<%= farma15inch10ft.workingQuantity %></span>
 
@@ -827,10 +830,10 @@ document.addEventListener("input", function (e) {
                   
           <% if (allproducts && allproducts.length > 0) { %>
 
-              <% const farma18inch5ft = allproducts.find(product => product.itemName === 'Farma plate 18"' && product.itemCategory === '3'); %>
-              <% const farma18inch6ft = allproducts.find(product => product.itemName === 'Farma plate 18"' && product.itemCategory === '4'); %>
-              <% const farma18inch9ft = allproducts.find(product => product.itemName === 'Farma plate 18"' && product.itemCategory === '5'); %>
-              <% const farma18inch10ft = allproducts.find(product => product.itemName === 'Farma plate 18"' && product.itemCategory === '6'); %>
+              <% const farma18inch5ft = allproducts.find(product => product.itemName === 'Farma Plate 18"' && product.itemCategory === '3'); %>
+              <% const farma18inch6ft = allproducts.find(product => product.itemName === 'Farma Plate 18"' && product.itemCategory === '4'); %>
+              <% const farma18inch9ft = allproducts.find(product => product.itemName === 'Farma Plate 18"' && product.itemCategory === '5'); %>
+              <% const farma18inch10ft = allproducts.find(product => product.itemName === 'Farma Plate 18"' && product.itemCategory === '6'); %>
               <% if (farma18inch5ft) { %>
                   <span class="stock-number" id="farmaStock"><%= farma18inch5ft.workingQuantity %>/<%= farma18inch6ft.workingQuantity %>/<%= farma18inch9ft.workingQuantity %>/<%= farma18inch10ft.workingQuantity %></span>
 
@@ -851,10 +854,10 @@ document.addEventListener("input", function (e) {
                   
           <% if (allproducts && allproducts.length > 0) { %>
 
-              <% const farma21inch5ft = allproducts.find(product => product.itemName === 'Farma plate 21"' && product.itemCategory === '3'); %>
-              <% const farma21inch6ft = allproducts.find(product => product.itemName === 'Farma plate 21"' && product.itemCategory === '4'); %>
-              <% const farma21inch9ft = allproducts.find(product => product.itemName === 'Farma plate 21"' && product.itemCategory === '5'); %>
-              <% const farma21inch10ft = allproducts.find(product => product.itemName === 'Farma plate 21"' && product.itemCategory === '6'); %>
+              <% const farma21inch5ft = allproducts.find(product => product.itemName === 'Farma Plate 21"' && product.itemCategory === '3'); %>
+              <% const farma21inch6ft = allproducts.find(product => product.itemName === 'Farma Plate 21"' && product.itemCategory === '4'); %>
+              <% const farma21inch9ft = allproducts.find(product => product.itemName === 'Farma Plate 21"' && product.itemCategory === '5'); %>
+              <% const farma21inch10ft = allproducts.find(product => product.itemName === 'Farma Plate 21"' && product.itemCategory === '6'); %>
               <% if (farma21inch5ft) { %>
                   <span class="stock-number" id="farmaStock"><%= farma21inch5ft.workingQuantity %>/<%= farma21inch6ft.workingQuantity %>/<%= farma21inch9ft.workingQuantity %>/<%= farma21inch10ft.workingQuantity %></span>
 
@@ -874,10 +877,10 @@ document.addEventListener("input", function (e) {
         <label class="stock-label" for="FarmaPlate24">
         <% if (allproducts && allproducts.length > 0) { %>
 
-          <% const farma24inch5ft = allproducts.find(product => product.itemName === 'Farma plate 24"' && product.itemCategory === '3'); %>
-          <% const farma24inch6ft = allproducts.find(product => product.itemName === 'Farma plate 24"' && product.itemCategory === '4'); %>
-          <% const farma24inch9ft = allproducts.find(product => product.itemName === 'Farma plate 24"' && product.itemCategory === '5'); %>
-          <% const farma24inch10ft = allproducts.find(product => product.itemName === 'Farma plate 24"' && product.itemCategory === '6'); %>
+          <% const farma24inch5ft = allproducts.find(product => product.itemName === 'Farma Plate 24"' && product.itemCategory === '3'); %>
+          <% const farma24inch6ft = allproducts.find(product => product.itemName === 'Farma Plate 24"' && product.itemCategory === '4'); %>
+          <% const farma24inch9ft = allproducts.find(product => product.itemName === 'Farma Plate 24"' && product.itemCategory === '5'); %>
+          <% const farma24inch10ft = allproducts.find(product => product.itemName === 'Farma Plate 24"' && product.itemCategory === '6'); %>
           <% if (farma24inch5ft) { %>
               <span class="stock-number" id="farmaStock"><%= farma24inch5ft.workingQuantity %>/<%= farma24inch6ft.workingQuantity %>/<%= farma24inch9ft.workingQuantity %>/<%= farma24inch10ft.workingQuantity %></span>
 
@@ -897,10 +900,10 @@ document.addEventListener("input", function (e) {
                   
           <% if (allproducts && allproducts.length > 0) { %>
 
-              <% const farma27inch5ft = allproducts.find(product => product.itemName === 'Farma plate 27"' && product.itemCategory === '3'); %>
-              <% const farma27inch6ft = allproducts.find(product => product.itemName === 'Farma plate 27"' && product.itemCategory === '4'); %>
-              <% const farma27inch9ft = allproducts.find(product => product.itemName === 'Farma plate 27"' && product.itemCategory === '5'); %>
-              <% const farma27inch10ft = allproducts.find(product => product.itemName === 'Farma plate 27"' && product.itemCategory === '6'); %>
+              <% const farma27inch5ft = allproducts.find(product => product.itemName === 'Farma Plate 27"' && product.itemCategory === '3'); %>
+              <% const farma27inch6ft = allproducts.find(product => product.itemName === 'Farma Plate 27"' && product.itemCategory === '4'); %>
+              <% const farma27inch9ft = allproducts.find(product => product.itemName === 'Farma Plate 27"' && product.itemCategory === '5'); %>
+              <% const farma27inch10ft = allproducts.find(product => product.itemName === 'Farma Plate 27"' && product.itemCategory === '6'); %>
               <% if (farma27inch5ft) { %>
                   <span class="stock-number" id="farmaStock"><%= farma27inch5ft.workingQuantity %>/<%= farma27inch6ft.workingQuantity %>/<%= farma27inch9ft.workingQuantity %>/<%= farma27inch10ft.workingQuantity %></span>
 
@@ -1155,7 +1158,7 @@ document.addEventListener("input", function (e) {
   <!-- Ledger 6.5ft -->
   <div id="Wrapper">
     <label class="stock-label" for="Ledger6.5ftscaffolding">
-      <% const ledger6_5ftItem = allproducts?.find(p => p.itemName === 'ledger 6.5ft'); %>
+      <% const ledger6_5ftItem = allproducts?.find(p => p.itemName === 'Ledger 6.5ft'); %>
       Ledger 6.5ft:
       <span class="stock-number <%= ledger6_5ftItem ? '' : 'stock-number-na' %>">
         <%= ledger6_5ftItem ? ledger6_5ftItem.workingQuantity : 'N/A' %>
@@ -2649,6 +2652,189 @@ document.addEventListener("input", function (e) {
     
     document.getElementById('datetimefarma').value = getCurrentDateTime();
             </script>
+
+<style id="receiptLook">
+  /* =====================================================================
+     Clean, solid look for the Add receipt page (all sizes). Only styling:
+     every field, name and script is unchanged. The phone rules below
+     (#receiptPhone) still decide the phone layout.
+     ===================================================================== */
+  main.table.rcpt {
+    --rc-plane: #f5f6f8; --rc-surface: #fff; --rc-border: #e4e7ec; --rc-input: #d0d5dd;
+    --rc-ink: #101828; --rc-ink2: #475467; --rc-ink3: #98a2b3; --rc-accent: #2563eb; --rc-accent-soft: #eaf1fe;
+    --rc-good: #067647; --rc-bad: #d92d20;
+    background: var(--rc-plane); backdrop-filter: none; box-shadow: 0 .4rem 1.6rem #0004;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--rc-ink);
+  }
+  body.dark main.table.rcpt {
+    --rc-plane: #121314; --rc-surface: #1c1d1f; --rc-border: #313338; --rc-input: #3a3d43;
+    --rc-ink: #eef0f3; --rc-ink2: #a5abb6; --rc-ink3: #737a86; --rc-accent: #5b8def; --rc-accent-soft: #1d2a44;
+    --rc-good: #53c556; --rc-bad: #ff8a80;
+  }
+  /* one scroll area: the page box itself (Tailwind's .table would make it display:table, which can't scroll) */
+  main.table.rcpt .form-conntainer { height: auto !important; overflow: visible !important; padding: 0 22px 28px; }
+  @media (min-width: 1025px) { main.table.rcpt { display: block; overflow-y: auto; overscroll-behavior: contain; } }
+
+  /* Title bar */
+  main.table.rcpt .table__header {
+    position: sticky; top: 0; z-index: 20; height: auto; margin: 0 -22px 18px; padding: 16px 22px;
+    background: var(--rc-surface); border-bottom: 1px solid var(--rc-border);
+  }
+  main.table.rcpt .table__header { width: calc(100% + 44px) !important; max-width: none !important; box-sizing: border-box; }
+  main.table.rcpt .cc-toggle { min-height: 0 !important; height: 22px; }
+  main.table.rcpt .rc-card .flex.flex-wrap.-mx-2 > div:has(#receiptInitCountBox) { padding: 0 8px; }
+  @media (max-width: 768px) {
+    main.table.rcpt .form-conntainer { padding: 0 12px 20px; }
+    main.table.rcpt .table__header { margin: 0 -12px 14px; padding: 14px 16px; width: calc(100% + 24px) !important; }
+    main.table.rcpt #Additionalcharges-section td, main.table.rcpt #advance-section td { background: transparent !important; }
+  }
+  main.table.rcpt .table__header h1 { margin: 0; font-size: 20px; font-weight: 650; color: var(--rc-ink); font-family: inherit; letter-spacing: -.01em; }
+
+  main.table.rcpt #myForm .table__body { width: 100%; max-height: none; margin: 0; background: transparent; border-radius: 0; overflow: visible; }
+
+  /* Cards and section titles */
+  main.table.rcpt .rc-card,
+  main.table.rcpt #formm-rows, main.table.rcpt #form-rowsss {
+    background: var(--rc-surface); border: 1px solid var(--rc-border); border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+  }
+  main.table.rcpt .rc-card { padding: 4px 0 6px; margin-bottom: 16px; }
+  main.table.rcpt .rc-sec {
+    display: flex; align-items: center; gap: 8px; margin: 14px 20px 0; padding-bottom: 8px;
+    font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--rc-ink2);
+    border-bottom: 1px solid var(--rc-border);
+  }
+  main.table.rcpt .rc-sec i { color: var(--rc-ink3); }
+  main.table.rcpt .rc-card .p-6 { padding: 14px 14px 6px !important; }
+  main.table.rcpt .rc-card .mb-4 { margin-bottom: 4px !important; }
+  main.table.rcpt .rc-card .px-2, main.table.rcpt .rc-card .px-3 { padding-left: 8px; padding-right: 8px; }
+
+  /* Labels and inputs */
+  main.table.rcpt #myForm label { color: var(--rc-ink2) !important; font-size: 12.5px !important; font-weight: 600 !important; margin-bottom: 6px; }
+  main.table.rcpt #myForm input[type="text"], main.table.rcpt #myForm input[type="number"], main.table.rcpt #myForm input[type="datetime-local"],
+  main.table.rcpt #myForm input:not([type]), main.table.rcpt #myForm select {
+    height: 40px; padding: 0 11px !important; margin: 0; border: 1px solid var(--rc-input) !important; border-radius: 8px !important;
+    background: var(--rc-surface) !important; color: var(--rc-ink); font-family: inherit; font-size: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.04);
+    transition: border-color .12s, box-shadow .12s;
+  }
+  main.table.rcpt #myForm input::placeholder { color: var(--rc-ink3); text-transform: none; }
+  main.table.rcpt #myForm input:focus, main.table.rcpt #myForm select:focus {
+    outline: none; border-color: var(--rc-accent) !important; box-shadow: 0 0 0 3px var(--rc-accent-soft);
+  }
+  body.dark main.table.rcpt #myForm input, body.dark main.table.rcpt #myForm select { color-scheme: dark; }
+
+  /* "Next day" tick: a small inline chip next to the date label */
+  main.table.rcpt label[for="eveningTime"] { margin: 0 !important; font-size: 12px !important; color: var(--rc-ink2) !important; }
+  main.table.rcpt #eveningTime { width: 15px; height: 15px; margin: 0; }
+  main.table.rcpt #eveningTime + label, main.table.rcpt div:has(> #eveningTime) {
+    padding: 3px 9px !important; border-radius: 999px !important; box-shadow: none !important; background: var(--rc-surface) !important; border-color: var(--rc-input) !important;
+  }
+
+  /* Receipt counts for the chosen client */
+  main.table.rcpt div:has(> #receiptInitCountBox), main.table.rcpt div:has(> #allPhoneReceiptCountBox) { text-align: left !important; }
+  main.table.rcpt div:has(> #receiptInitCountBox) > label, main.table.rcpt div:has(> #allPhoneReceiptCountBox) > label { white-space: nowrap; }
+  main.table.rcpt #receiptInitCountBox, main.table.rcpt #allPhoneReceiptCountBox {
+    height: 40px !important; min-width: 84px !important; padding: 0 12px !important; justify-content: flex-start !important;
+    border: 1px solid var(--rc-border) !important; border-radius: 8px !important; font-size: 18px !important; font-weight: 650 !important;
+    background: var(--rc-plane) !important; color: var(--rc-ink) !important; transform: none !important;
+  }
+  main.table.rcpt #receiptInitCountBox:empty::before, main.table.rcpt #allPhoneReceiptCountBox:empty::before { content: '–'; color: var(--rc-ink3); font-weight: 400; }
+  main.table.rcpt #receiptInitCountBox:hover, main.table.rcpt #allPhoneReceiptCountBox:hover { border-color: var(--rc-accent) !important; }
+
+  main.table.rcpt .cc-toggle { border-color: var(--rc-input); color: var(--rc-accent); background: var(--rc-surface); }
+  main.table.rcpt .cc-toggle:hover, main.table.rcpt .cc-toggle[aria-expanded="true"] { background: var(--rc-accent); border-color: var(--rc-accent); color: #fff; }
+
+  /* Calculator toggles: quiet outline buttons */
+  main.table.rcpt #toggle-form-buttonn, main.table.rcpt #toggle-form-button {
+    width: auto; height: 38px; margin: 0 8px 14px 0; padding: 0 16px; border: 1px solid var(--rc-input); border-radius: 9px;
+    background: var(--rc-surface); color: var(--rc-ink); font-family: inherit; font-size: 13.5px; font-weight: 600; box-shadow: 0 1px 2px rgba(16,24,40,.05);
+  }
+  main.table.rcpt #toggle-form-buttonn::before, main.table.rcpt #toggle-form-button::before { content: '\f1ec'; font-family: 'Font Awesome 6 Free'; font-weight: 900; margin-right: 8px; color: var(--rc-accent); }
+  main.table.rcpt #toggle-form-buttonn:hover, main.table.rcpt #toggle-form-button:hover { background: var(--rc-accent-soft); border-color: var(--rc-accent); }
+  main.table.rcpt #formm-rows, main.table.rcpt #form-rowsss { padding: 12px; margin-bottom: 16px; }
+  main.table.rcpt .add-buttonnn, main.table.rcpt .add-buttonn,
+  main.table.rcpt .delete-buttonnn, main.table.rcpt .delete-buttonn {
+    height: 34px; padding: 0 14px; margin: 4px 6px 4px 0; border-radius: 8px; font-size: 12.5px; font-weight: 600; letter-spacing: 0;
+  }
+  main.table.rcpt .add-buttonnn, main.table.rcpt .add-buttonn { background: var(--rc-accent); color: #fff; }
+  main.table.rcpt .delete-buttonnn, main.table.rcpt .delete-buttonn { background: var(--rc-surface); color: var(--rc-bad); border: 1px solid var(--rc-input); }
+
+  /* General items */
+  main.table.rcpt .header-container {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 18px; margin: 0; background: var(--rc-surface); border: 1px solid var(--rc-border); border-bottom: 0; border-radius: 12px 12px 0 0;
+  }
+  main.table.rcpt .header-container h1 { margin: 0; font-size: 15px; font-weight: 650; color: var(--rc-ink); font-family: inherit; }
+  main.table.rcpt .add-more-button {
+    display: inline-flex; align-items: center; gap: 6px; height: 34px; margin: 0 !important; padding: 0 14px;
+    border-radius: 8px; background: var(--rc-accent) !important; color: #fff !important; font-family: inherit; font-size: 13px; font-weight: 600;
+    letter-spacing: 0; text-transform: none; box-shadow: none;
+  }
+  main.table.rcpt .header-container + table, main.table.rcpt #myForm .header-container ~ table {
+    width: 100% !important; margin: 0 0 16px !important; border-collapse: separate; border-spacing: 0;
+    background: var(--rc-surface); border: 1px solid var(--rc-border); border-radius: 0 0 12px 12px; overflow: hidden;
+  }
+  main.table.rcpt #myForm table thead th {
+    position: static; padding: 9px 10px; background: var(--rc-plane); color: var(--rc-ink2); font-size: 11.5px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--rc-border); font-family: inherit;
+  }
+  main.table.rcpt #myForm table td { padding: 8px 10px; border-bottom: 1px solid var(--rc-border); background: transparent; color: var(--rc-ink); }
+  main.table.rcpt #myForm tbody tr, main.table.rcpt #myForm tbody tr:nth-child(even), main.table.rcpt #myForm tbody tr:hover { background: transparent !important; }
+  main.table.rcpt .form-row { width: auto; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none !important; }
+  main.table.rcpt .serial-number { background: transparent !important; border-right: 0 !important; color: var(--rc-ink3); font-weight: 600; text-align: center; width: 36px; }
+  main.table.rcpt .delete-button { width: 34px; height: 34px; margin: 0; padding: 0; border-radius: 8px; background: transparent; transform: none !important; }
+  main.table.rcpt .delete-button i { transform: none; margin: 0; color: var(--rc-bad); }
+  main.table.rcpt .delete-button:hover { background: #fdeceb; }
+  main.table.rcpt #Additionalcharges-section td, main.table.rcpt #advance-section td { background: var(--rc-plane) !important; }
+  main.table.rcpt #plus-icon {
+    display: inline-grid; place-items: center; width: 34px; height: 34px; font-size: 14px !important; border-radius: 8px;
+    color: var(--rc-good); border: 1px solid var(--rc-input); background: var(--rc-surface);
+  }
+  main.table.rcpt #plus-icon:hover { border-color: var(--rc-good); }
+  main.table.rcpt #advance-section td:first-child button {
+    width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--rc-input); background: var(--rc-surface); font-size: 12px;
+  }
+  main.table.rcpt #advance-section td { font-weight: 600; color: var(--rc-ink2); }
+  main.table.rcpt .autocomplete-dropdown, main.table.rcpt .autocomplete-dropdownn {
+    border: 1px solid var(--rc-border); border-radius: 10px; background: var(--rc-surface); box-shadow: 0 12px 28px rgba(16,24,40,.16); z-index: 30;
+  }
+
+  /* Submit: one clear primary action, kept in view */
+  main.table.rcpt #submitButton {
+    position: sticky; bottom: 12px; z-index: 15; display: block; width: 100%; height: 48px; margin: 8px 0 0; padding: 0;
+    border: 0; border-radius: 12px; background: var(--rc-accent); color: #fff; font-family: inherit; font-size: 16px; font-weight: 650;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, .3); cursor: pointer;
+  }
+  main.table.rcpt #submitButton:hover { filter: brightness(1.06); }
+  main.table.rcpt #submitButton:disabled { opacity: .7; cursor: wait; }
+
+  /* Suggestion boxes take no space (and draw no stray line) until they have something in them */
+  main.table.rcpt .autocomplete-dropdown:empty, main.table.rcpt .autocomplete-dropdownn:empty { display: none; }
+
+  /* Label rows that hold a small control (Next day, + Comment) line up with plain labels */
+  main.table.rcpt .rc-card div[style*="height:20px"] { height: 19px !important; margin-bottom: 6px !important; overflow: visible; }
+  main.table.rcpt .rc-card div[style*="height:20px"] > label { margin: 0 !important; line-height: 19px; }
+  main.table.rcpt div:has(> #eveningTime) { height: 24px; gap: 6px !important; }
+
+  /* Desktop / tablet */
+  @media (min-width: 769px) {
+    main.table.rcpt .rc-card .mb-6 { margin-bottom: 0 !important; }
+    /* First row as a grid: date, order no, call after, godown, receipt counts */
+    main.table.rcpt .rc-card .flex.flex-wrap.-mx-2 {
+      display: grid; grid-template-columns: minmax(200px, 1.3fr) minmax(150px, 1.2fr) minmax(110px, .8fr) minmax(130px, 1fr) auto;
+      align-items: end; gap: 12px 0; margin: 0;
+    }
+    main.table.rcpt .rc-card .flex.flex-wrap.-mx-2 > div { width: auto !important; margin-bottom: 0 !important; min-width: 0; }
+    main.table.rcpt .rc-card .flex.flex-wrap.-mx-2 > div:has(#receiptInitCountBox) { gap: 8px !important; padding: 0 8px; }
+    main.table.rcpt #receiptInitCountBox, main.table.rcpt #allPhoneReceiptCountBox { min-width: 70px !important; }
+    main.table.rcpt div:has(> #receiptInitCountBox) > label, main.table.rcpt div:has(> #allPhoneReceiptCountBox) > label { font-size: 12.5px !important; margin-bottom: 6px !important; color: var(--rc-ink2); font-weight: 600 !important; }
+    /* Submit sits at the end of the form here (it stays pinned on phones) */
+    main.table.rcpt #submitButton { position: static; margin-top: 4px; }
+  }
+  @media (min-width: 769px) and (max-width: 1100px) {
+    main.table.rcpt .rc-card .flex.flex-wrap.-mx-2 { grid-template-columns: 1fr 1fr 1fr; }
+  }
+</style>
 
 <style id="receiptPhone">
   /* ===== Phone layout (with mobile-shell.css from the navbar) ===== */

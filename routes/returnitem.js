@@ -1,7 +1,9 @@
 const mongoose = require('mongoose');
+const nameCase = require('./nameCase');
 const returnSchema = new mongoose.Schema({
     Itemname :{
         type: 'string',
+        set: nameCase,
     },
     comment :{
         type: 'string',

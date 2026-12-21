@@ -104,7 +104,6 @@ const A = {
   'DELETE /delete-phone-call/:id': { text: 'Phone call deleted', before: true, ctx: req => receiptWith('phone')(req.params.id) },
 
   // New receipts / items out
-  'POST /ttrecipt': { text: 'Receipt created', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') + (filled(req.body['item[]'] || req.body.item).length ? ' · ' + filled(req.body['item[]'] || req.body.item).length + ' item(s)' : '') },
   'POST /savedata/:id': { text: 'Items added to receipt', ctx: async req => (await receiptById(req.params.id)) + ' · ' + filled(req.body['item[]']).join(', ') },
   'POST /savescaffolding/:id': { text: 'Scaffolding added to receipt', ctx: async req => (await receiptById(req.params.id)) + ' · ' + filled(req.body['length[]']).map((l, i) => l + "'×" + (list(req.body['height[]'])[i] || '') + "'").join(', ') },
   'POST /savefarma/:id': { text: 'Farma added to receipt', ctx: async req => (await receiptById(req.params.id)) + ' · ' + filled(req.body['quantityfarma[]']).length + ' line(s)' },
@@ -201,19 +200,12 @@ const A = {
   'POST /todo/:id/subtask/:sid/toggle': { text: 'Task step ticked / unticked', ctx: req => stepLabel(req.params.id, req.params.sid) },
   'POST /todo/:id/subtask/:sid/delete': { text: 'Task step removed', before: true, ctx: req => stepLabel(req.params.id, req.params.sid) },
 
-  // Older receipt forms that are still linked from some pages
-  'POST /ttrecipt2': { text: 'Receipt saved (old form 2)', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') },
-  'POST /recipt': { text: 'Receipt saved (old form)', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') },
-  'POST /receipt123': { text: 'Receipt saved (form 123)', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') },
-  'POST /receipt12': { text: 'Items saved (form 12)', ctx: async req => filled(req.body['item[]']).join(', ') },
+  // Older purchase form (buyitemtt) that is still reachable
   'POST /receiptfinal': { text: 'Items saved (final form)', ctx: async req => filled(req.body['item[]']).join(', ') },
-  'POST /receiptfinal2': { text: 'Saved (final form 2)' },
-  'POST /receiptfinal3': { text: 'Farma saved (final form 3)', ctx: async req => filled(req.body['quantityfarma[]']).length + ' line(s)' },
-  'POST /sample': { text: 'Saved (sample form)' },
-  'GET /sample2': { text: 'Sample 2 page used (changes stock)' },
-  'POST /sample2': { text: 'Saved (sample 2 form)' },
-  'POST /sample3': { text: 'Saved (sample 3 form)' },
-  'POST /scaf2': { text: 'Saved (scaffolding form 2)' },
+
+  // Saved (finalised) bills; the route fills in the bill no., version and total
+  'POST /bills/save/:receiptId': { text: 'GST bill finalised & saved' },
+  'POST /bills/:id/delete': { text: 'Saved bill deleted' },
 
   // Accounts
   'POST /register': { text: 'New user registered', ctx: async req => req.body.username || '' },

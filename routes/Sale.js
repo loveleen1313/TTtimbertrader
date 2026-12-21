@@ -1,13 +1,14 @@
 const mongoose = require('mongoose');
+const nameCase = require('./nameCase');
 
 const saleSchema = new mongoose.Schema({
-  name: { type: String, default: "Cash" }, 
+  name: { type: String, default: "Cash", set: nameCase },
   address: { type: String },
   phone: { type: String },
   date: { type: Date, default: Date.now }, 
   gstNumber: { type: String, default: "" },
   items: [{
-    itemName: { type: String },
+    itemName: { type: String, set: nameCase },
     quantity: { type: Number },
     price: { type: Number }
   }],

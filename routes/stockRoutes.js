@@ -58,14 +58,14 @@ async function openReceipts(extra) {
   const byId = list => new Map(list.map(d => [S(d._id), d]));
   const [gl, fl, sl, cl] = await Promise.all([
     generalout.find({ _id: { $in: idsOf(rs, 'generalitemreceipt') } }).select('itemoutname Quantity onngoing').lean(),
-    farmaout.find({ _id: { $in: idsOf(rs, 'farmaitemreceipt') } }).select(PLATE_FIELDS + ' onngoing').lean(),
+    farmaout.find({ _id: { $in: idsOf(rs, 'farmaitemreceipt') } }).select(PLATE_FIELDS + ' noofsetsfarma onngoing').lean(),
     scaffoldingout.find({ _id: { $in: idsOf(rs, 'scaffoldingitemreceipt') } }).select(PART_FIELDS + ' returnscaffolding').lean(),
     Client.find({ _id: { $in: rs.map(r => r.receiptclientname).filter(Boolean) } }).select('clientName').lean(),
   ]);
   const [gr, fr, sr] = await Promise.all([
     returnitem.find({ _id: { $in: idsOf(gl, 'onngoing') } }).select('quantity').lean(),
-    farmain.find({ _id: { $in: idsOf(fl, 'onngoing') } }).select(PLATE_FIELDS).lean(),
-    scaffoldingin.find({ _id: { $in: idsOf(sl, 'returnscaffolding') } }).select(PART_FIELDS).lean(),
+    farmain.find({ _id: { $in: idsOf(fl, 'onngoing') } }).select(PLATE_FIELDS + ' noofsetsfarma').lean(),
+    scaffoldingin.find({ _id: { $in: idsOf(sl, 'returnscaffolding') } }).select(PART_FIELDS + ' currentLedger6ft5in').lean(),
   ]);
   const G = byId(gl), F = byId(fl), SC = byId(sl), C = byId(cl), GR = byId(gr), FR = byId(fr), SR = byId(sr);
   const pick = (ids, M) => (ids || []).map(id => M.get(S(id))).filter(Boolean);

@@ -9,7 +9,7 @@ const mongoose = require('mongoose');
 const { ObjectId } = mongoose.Schema.Types;
 
 const godownSchema = new mongoose.Schema({
-  name: { type: String, required: true, trim: true, maxlength: 60 },
+  name: { type: String, required: true, trim: true, maxlength: 60, set: require('./nameCase') },
   place: { type: String, trim: true, maxlength: 120 },
   active: { type: Boolean, default: true },
   order: { type: Number, default: 0 },

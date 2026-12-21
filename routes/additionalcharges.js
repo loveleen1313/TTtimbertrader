@@ -1,8 +1,10 @@
 const mongoose = require('mongoose');
+const nameCase = require('./nameCase');
 
 const additionalchargesSchema = new mongoose.Schema({
     additionalchargesName: {
     type: String,
+    set: nameCase,
   },
   additionalchargesCost: {
     type: Number,

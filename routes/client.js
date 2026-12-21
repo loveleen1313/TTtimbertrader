@@ -1,10 +1,12 @@
 const mongoose = require("mongoose"); // just mongoose
+const nameCase = require("./nameCase");
 
 
 const clientSchema = new mongoose.Schema({
   clientName: {
     type: String,
     required: true,
+    set: nameCase,
   },
   phone: {
     type: String,

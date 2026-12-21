@@ -206,3 +206,4 @@ router.post('/cash/people', isLoggedIn, safe(async (req, res) => {
 
 module.exports = router;
 module.exports.holdingFor = holdingFor;
+module.exports.cashPeople = cashPeople;   // also used by the cash flow page

@@ -1,9 +1,10 @@
 const mongoose = require('mongoose');
+const nameCase = require('./nameCase');
 
 const genearaloutSchema = new mongoose.Schema({
   itemoutname: {
     type: String,
-    
+    set: nameCase,
   },
   Quantity: {
     type: Number,

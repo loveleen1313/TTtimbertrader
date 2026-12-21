@@ -205,7 +205,7 @@
                         <td class="c-comment"><%= post.comment %></td>
                         <td class="c-type"><%= post.transactionType || '-' %></td>
                         <td class="c-action">
-                            <a href="/edit/<%= post._id %>"><i class="fa-solid fa-pen-to-square"></i></a>
+                            <a href="#" class="money-edit" title="Edit entry" data-id="<%= post._id %>" data-amount="<%= post.amount %>" data-comment="<%= post.comment || '' %>" data-type="<%= post.transactionType || '' %>" data-mode="<%= (post.modeofpayment || 'cash').toLowerCase() %>"><i class="fa-solid fa-pen-to-square"></i></a>
                             <a href="#" onclick="confirmDelete('<%= post._id %>')" class="delete-link"><i class="fa-solid fa-trash-can"></i></a>
                         </td>
                     </tr>
@@ -225,6 +225,29 @@
 
         </section>
     </main>
+    <dialog id="moneyEditDlg" style="border:0;border-radius:14px;padding:0;width:min(420px,calc(100vw - 24px));box-shadow:0 24px 60px #0004;font-family:system-ui,'Segoe UI',sans-serif">
+        <form id="meForm" style="display:flex;flex-direction:column;gap:6px;padding:18px">
+            <h3 style="margin:0 0 8px;font-size:17px">Edit entry</h3>
+            <label for="meAmount">Amount (₹)</label>
+            <input id="meAmount" type="number" step="0.01" min="0" required style="padding:9px;border:1px solid #ccc;border-radius:8px">
+            <label for="meType">Category</label>
+            <select id="meType" required style="padding:9px;border:1px solid #ccc;border-radius:8px">
+                <option value="">Choose a category</option><option>Rent</option><option>Business Sale</option><option>Staff &amp; Labour Payments</option><option>Material Buy</option><option>Other</option>
+            </select>
+            <label for="meMode">Payment mode</label>
+            <select id="meMode" style="padding:9px;border:1px solid #ccc;border-radius:8px">
+                <option value="cash">Cash</option><option value="paytm">Paytm</option><option value="pending">Pending (not received)</option>
+            </select>
+            <label for="meComment">Comment</label>
+            <input id="meComment" type="text" maxlength="200" style="padding:9px;border:1px solid #ccc;border-radius:8px">
+            <small style="color:#777">"(E)" is added to the comment to show it was edited.</small>
+            <div id="meErr" style="color:#b42318;font-size:13px"></div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+                <button type="button" data-close style="padding:9px 16px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer">Cancel</button>
+                <button type="submit" id="meSave" style="padding:9px 16px;border:0;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer">Save</button>
+            </div>
+        </form>
+    </dialog>
     <script>
         (function () {
             const search = document.querySelector('.input-group input'),
@@ -317,6 +340,41 @@
                 tbody.appendChild(frag); // one DOM update instead of one per row
                 restripe();
             }
+        })();
+
+        // Edit a money entry (same save as the dashboard), then reload to refresh the totals
+        (function () {
+            const dlg = document.getElementById('moneyEditDlg');
+            const f = id => document.getElementById(id);
+            let currentId = null;
+            document.querySelector('.table__body tbody').addEventListener('click', function (e) {
+                const a = e.target.closest('a.money-edit');
+                if (!a) return;
+                e.preventDefault();
+                currentId = a.dataset.id;
+                f('meAmount').value = a.dataset.amount;
+                f('meType').value = a.dataset.type || '';
+                const mode = a.dataset.mode || 'cash';
+                if (![...f('meMode').options].some(o => o.value === mode)) f('meMode').add(new Option(mode, mode));
+                f('meMode').value = mode;
+                f('meComment').value = a.dataset.comment;
+                f('meErr').textContent = '';
+                dlg.showModal();
+            });
+            dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+            f('meForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                if (!f('meType').value) { f('meErr').textContent = 'Please choose a category.'; return; }
+                f('meSave').disabled = true;
+                fetch('/editmoney/' + encodeURIComponent(currentId), {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify({ amount: f('meAmount').value, comment: f('meComment').value, modeofpayment: f('meMode').value, transactionType: f('meType').value })
+                }).then(r => {
+                    if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error('Could not save. Please try again.');
+                    location.reload();
+                }).catch(err => { f('meErr').textContent = err.message; f('meSave').disabled = false; });
+            });
         })();
 
         function confirmDelete(postId) {

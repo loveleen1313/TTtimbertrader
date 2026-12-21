@@ -46,6 +46,8 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, "public")));
+// Browsers also ask for /favicon.ico on their own: answer with the TT logo
+app.get("/favicon.ico", (req, res) => res.sendFile(path.join(__dirname, "public", "images", "tt-favicon.png"), { maxAge: "7d" }));
 
 app.use("/", indexRouter);
 app.use("/users", usersRouter);

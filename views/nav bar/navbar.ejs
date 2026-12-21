@@ -5,8 +5,11 @@
   <meta charset="UTF-8">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- TT logo in the browser tab (every page that uses this menu) -->
+  <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+  <link rel="apple-touch-icon" href="/images/tt-favicon.png">
 
- 
+
   <style>
     @import url("https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap");
     * {
@@ -223,6 +226,13 @@
     body.dark .sidebar li a:hover .text {
       color: var(--text-color);
     }
+    /* The page you are on: filled in, with a bar on the left */
+    .sidebar li a.is-current { background-color: var(--primary-color-light); box-shadow: inset 3px 0 0 #695cfe; }
+    .sidebar li a.is-current .icon,
+    .sidebar li a.is-current .text { color: #695cfe; font-weight: 600; }
+    body.dark .sidebar li a.is-current { background-color: #3a3b3c; box-shadow: inset 3px 0 0 #8b80ff; }
+    body.dark .sidebar li a.is-current .icon,
+    body.dark .sidebar li a.is-current .text { color: #c9c3ff; }
     
     .sidebar .menu-bar {
       height: calc(100% - 55px);
@@ -428,7 +438,33 @@
 }
 
 .tooltiptext {
-  animation: fadeIn 0.9s ease-out; 
+  animation: fadeIn 0.9s ease-out;
+}
+
+/* Side menu labels: the text stays in each link, but is shown by one shared label (#navTip)
+   placed right beside the icon by the script at the end of this file, on top of every page.
+   Only while the menu is folded: the open menu already shows the page names. */
+.sidebar .tooltiptext { display: none !important; }
+#navTip {
+  position: fixed;
+  z-index: 10000;
+  transform: translateY(-50%);
+  max-width: 260px;
+  white-space: nowrap;
+  background: #1f1d36;
+  color: #fff;
+  font: 500 12.5px/1.3 Poppins, sans-serif;
+  padding: 6px 10px;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .12s;
+}
+#navTip.on { opacity: 1; }
+#navTip::before {
+  content: ""; position: absolute; left: -5px; top: 50%; transform: translateY(-50%);
+  border: 5px solid transparent; border-left: 0; border-right-color: #1f1d36;
 }
 
 
@@ -440,15 +476,17 @@
 
  
   <link href='https://unpkg.com/boxicons@2.1.1/css/boxicons.min.css' rel='stylesheet'>
-  <% if (typeof mobileNav !== 'undefined' && mobileNav) { %>
-  <!-- Phone layout: slide-out menu, full-width page (only on pages that ask for it) -->
+  <% const useMobileNav = (typeof mobileNav === 'undefined') ? true : !!mobileNav; %>
+  <% if (useMobileNav) { %>
+  <!-- Phone + tablet layout (<= 1024px): slide-out menu, full-width page.
+       On for every page; a page can opt out with include('nav bar/navbar.ejs', { mobileNav: false }) -->
   <link rel='stylesheet' href='/stylesheets/mobile-shell.css'>
   <% } %>
 
-  
+
 </head>
 
-<body<% if (typeof mobileNav !== 'undefined' && mobileNav) { %> class="m-nav"<% } %>>
+<body<% if (useMobileNav) { %> class="m-nav"<% } %>>
   <nav class="sidebar close" id="appSidebar">
     <header>
       <div class="image-text">
@@ -486,61 +524,67 @@
               <span class="tooltiptext">Dashboard</span>
             </a>
           </li>
-
-          <li class="nav-link">
-            <a href="/ttproduct" class="tooltip">
-              <i class='bx bx-bar-chart-alt-2 icon'></i>
-              <span class="text nav-text">Add item</span>
-              <span class="tooltiptext">Add item</span>
-            </a>
-          </li>
-          
-
-          <li class="nav-link">
-            <a href="/ttproductall" class="tooltip">
-              <i class='bx bx-bell icon'></i>
-              <span class="text nav-text">All Product</span>
-              <span class="tooltiptext">All Product</span>
-            </a>
-          </li>
-
           <li class="nav-link">
             <a href="/receipt1234" class="tooltip">
-              <i class='bx bx-pie-chart-alt icon'></i>
+              <i class='bx bx-edit icon'></i>
               <span class="text nav-text">Add receipt</span>
-              <span class="tooltiptext">Add receipt</span>
-
+              <span class="tooltiptext">Make a new receipt</span>
             </a>
           </li>
-
           <li class="nav-link">
-            <a href="/ttreceiptall" class="tooltip">
-              <i class='bx bx-heart icon'></i>
+            <a href="/ttreceiptall" class="tooltip" data-also="/ttreceipt /ttsortall /ttunsortall /print /return/ /addmoney/">
+              <i class='bx bx-spreadsheet icon'></i>
               <span class="text nav-text">All receipt</span>
-              <span class="tooltiptext">All receipt</span>
+              <span class="tooltiptext">Open receipts, flag, transport, dropbox</span>
             </a>
           </li>
-
+          <li class="nav-link">
+            <a href="/bills" class="tooltip" data-also="/gstprint">
+              <i class='bx bx-receipt icon'></i>
+              <span class="text nav-text">Saved bills</span>
+              <span class="tooltiptext">Finalised GST bills</span>
+            </a>
+          </li>
           <li class="nav-link">
             <a href="/clientall" class="tooltip">
-              <i class='bx bx-bar-chart-alt-2 icon'></i>
+              <i class='bx bx-user icon'></i>
               <span class="text nav-text">All clients</span>
               <span class="tooltiptext">All clients</span>
             </a>
           </li>
           <li class="nav-link">
-            <a href="/todo" class="tooltip">
-              <i class='bx bx-task icon'></i>
-              <span class="text nav-text">Tasks</span>
-              <span class="nav-badge" id="navTaskBadge" hidden></span>
-              <span class="tooltiptext">Tasks</span>
+            <a href="/ttproductall" class="tooltip" data-also="/productedit">
+              <i class='bx bx-cube icon'></i>
+              <span class="text nav-text">All Product</span>
+              <span class="tooltiptext">All items and their rent</span>
             </a>
           </li>
           <li class="nav-link">
-            <a href="/labouraccount" class="tooltip">
-              <i class='bx bx-group icon'></i>
-              <span class="text nav-text">Labour</span>
-              <span class="tooltiptext">Labour &amp; attendance</span>
+            <a href="/ttproduct" class="tooltip">
+              <i class='bx bx-plus-circle icon'></i>
+              <span class="text nav-text">Add item</span>
+              <span class="tooltiptext">Add a new item</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/stock" class="tooltip">
+              <i class='bx bx-store icon'></i>
+              <span class="text nav-text">Stock</span>
+              <span class="tooltiptext">Godown stock</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/itemsummary" class="tooltip">
+              <i class='bx bx-pie-chart-alt-2 icon'></i>
+              <span class="text nav-text">Item summary</span>
+              <span class="tooltiptext">Rent per item, on rent now, due back, to collect</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/totalmoneychart" class="tooltip" data-also="/totalmoneydate">
+              <i class='bx bx-line-chart icon'></i>
+              <span class="text nav-text">Money chart</span>
+              <span class="tooltiptext">Money in and out, by type, client and month</span>
             </a>
           </li>
           <li class="nav-link">
@@ -551,10 +595,32 @@
             </a>
           </li>
           <li class="nav-link">
-            <a href="/stock" class="tooltip">
-              <i class='bx bx-package icon'></i>
-              <span class="text nav-text">Stock</span>
-              <span class="tooltiptext">Godown stock</span>
+            <a href="/labouraccount" class="tooltip" data-also="/labour">
+              <i class='bx bx-group icon'></i>
+              <span class="text nav-text">Labour</span>
+              <span class="tooltiptext">Labour &amp; attendance</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/todo" class="tooltip" data-also="/addtodo">
+              <i class='bx bx-task icon'></i>
+              <span class="text nav-text">Tasks</span>
+              <span class="nav-badge" id="navTaskBadge" hidden></span>
+              <span class="tooltiptext">Tasks</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/transportinfo" class="tooltip">
+              <i class='bx bx-car icon'></i>
+              <span class="text nav-text">Transport</span>
+              <span class="tooltiptext">Transport vehicles and drivers</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/poojaproductall" class="tooltip">
+              <i class='bx bx-gift icon'></i>
+              <span class="text nav-text">Poojaproduct</span>
+              <span class="tooltiptext">Pooja product</span>
             </a>
           </li>
           <li class="nav-link">
@@ -562,35 +628,6 @@
               <i class='bx bx-user-plus icon'></i>
               <span class="text nav-text">Add login</span>
               <span class="tooltiptext">Make a login for a team member</span>
-            </a>
-          </li>
-
-          <li class="nav-link">
-            <a href="/poojaproductall" class="tooltip">
-              <i class='bx bx-bell icon'></i>
-              <span class="text nav-text">Poojaproduct</span>
-              <span class="tooltiptext">Pooja product</span>
-            </a>
-          </li>
-
-          <li class="nav-link">
-            <a href="/transportinfo">
-              <i class='bx bx-wallet icon'></i>
-              <span class="text nav-text">Transport</span>
-            </a>
-          </li>
-
-          <li class="nav-link">
-            <a href="#">
-              <i class='bx bx-wallet icon'></i>
-              <span class="text nav-text">Wallets</span>
-            </a>
-          </li>
-
-          <li class="nav-link">
-            <a href="#">
-              <i class='bx bx-wallet icon'></i>
-              <span class="text nav-text">Wallets</span>
             </a>
           </li>
         </ul>
@@ -758,7 +795,75 @@ if (searchBtn && sidebar) {
   if (backdrop) backdrop.addEventListener('click', () => setOpen(false));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
   sidebar.addEventListener('click', (e) => { if (e.target.closest('a[href]:not([href="#"])')) setOpen(false); });
-  window.matchMedia('(min-width: 769px)').addEventListener('change', (e) => { if (e.matches) setOpen(false); });
+  window.matchMedia('(min-width: 1025px)').addEventListener('change', (e) => { if (e.matches) setOpen(false); });
+})();
+
+// Folded menu: show the page name in a small label right next to the hovered icon
+(function () {
+  const bar = document.querySelector('.sidebar');
+  if (!bar) return;
+  const tip = document.createElement('div');
+  tip.id = 'navTip';
+  tip.setAttribute('role', 'tooltip');
+  document.body.appendChild(tip);
+  const hide = () => tip.classList.remove('on');
+  bar.addEventListener('mouseover', (e) => {
+    const a = e.target.closest('a.tooltip');
+    const text = a && a.querySelector('.tooltiptext');
+    // only when folded, and not on phones/tablets (there the menu opens with names)
+    if (!a || !text || !bar.classList.contains('close') || window.matchMedia('(max-width: 1024px)').matches) return hide();
+    const r = a.getBoundingClientRect();
+    tip.textContent = text.textContent.trim();
+    tip.style.left = (r.right + 12) + 'px';
+    tip.style.top = (r.top + r.height / 2) + 'px';
+    tip.classList.add('on');
+  });
+  bar.addEventListener('mouseleave', hide);
+  bar.addEventListener('click', hide);
+  window.addEventListener('scroll', hide, true);
+})();
+
+// Highlight the menu entry of the page you are on (its own address, or a related page listed in data-also)
+(function () {
+  const here = location.pathname.replace(/\/+$/, '') || '/';
+  let best = null, bestLen = 0;
+  document.querySelectorAll('.sidebar .menu-links a[href^="/"]').forEach((a) => {
+    const own = a.getAttribute('href');
+    const tries = [own].concat((a.dataset.also || '').split(' ').filter(Boolean));
+    tries.forEach((p) => {
+      const hit = here === p || here.startsWith(p.endsWith('/') ? p : p + '/') || (p !== own && here.startsWith(p));
+      if (hit && p.length > bestLen) { best = a; bestLen = p.length; }
+    });
+  });
+  if (best) { best.classList.add('is-current'); best.setAttribute('aria-current', 'page'); }
+})();
+
+// Phone/tablet: a table wider than the screen gets its own sideways scroll box,
+// so it can be swiped instead of being cut off at the screen edge
+(function () {
+  if (!body.classList.contains('m-nav')) return;
+  const small = window.matchMedia('(max-width: 1024px)');
+  const scrollsSideways = (el) => { const o = getComputedStyle(el).overflowX; return o === 'auto' || o === 'scroll'; };
+  function fitTables() {
+    if (!small.matches) return;
+    document.querySelectorAll('main.table table').forEach((t) => {
+      if (!t.parentElement || t.parentElement.closest('table')) return;   // nested tables move with their parent
+      for (let el = t.parentElement; el && el !== document.body; el = el.parentElement) {
+        if (el.classList.contains('m-scroll') || scrollsSideways(el)) return;
+      }
+      if (t.offsetWidth <= t.parentElement.clientWidth + 1) return;
+      const box = document.createElement('div');
+      box.className = 'm-scroll';
+      t.parentNode.insertBefore(box, t);
+      box.appendChild(t);
+    });
+  }
+  let timer;
+  const later = () => { clearTimeout(timer); timer = setTimeout(fitTables, 150); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitTables);
+  else fitTables();
+  window.addEventListener('load', fitTables);
+  window.addEventListener('resize', later);
 })();
 
 // Pending tasks: count in the top strip and on the sidebar link, quick list on click
@@ -837,6 +942,21 @@ if (modeSwitch && body && modeText) {
     });
 
 }
+
+// Boxes that show the app's own suggestion list (clients, items…) should not also show
+// Chrome's list of things typed before; two lists on top of each other confuse.
+// Done when the box gets focus, so rows added later are covered too.
+document.addEventListener('focusin', function (e) {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT' || el.hasAttribute('list') || el.getAttribute('autocomplete') === 'off') return;
+    if (!/^(text|search|)$/.test(el.getAttribute('type') || '')) return;
+    for (let box = el.parentElement, up = 0; box && up < 3; box = box.parentElement, up++) {
+        if (box.querySelector('[class*="autocomplete"], [id*="utocomplete"], [class*="suggest"], [id*="suggest"]')) {
+            el.setAttribute('autocomplete', 'off');
+            return;
+        }
+    }
+});
 
 
 

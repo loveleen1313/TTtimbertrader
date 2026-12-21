@@ -1,18 +1,26 @@
 /*
-  Phone layout for pages that include the navbar with { mobileNav: true }.
-  Everything here is scoped to body.m-nav and small screens, so desktop is unchanged.
+  Phone and tablet layout for every page that includes the navbar
+  (a page can opt out with include('nav bar/navbar.ejs', { mobileNav: false })).
+  Everything here is scoped to body.m-nav and screens up to 1024px wide, so desktop is unchanged.
   - The sidebar becomes a slide-out menu opened from the top bar.
   - The floating glass panel (main.table) becomes a normal full-width page that scrolls.
+  - Fixed heights / widths written into the pages give way so nothing is cut off.
+
+  Breakpoints:  phone  <= 768px    tablet  769px – 1024px    desktop  > 1024px
 */
 
-@media (max-width: 768px) {
+/* ================================================================
+   PHONE + TABLET  (<= 1024px)
+   ================================================================ */
+@media (max-width: 1024px) {
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
   body.m-nav {
     display: block !important;
     width: 100% !important;
     min-width: 0 !important;
-    padding: 0 10px max(18px, env(safe-area-inset-bottom)) !important;
+    /* room for the fixed top bar, so pages that don't use main.table aren't hidden under it */
+    padding: calc(66px + env(safe-area-inset-top)) 10px max(18px, env(safe-area-inset-bottom)) !important;
     overflow-x: hidden;
     background-attachment: scroll;
   }
@@ -75,12 +83,11 @@
   body.m-nav .m-nav-brand span { overflow: hidden; text-overflow: ellipsis; }
   body.m-nav .tt-tasks { position: static; transform: none; margin-left: auto; }
   body.m-nav .tt-tasks-btn { height: 38px; padding: 0 11px; gap: 6px; }
-  body.m-nav .tt-tasks-label { display: none; }
   body.m-nav .tt-tasks-panel {
     position: fixed;
     top: calc(62px + env(safe-area-inset-top));
-    left: 10px; right: 10px;
-    width: auto;
+    right: 10px;
+    width: min(380px, calc(100vw - 20px));
   }
   body.m-nav .m-nav-user {
     margin-left: 8px !important;
@@ -108,6 +115,7 @@
   body.m-nav .sidebar .menu { margin-top: 20px; }
   body.m-nav .sidebar li { height: 46px; margin-top: 4px; }
   body.m-nav .sidebar .text { font-size: 15px; }
+  body.m-nav .sidebar .tooltiptext { display: none; }   /* hover labels make no sense on touch, and the menu shows the names */
   body.m-nav .m-nav-backdrop {
     display: block;
     position: fixed;
@@ -126,12 +134,20 @@
     width: 100% !important;
     height: auto !important;
     max-height: none !important;
-    margin: calc(66px + env(safe-area-inset-top)) 0 0 !important;
+    margin: 0 !important;
     overflow: visible !important;
     border-radius: 16px;
   }
   body.m-nav main.table > .form-conntainer {
     height: auto !important;
+    overflow: visible !important;
+  }
+  /* Inner boxes with a fixed height and their own scrollbar (e.g. style="height: 80vh; overflow-y: auto"):
+     let them grow so the whole page scrolls with one finger instead of boxes inside boxes */
+  body.m-nav main.table [style*="overflow-y: auto"],
+  body.m-nav main.table [style*="overflow-y:auto"] {
+    height: auto !important;
+    max-height: none !important;
     overflow: visible !important;
   }
   body.m-nav .table__header {
@@ -144,24 +160,125 @@
     width: 100%;
     max-height: none;
     margin: 8px 0;
+    overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
+  body.m-nav .custom-container { flex-wrap: wrap; gap: 8px; }
 
-  /* Tables scroll sideways inside their box instead of pushing the page wider */
-  body.m-nav main.table table { font-size: 13px; }
+  /* Tables scroll sideways inside their box instead of pushing the page wider.
+     .m-scroll is added by the navbar script around wide tables that have no scroll box of their own. */
+  body.m-nav .m-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
   body.m-nav main.table th,
-  body.m-nav main.table td { padding: .6rem .55rem; }
+  body.m-nav main.table td { padding: .65rem .6rem; }
   body.m-nav main.table td:not(:first-of-type) { min-width: 0; }
 
   /* Nothing wider than the screen */
   body.m-nav main.table img,
   body.m-nav main.table canvas,
+  body.m-nav main.table iframe,
+  body.m-nav main.table video,
   body.m-nav main.table input,
   body.m-nav main.table select,
-  body.m-nav main.table textarea { max-width: 100%; }
+  body.m-nav main.table textarea,
+  body.m-nav main.table form,
+  body.m-nav main.table fieldset,
+  body.m-nav main.table div:not(.m-scroll):not(.table__body),
+  body.m-nav main.table section:not(.table__body) { max-width: 100%; }
+  body.m-nav main.table input[style*="width"],
+  body.m-nav main.table select[style*="width"] { margin-left: 0 !important; margin-right: 0 !important; }
+  body.m-nav main.table pre,
+  body.m-nav main.table code { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-  /* 16px fields stop iPhone zooming in on focus */
+  /* Side-by-side blocks wrap onto the next line when there's no room */
+  body.m-nav main.table .flee,
+  body.m-nav main.table .flex-container,
+  body.m-nav main.table .header-container { flex-wrap: wrap; }
+
+  /* Pop-ups fit the screen */
+  body.m-nav [class*="modal"] > [class*="content"],
+  body.m-nav [class*="modal"] > [class*="box"] {
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+  }
+
+  /* Easy-to-hit buttons and action icons */
+  body.m-nav main.table button,
+  body.m-nav main.table input[type="submit"],
+  body.m-nav main.table input[type="button"],
+  body.m-nav main.table .btn { min-height: 40px; touch-action: manipulation; }
+  body.m-nav main.table td a:has(> i:only-child) {
+    display: inline-grid;
+    place-items: center;
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  /* 16px fields stop iPhone/iPad zooming in on focus */
   body.m-nav main.table input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
   body.m-nav main.table select,
   body.m-nav main.table textarea { font-size: 16px; }
+
+  /* Hover-grow effects jump around on touch screens */
+  body.m-nav a.delete-link:hover,
+  body.m-nav a[href^="/edit/"] i:hover,
+  body.m-nav .custom-link :hover { font-size: inherit; }
+  body.m-nav .table__header .input-group:hover { width: auto; }
+
+  /* Toasts (flag / transport / cleared) stay on screen */
+  body.m-nav #toast-container {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+    align-items: stretch;
+  }
+}
+
+/* ================================================================
+   TABLET ONLY  (769px – 1024px)
+   ================================================================ */
+@media (min-width: 769px) and (max-width: 1024px) {
+  body.m-nav { padding-left: 16px !important; padding-right: 16px !important; }
+  body.m-nav .table__header .input-group { width: 45%; min-height: 40px; }
+  body.m-nav main.table table { font-size: 14px; }
+
+  /* Tailwind grids with many columns: at most two side by side */
+  body.m-nav main.table :is(.grid-cols-3, .grid-cols-4, .grid-cols-5, .grid-cols-6, .grid-cols-7, .grid-cols-8, .grid-cols-12) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ================================================================
+   PHONE ONLY  (<= 768px)
+   ================================================================ */
+@media (max-width: 768px) {
+  body.m-nav .tt-tasks-label { display: none; }
+  body.m-nav .tt-tasks-panel { left: 10px; right: 10px; width: auto; }
+
+  body.m-nav main.table table { font-size: 13px; }
+  body.m-nav main.table th,
+  body.m-nav main.table td { padding: .6rem .55rem; }
+
+  body.m-nav .table__header h1 { font-size: 20px; }
+  body.m-nav .table__header .input-group {
+    width: 100%;
+    height: auto;
+    min-height: 42px;
+    flex: 1 1 100%;
+  }
+
+  /* Side-by-side panels stack */
+  body.m-nav main.table .flee { flex-direction: column; }
+  body.m-nav main.table .flee > * { width: 100% !important; }
+
+  /* Tailwind grids: one column */
+  body.m-nav main.table .grid[class*="grid-cols-"] { grid-template-columns: minmax(0, 1fr); }
+  body.m-nav main.table .grid > [class*="col-span-"] { grid-column: 1 / -1; }
+
+  /* Bootstrap-like rows: columns stack */
+  body.m-nav main.table .row > [class*="col-"] { flex: 0 0 100%; max-width: 100%; }
 }

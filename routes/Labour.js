@@ -4,7 +4,7 @@
 const mongoose = require('mongoose');
 
 const labourSchema = new mongoose.Schema({
-  name: { type: String, trim: true, required: true, maxlength: 100 },
+  name: { type: String, trim: true, required: true, maxlength: 100, set: require('./nameCase') },
   phoneno: { type: String, trim: true, maxlength: 20 },
   role: { type: String, trim: true, maxlength: 60 },          // Helper, Carpenter, Driver, Fitter...
   address: { type: String, trim: true, maxlength: 300 },

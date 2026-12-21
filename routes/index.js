@@ -7,6 +7,7 @@ router.use(require('./daybookLogger'));
 router.use(require('./labourRoutes'));
 router.use(require('./cashRoutes'));    // /cash: cash with each person at the counter
 router.use(require('./stockRoutes'));   // /stock: what is in each godown and out on rent
+router.use(require('./savedBillRoutes'));   // /bills: finalised GST bills kept exactly as saved
 const userModel = require('./users');
 const postModel = require('./post');
 const productModel = require('./product');
@@ -98,7 +99,8 @@ router.post('/api/update-transportinfo/:id', async (req, res) => {
     const { transportinfo } = req.body;
     await ttreceipt.findByIdAndUpdate(req.params.id, {
       transportinfo,
-      transport: 'on', // optional: mark that transport is used
+      // Choosing who carries it does not switch the truck on: only the truck button does,
+      // so the Transport tab always matches the truck colour
       transportdate: new Date()
     });
     res.json({ success: true });
@@ -427,7 +429,7 @@ router.post('/ttclient', async function(req, res) {
   }
 });
 
-router.post('/editmoney/:id', async (req, res) => {
+router.post('/editmoney/:id', isLoggedIn, async (req, res) => {
     const { id } = req.params;
 
     let {
@@ -666,7 +668,7 @@ router.get('/totalmoneydate', isLoggedIn, async function(req, res, next) {
       moneyinandout.find({
         Dateandtimeinandout: { $gte: rangeStart, $lt: rangeEnd }
       })
-        .select('inandout amount Dateandtimeinandout comment transactionType')
+        .select('inandout amount Dateandtimeinandout comment transactionType modeofpayment')
         .sort({ Dateandtimeinandout: -1, _id: -1 })
         .lean()
     ]);
@@ -685,6 +687,98 @@ router.get('/totalmoneydate', isLoggedIn, async function(req, res, next) {
   }
 });
 
+
+// ---------------------------------------------------------------------
+//  Cash flow page (/totalmoneychart) and the rows of its transaction table.
+//
+//  Money rules used on this page (nothing is written to the database):
+//   * Entries with payment mode "pending" were recorded but not received, so they
+//     are kept out of money in / out and shown on their own.
+//   * Money out of type "Rent" is almost always a security deposit returned when a
+//     receipt is cleared ("recipt clear TT/…"). It is cash going out, but it is not
+//     spending, so money out is split into "deposits returned" and "spending".
+//   * Net cash flow = money in − money out. It is not profit: it includes deposits
+//     taken and returned, and leaves out rent that is still to be collected.
+//   * Cash moved between people or to the bank (Cash page) is not a money entry,
+//     so internal transfers never count as money in or out here.
+// ---------------------------------------------------------------------
+const PENDING_MODE = /^\s*pending\s*$/i;
+const isPendingMode = e => PENDING_MODE.test(String(e.modeofpayment || ''));
+const paymentModeNames = { cash: 'Cash', paytm: 'Paytm', upi: 'UPI', bank: 'Bank', cheque: 'Cheque', pending: 'Pending' };
+const modeLabel = raw => {
+  const k = String(raw || '').trim().toLowerCase();
+  return !k ? 'Not set' : paymentModeNames[k] || k.charAt(0).toUpperCase() + k.slice(1);
+};
+
+// Who each entry is about: the client (through its receipt or sale bill), the worker
+// paid, and the person who entered it. Looked up in bulk for the given entries.
+async function moneyLinks(entries) {
+  const ids = key => [...new Set(entries.map(e => e[key]).filter(Boolean).map(String))];
+  const [linkedReceipts, linkedSales, linkedWorkers, linkedUsers] = await Promise.all([
+    ttreceipt.find({ _id: { $in: ids('receipt') } })
+      .select('receiptChallannumber receiptclientname')
+      .populate('receiptclientname', 'clientName')
+      .lean(),
+    Sale.find({ moneyreceipt: { $in: entries.filter(e => !e.receipt).map(e => e._id) } })
+      .select('name moneyreceipt')
+      .lean(),
+    Labour.find({ _id: { $in: ids('labour') } }).select('name').lean(),
+    userModel.find({ _id: { $in: ids('by') } }).select('fullname username').lean()
+  ]);
+  const receiptById = new Map(linkedReceipts.map(r => [String(r._id), r]));
+  const saleByMoney = new Map();
+  for (const s of linkedSales) for (const m of s.moneyreceipt || []) saleByMoney.set(String(m), s);
+  const workerName = new Map(linkedWorkers.map(w => [String(w._id), w.name]));
+  const userName = new Map(linkedUsers.map(u => [String(u._id), String(u.fullname || u.username || '').trim() || 'Unknown']));
+
+  // { key, label, receipt? } for one entry, or null when it is not linked to anyone
+  const whoOf = e => {
+    const r = e.receipt && receiptById.get(String(e.receipt));
+    if (r) {
+      const c = r.receiptclientname;
+      return c ? { key: 'c' + c._id, label: c.clientName || 'Unnamed client', receipt: r }
+               : { key: 'r' + r._id, label: 'Receipt ' + (r.receiptChallannumber || ''), receipt: r };
+    }
+    const s = saleByMoney.get(String(e._id));
+    if (s) return { key: 's' + String(s.name || 'Cash').toLowerCase(), label: (s.name || 'Cash') + ' (sale)', sale: true };
+    if (e.labour) return { key: 'w' + e.labour, label: workerName.get(String(e.labour)) || 'Removed worker', worker: true };
+    return null;
+  };
+  const byName = e => (e.by ? userName.get(String(e.by)) || 'Unknown' : '');
+  return { whoOf, byName, workerName };
+}
+
+// Resolve a promise, or give null if it takes longer than ms (the work carries on)
+const settleWithin = (promise, ms) => Promise.race([
+  Promise.resolve(promise).catch(err => { console.error('cash flow side figure failed:', err.message); return null; }),
+  new Promise(resolve => setTimeout(() => resolve(null), ms))
+]);
+
+// Today's position: cash with people, to collect from clients, to pay back / pay
+function moneyPosition(todayStr) {
+  const IC = require('./itemCalc');
+  const cash = require('./cashRoutes');
+  return Promise.all([
+    settleWithin(IC.load().then(D => IC.summary(D, todayStr, todayStr)), 2500),
+    settleWithin((async () => {
+      const people = await cash.cashPeople();
+      const held = await Promise.all(people.map(p => cash.holdingFor(p._id)));
+      return { total: held.reduce((s, h) => s + h.expected, 0), people: people.length };
+    })(), 4000),
+    settleWithin(buyitem.aggregate([
+      { $match: { pendingAmount: { $gt: 0 } } },
+      { $group: { _id: null, amount: { $sum: '$pendingAmount' }, count: { $sum: 1 } } }
+    ]), 3000)
+  ]).then(([summary, cashHeld, supplierAgg]) => ({
+    ready: !!summary,
+    collect: summary ? summary.collectTotals : null,       // active open receipts
+    stale: summary ? summary.staleTotals : null,           // open but quiet for 90+ days
+    staleDays: summary ? summary.staleDays : 90,
+    followUp: summary ? summary.followUp.length : 0,
+    cashHeld,
+    supplierDue: supplierAgg ? (supplierAgg[0] || { amount: 0, count: 0 }) : null
+  }));
+}
 
 router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
   try {
@@ -707,14 +801,26 @@ router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
       prevEnd = rangeStart;
     }
 
-    const [entries, prevAgg] = await Promise.all([
+    // Twelve calendar months ending with the month of the range's last day
+    const monthsEnd = moment.utc(endDate).startOf('month');
+    const monthsStart = monthsEnd.clone().subtract(11, 'months');
+    const notPending = { modeofpayment: { $not: PENDING_MODE } };
+
+    const [entries, prevAgg, monthAgg, position] = await Promise.all([
       moneyinandout.find({ Dateandtimeinandout: { $gte: rangeStart, $lt: rangeEnd } })
-        .select('inandout amount Dateandtimeinandout transactionType modeofpayment comment')
+        .select('inandout amount Dateandtimeinandout transactionType modeofpayment comment receipt labour labourKind by')
         .lean(),
       moneyinandout.aggregate([
-        { $match: { Dateandtimeinandout: { $gte: prevStart, $lt: prevEnd } } },
-        { $group: { _id: '$inandout', total: { $sum: '$amount' }, count: { $sum: 1 } } }
+        { $match: Object.assign({ Dateandtimeinandout: { $gte: prevStart, $lt: prevEnd } }, notPending) },
+        { $group: { _id: { d: '$inandout', t: '$transactionType' }, total: { $sum: '$amount' }, count: { $sum: 1 } } }
       ]),
+      moneyinandout.aggregate([
+        { $match: Object.assign({ Dateandtimeinandout: { $gte: monthsStart.toDate(), $lt: monthsEnd.clone().add(1, 'month').toDate() } }, notPending) },
+        { $group: {
+            _id: { m: { $dateToString: { format: '%Y-%m', date: '$Dateandtimeinandout' } }, d: '$inandout', rent: { $eq: ['$transactionType', 'Rent'] } },
+            total: { $sum: '$amount' }, count: { $sum: 1 } } }
+      ]),
+      moneyPosition(todayStr),
       Daybook.create({
         daybookinandout: 'Cash chart accessed to view total money in and out summary.',
         Dateandtimedaybook: moment.utc().toDate(),
@@ -722,11 +828,21 @@ router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
       })
     ]);
 
-    const prev = { in: 0, out: 0, count: 0 };
+    const prev = { in: 0, out: 0, count: 0, depositsBack: 0 };
+    const prevByType = {};   // type -> { in, out } in the comparison period
     for (const g of prevAgg) {
-      prev[g._id == 1 ? 'in' : 'out'] += Number(g.total) || 0;
+      const dir = g._id.d == 1 ? 'in' : 'out';
+      const amt = Number(g.total) || 0;
+      prev[dir] += amt;
       prev.count += g.count;
+      const t = g._id.t || 'Not set';
+      if (!prevByType[t]) prevByType[t] = { in: 0, out: 0 };
+      prevByType[t][dir] += amt;
+      if (dir === 'out' && t === 'Rent') prev.depositsBack += amt;
     }
+    prev.spend = prev.out - prev.depositsBack;
+
+    const { whoOf, byName, workerName } = await moneyLinks(entries);
 
     // Bucket size follows the range length so the trend chart stays readable
     const bucket = days <= 62 ? 'day' : days <= 400 ? 'week' : 'month';
@@ -738,16 +854,21 @@ router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
     // Every bucket in the range, so empty days/weeks show as zero instead of disappearing
     const trendMap = new Map();
     for (let m = bucketStart(moment.utc(startDate)); m.isBefore(rangeEnd); m.add(1, bucket)) {
-      trendMap.set(m.valueOf(), { label: bucketLabel(m), in: 0, out: 0 });
+      trendMap.set(m.valueOf(), { label: bucketLabel(m), key: m.format('YYYY-MM-DD'), in: 0, out: 0 });
     }
 
-    const paymentModeNames = { cash: 'Cash', upi: 'UPI', bank: 'Bank', cheque: 'Cheque' };
     const byType = {};
     const byMode = {};
-    const byDay = new Map();            // 'YYYY-MM-DD' -> { in, out }
+    const byDay = new Map();            // 'YYYY-MM-DD' -> { in, out, count }
     const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(label => ({ label, in: 0, out: 0 }));
-    const totals = { in: 0, out: 0, count: 0, countIn: 0, countOut: 0 };
-    const tx = { in: [], out: [] };
+    const totals = { in: 0, out: 0, count: 0, countIn: 0, countOut: 0, depositsBack: 0, countDepositsBack: 0 };
+    const pendingIn = { amount: 0, count: 0 };
+    const typeMode = {};                // type -> mode -> { in, out }
+    const modesSeen = new Set();
+    const byClient = {};
+    const unlinkedIn = { amount: 0, count: 0 };
+    const byWorker = {};
+    const byUser = {};
 
     const add = (map, key, dir, amount) => {
       if (!map[key]) map[key] = { label: key, in: 0, out: 0, countIn: 0, countOut: 0 };
@@ -758,34 +879,86 @@ router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
     for (const e of entries) {
       const amount = Number(e.amount) || 0;
       const dir = e.inandout == 1 ? 'in' : 'out';
+
+      // Recorded but not received: shown on its own, not counted as cash
+      if (isPendingMode(e)) { pendingIn.amount += amount; pendingIn.count++; continue; }
+
       const m = moment.utc(e.Dateandtimeinandout);
+      const type = e.transactionType || 'Not set';
       totals[dir] += amount;
       totals.count++;
       totals[dir === 'in' ? 'countIn' : 'countOut']++;
+      if (dir === 'out' && type === 'Rent') { totals.depositsBack += amount; totals.countDepositsBack++; }
 
       const b = trendMap.get(bucketStart(m).valueOf());
       if (b) b[dir] += amount;
 
       const dayKey = m.format('YYYY-MM-DD');
-      if (!byDay.has(dayKey)) byDay.set(dayKey, { in: 0, out: 0 });
-      byDay.get(dayKey)[dir] += amount;
+      if (!byDay.has(dayKey)) byDay.set(dayKey, { in: 0, out: 0, count: 0 });
+      const dd = byDay.get(dayKey);
+      dd[dir] += amount; dd.count++;
 
       weekdays[m.isoWeekday() - 1][dir] += amount;
 
-      const type = e.transactionType || 'Not set';
       add(byType, type, dir, amount);
 
-      const modeKey = String(e.modeofpayment || '').trim().toLowerCase();
-      const mode = !modeKey ? 'Not set'
-        : paymentModeNames[modeKey] || modeKey.charAt(0).toUpperCase() + modeKey.slice(1);
+      const mode = modeLabel(e.modeofpayment);
       add(byMode, mode, dir, amount);
 
-      tx[dir].push({ id: String(e._id), date: m.format('D MMM YYYY, HH:mm'), amount, type, mode, comment: e.comment || '' });
+      // Type × payment mode
+      if (!typeMode[type]) typeMode[type] = {};
+      if (!typeMode[type][mode]) typeMode[type][mode] = { in: 0, out: 0 };
+      typeMode[type][mode][dir] += amount;
+      modesSeen.add(mode);
+
+      // Client: through the receipt, else through a sale bill (workers are counted below)
+      const who = whoOf(e);
+      if (who && !who.worker) {
+        if (!byClient[who.key]) byClient[who.key] = { label: who.label, in: 0, out: 0, count: 0, receipts: new Map(), last: null };
+        const bc = byClient[who.key];
+        bc[dir] += amount; bc.count++;
+        if (who.receipt) bc.receipts.set(String(who.receipt._id), who.receipt.receiptChallannumber || '');
+        if (!bc.last || m.isAfter(bc.last)) bc.last = m;
+      } else if (dir === 'in') {
+        unlinkedIn.amount += amount; unlinkedIn.count++;
+      }
+
+      // Worker paid (labour page)
+      if (e.labour) {
+        const k = String(e.labour);
+        if (!byWorker[k]) byWorker[k] = { label: workerName.get(k) || 'Removed worker', advance: 0, salary: 0, bonus: 0, other: 0, in: 0, count: 0 };
+        const w = byWorker[k];
+        if (dir === 'in') w.in += amount;   // money given back by the worker
+        else w[['advance', 'salary', 'bonus'].includes(e.labourKind) ? e.labourKind : 'other'] += amount;
+        w.count++;
+      }
+
+      // Who entered it
+      add(byUser, byName(e) || 'Not recorded', dir, amount);
     }
+    totals.spend = totals.out - totals.depositsBack;
+
+    // Clients: who paid most first (at most 25 rows; the rest summed up)
+    const clientRows = Object.values(byClient)
+      .map(c => ({ label: c.label, in: c.in, out: c.out, count: c.count,
+        receipts: [...c.receipts].slice(0, 4).map(([id, no]) => ({ id, no })), receiptCount: c.receipts.size,
+        last: c.last ? c.last.format('D MMM YYYY') : '' }))
+      .sort((a, b) => b.in - a.in || b.out - a.out);
+    const topClients = clientRows.slice(0, 25);
+    const otherClients = clientRows.slice(25).reduce((s, c) => ({ n: s.n + 1, in: s.in + c.in, out: s.out + c.out }), { n: 0, in: 0, out: 0 });
+
+    const workers = Object.values(byWorker).map(w => Object.assign(w, { total: w.advance + w.salary + w.bonus + w.other }))
+      .sort((a, b) => b.total - a.total);
 
     // Biggest categories first, "Not set" always last
     const sortCats = map => Object.values(map).sort((a, b) =>
       (a.label === 'Not set') - (b.label === 'Not set') || (b.in + b.out) - (a.in + a.out));
+
+    // Spending by type (money out without the deposits returned)
+    const spendRows = Object.values(byType)
+      .filter(t => t.label !== 'Rent' && t.out > 0)
+      .map(t => ({ label: t.label, amount: t.out, count: t.countOut, prev: (prevByType[t.label] || { out: 0 }).out }))
+      .sort((a, b) => (a.label === 'Not set') - (b.label === 'Not set') || b.amount - a.amount);
 
     // Running balance: net added up bucket by bucket across the range
     const trend = [...trendMap.values()];
@@ -794,16 +967,31 @@ router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
 
     // Day-level highlights
     const dayLabel = k => moment.utc(k).format('ddd, D MMM YYYY');
-    let bestInDay = null, bestOutDay = null, bestNetDay = null, worstNetDay = null;
+    let bestInDay = null, bestOutDay = null, bestNetDay = null, worstNetDay = null, busiestDay = null;
     for (const [k, d] of byDay) {
       const net = d.in - d.out;
-      if (d.in > 0 && (!bestInDay || d.in > bestInDay.amount)) bestInDay = { label: dayLabel(k), amount: d.in };
-      if (d.out > 0 && (!bestOutDay || d.out > bestOutDay.amount)) bestOutDay = { label: dayLabel(k), amount: d.out };
-      if (!bestNetDay || net > bestNetDay.amount) bestNetDay = { label: dayLabel(k), amount: net };
-      if (!worstNetDay || net < worstNetDay.amount) worstNetDay = { label: dayLabel(k), amount: net };
+      if (d.in > 0 && (!bestInDay || d.in > bestInDay.amount)) bestInDay = { key: k, label: dayLabel(k), amount: d.in };
+      if (d.out > 0 && (!bestOutDay || d.out > bestOutDay.amount)) bestOutDay = { key: k, label: dayLabel(k), amount: d.out };
+      if (!bestNetDay || net > bestNetDay.amount) bestNetDay = { key: k, label: dayLabel(k), amount: net };
+      if (!worstNetDay || net < worstNetDay.amount) worstNetDay = { key: k, label: dayLabel(k), amount: net };
+      if (!busiestDay || d.count > busiestDay.count) busiestDay = { key: k, label: dayLabel(k), count: d.count };
     }
 
-    const largest = list => list.sort((a, b) => b.amount - a.amount).slice(0, 8);
+    // Twelve months: money in, deposits returned, spending, net
+    const monthMap = new Map();
+    for (let m = monthsStart.clone(); !m.isAfter(monthsEnd); m.add(1, 'month')) {
+      monthMap.set(m.format('YYYY-MM'), { key: m.format('YYYY-MM'), label: m.format('MMM YY'), in: 0, out: 0, depositsBack: 0 });
+    }
+    for (const g of monthAgg) {
+      const row = monthMap.get(g._id.m);
+      if (!row) continue;
+      const amt = Number(g.total) || 0;
+      if (g._id.d == 1) row.in += amt;
+      else { row.out += amt; if (g._id.rent) row.depositsBack += amt; }
+    }
+    const months = [...monthMap.values()].map(r => Object.assign(r, { spend: r.out - r.depositsBack, net: r.in - r.out }));
+    const lastMonthRow = months[months.length - 1];
+    if (lastMonthRow && lastMonthRow.key === todayStr.slice(0, 7)) lastMonthRow.partial = true;
 
     // Quick-range links (Indian financial year runs 1 Apr - 31 Mar)
     const today = moment.utc(todayStr);
@@ -846,6 +1034,7 @@ router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
     res.render('viewcashchart', {
       startDate,
       endDate,
+      todayStr,
       month,
       periodLabel,
       compareLabel,
@@ -855,14 +1044,25 @@ router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
       presets,
       totals,
       prev,
+      pendingIn,
       activeDays: byDay.size,
-      highlights: { bestInDay, bestOutDay, bestNetDay, worstNetDay },
+      highlights: { bestInDay, bestOutDay, bestNetDay, worstNetDay, busiestDay },
       trend,
       weekdays,
       byType: sortCats(byType),
       byMode: sortCats(byMode),
-      largestIn: largest(tx.in),
-      largestOut: largest(tx.out)
+      spendRows,
+      months,
+      prevByType,
+      typeMode,
+      modeOrder: sortCats(byMode).filter(m => modesSeen.has(m.label) && (m.in || m.out)).map(m => m.label),
+      topClients,
+      otherClients,
+      clientCount: clientRows.length,
+      unlinkedIn,
+      workers,
+      byUser: sortCats(byUser),
+      position
     });
   } catch (err) {
     console.error('Error in /totalmoneychart:', err);
@@ -870,7 +1070,110 @@ router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
   }
 });
 
+// Rows for the cash flow page's transaction table, for the same date range as the page.
+// Compact on purpose (one array per entry); the page does search, filters, sorting
+// and paging itself. Nothing is written.
+router.get('/totalmoneychart/entries', isLoggedIn, async function(req, res) {
+  try {
+    res.locals.skipDaybook = true;
+    const { startDate, endDate, rangeStart, rangeEnd } = getMoneyDateRange(req.query);
+    const entries = await moneyinandout.find({ Dateandtimeinandout: { $gte: rangeStart, $lt: rangeEnd } })
+      .select('inandout amount Dateandtimeinandout transactionType modeofpayment comment receipt labour labourKind by enteredAt')
+      .sort({ Dateandtimeinandout: -1, _id: -1 })
+      .lean();
+    const { whoOf, byName } = await moneyLinks(entries);
 
+    // Repeated text goes into lists; each row points into them by position
+    const lists = { types: [], modes: [], who: [], users: [] };
+    const index = { types: new Map(), modes: new Map(), who: new Map(), users: new Map() };
+    const idx = (name, value) => {
+      if (!value) return -1;
+      if (!index[name].has(value)) { index[name].set(value, lists[name].length); lists[name].push(value); }
+      return index[name].get(value);
+    };
+
+    const rows = entries.map(e => {
+      const who = whoOf(e);
+      const comment = String(e.comment || '');
+      const type = e.transactionType || '';
+      const dir = e.inandout == 1 ? 1 : 0;
+      // flags: 1 edited · 2 pending (not received) · 4 deposit returned · 8 worker payment · 16 sale bill
+      const flags = (/\(E\)\s*$/.test(comment) ? 1 : 0) | (isPendingMode(e) ? 2 : 0)
+        | (dir === 0 && type === 'Rent' && !isPendingMode(e) ? 4 : 0) | (who && who.worker ? 8 : 0) | (who && who.sale ? 16 : 0);
+      return [
+        String(e._id),
+        e.Dateandtimeinandout ? new Date(e.Dateandtimeinandout).getTime() : 0,
+        dir,
+        Number(e.amount) || 0,
+        idx('types', type),
+        idx('modes', String(e.modeofpayment || '').trim().toLowerCase()),
+        idx('who', who ? who.label : ''),
+        idx('users', byName(e)),
+        comment,
+        who && who.receipt ? String(who.receipt._id) : '',
+        who && who.receipt ? String(who.receipt.receiptChallannumber || '') : '',
+        flags,
+        e.enteredAt ? new Date(e.enteredAt).getTime() : 0,
+        e.labourKind || ''
+      ];
+    });
+
+    res.set('Cache-Control', 'no-store');
+    res.json(Object.assign({ start: startDate, end: endDate, rows }, lists));
+  } catch (err) {
+    console.error('Error in /totalmoneychart/entries:', err);
+    res.status(500).json({ error: 'Could not load the entries. Please try again.' });
+  }
+});
+
+
+
+// ---------------------------------------------------------------------
+//  Item summary: rent earned per item, item movement, what is on rent now,
+//  rent still to come, what is due back, and money to collect on open receipts.
+//  Worked out from every receipt each time (see routes/itemCalc.js).
+// ---------------------------------------------------------------------
+require('./itemCalc').warm(8000);   // read all receipts once shortly after start-up
+router.get('/itemsummary', isLoggedIn, async function(req, res, next) {
+  try {
+    const IC = require('./itemCalc');
+    const { todayStr, startDate, endDate, periodKind, month } = getMoneyDateRange(req.query);
+    const D = await IC.load();
+    const s = IC.summary(D, startDate, endDate);
+    const h = IC.history(D);
+    const recv = IC.rentReceivedByMonth(D, h.months);
+
+    const today = moment.utc(todayStr);
+    const lastMonth = today.clone().subtract(1, 'month');
+    const fyStart = moment.utc([today.month() >= 3 ? today.year() : today.year() - 1, 3, 1]);
+    const presets = [
+      { label: 'This month', q: 'month=' + today.format('YYYY-MM'), s: today.clone().startOf('month'), e: today },
+      { label: 'Last month', q: 'month=' + lastMonth.format('YYYY-MM'), s: lastMonth.clone().startOf('month'), e: lastMonth.clone().endOf('month') },
+      { label: '3 months', s: today.clone().subtract(3, 'months').add(1, 'day'), e: today },
+      { label: 'This FY', s: fyStart, e: today },
+      { label: 'Last FY', s: fyStart.clone().subtract(1, 'year'), e: fyStart.clone().subtract(1, 'day') },
+      { label: 'All time', s: moment.utc((h.months[0] || today.format('YYYY-MM')) + '-01'), e: today },
+    ].map(p => {
+      const a = p.s.format('YYYY-MM-DD'), b = p.e.format('YYYY-MM-DD');
+      return { label: p.label, href: '/itemsummary?' + (p.q || ('start=' + a + '&end=' + b)), active: a === startDate && b === endDate };
+    });
+    const fmt = (a, b) => {
+      const x = moment.utc(a), y = moment.utc(b);
+      if (x.isSame(y, 'month') && x.date() === 1) return x.format('MMMM YYYY') + (y.isSame(y.clone().endOf('month'), 'day') ? '' : ' (to ' + y.format('D MMM') + ')');
+      return x.format('D MMM YYYY') + ' – ' + y.format('D MMM YYYY');
+    };
+
+    res.render('itemsummary', {
+      startDate, endDate, month, periodKind, todayStr,
+      periodLabel: fmt(startDate, endDate),
+      presets, s, h, recv,
+      builtAt: moment(D.builtAt).tz('Asia/Kolkata').format('h:mm a')
+    });
+  } catch (err) {
+    console.error('Error in /itemsummary:', err);
+    next(err);
+  }
+});
 
 router.get('/ttproduct', isLoggedIn , function(req, res, next){
   res.render('product');
@@ -1301,92 +1604,62 @@ router.post('/toggleMaterialReceived/:id', isLoggedIn, async (req, res) => {
 
 
 
-router.get('/ttreceiptall', isLoggedIn, async function (req, res) {
-  try {
-    const open = { final: { $ne: 1 }, dropbox: { $ne: 'on' } };
+// ---------------------------------------------------------------------
+//  Receipt lists: Open / Flag / Transport / Dropbox / To sort / Sorted
+//  are all tabs of the one All receipts page (receiptall.ejs). Each tab is
+//  filtered in the database, and the counts on every tab come from the
+//  same filters, so a tab's number always matches the rows it shows.
+//  (These used to be separate copies of the page that loaded every receipt
+//  ever made and filtered them in the template.)  Cleared receipts keep their
+//  own paged page (/ttreceiptclearall) because there are thousands of them.
+// ---------------------------------------------------------------------
+const OPEN_RECEIPT = { final: { $ne: 1 }, dropbox: { $ne: 'on' } };
+const RECEIPT_TABS = {
+  open:      { filter: OPEN_RECEIPT,                         title: 'Open receipts',      subtitle: 'Every receipt that is not cleared or in Dropbox' },
+  flag:      { filter: { ...OPEN_RECEIPT, flag: 'on' },      title: 'Flagged receipts',   subtitle: 'Open receipts with the flag on' },
+  // Same rule as the truck icon: listed only while the truck shows red or green
+  transport: { filter: { ...OPEN_RECEIPT, transport: 'on', transportColor: { $in: ['red', 'green'] } }, title: 'Transport receipts', subtitle: 'Open receipts with the truck on (red or green)' },
+  dropbox:   { filter: { final: { $ne: 1 }, dropbox: 'on' }, title: 'Dropbox',            subtitle: 'Receipts parked in Dropbox' },
+  tosort:    { filter: { ...OPEN_RECEIPT, sort: { $ne: 1 } }, title: 'To sort',           subtitle: 'Open receipts not marked as sorted yet' },
+  sorted:    { filter: { ...OPEN_RECEIPT, sort: 1 },         title: 'Sorted',             subtitle: 'Open receipts already marked as sorted' },
+};
 
-    // The list and the menu counts load at the same time
-    const [allproducts, flag, transport, dropbox, clear] = await Promise.all([
-      populateReceiptList(ttreceipt.find(open).sort({ pinned: -1, _id: -1 })),
-      ttreceipt.countDocuments({ ...open, flag: 'on' }),
-      ttreceipt.countDocuments({ ...open, transport: 'on' }),
-      ttreceipt.countDocuments({ dropbox: 'on' }),
-      ttreceipt.countDocuments({ final: 1 })
-    ]);
+function receiptTab(kind) {
+  return async function (req, res) {
+    try {
+      const tab = RECEIPT_TABS[kind];
+      const kinds = Object.keys(RECEIPT_TABS);
+      // The list and every tab's count load at the same time
+      const [allproducts, clear, ...counts] = await Promise.all([
+        populateReceiptList(ttreceipt.find(tab.filter).sort({ pinned: -1, _id: -1 })),
+        ttreceipt.countDocuments({ final: 1 }),
+        ...kinds.map(k => ttreceipt.countDocuments(RECEIPT_TABS[k].filter))
+      ]);
+      const navCounts = { clear };
+      kinds.forEach((k, i) => { navCounts[k] = counts[i]; });
+      navCounts.all = navCounts.open;
 
-    res.render("receiptall", {
-      allproducts,
-      totalNonFiltered: clear,
-      navCounts: { all: allproducts.length, flag, transport, dropbox, clear },
-      pageContext: { kind: 'open', title: 'Open receipts', subtitle: 'Every receipt that is not cleared or in Dropbox' }
-    });
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).send("Internal Server Error");
-  }
-});
-
-router.get('/ttreceiptallv2', isLoggedIn, async function (req, res) {
-  try {
-
-    let query = ttreceipt.find({
-      final: { $ne: 1 },
-      dropbox: { $ne: 'on' }
-    }).sort({
-      pinned: -1,
-      _id: -1
-    });
-
-    // Simple populates
-    const simplePopulates = [
-      'receiptclientname',
-      'receiptclientsitename',
-      'scaffoldingitemreceipt',
-      'moneyreceipt',
-      'phone',
-      'additionalcharges',
-      'farmaitemreceipt'
-    ];
-
-    simplePopulates.forEach(field => {
-      query = query.populate({
-        path: field,
-        options: {
-          lean: true,
-          strictPopulate: false
-        }
+      res.render('receiptall', {
+        allproducts,
+        totalNonFiltered: clear,
+        navCounts,
+        pageContext: { kind, title: tab.title, subtitle: tab.subtitle }
       });
-    });
+    } catch (error) {
+      console.error('receipt list', kind, error);
+      res.status(500).send('Internal Server Error');
+    }
+  };
+}
 
-    // Nested populate
-    query = query.populate({
-      path: 'generalitemreceipt',
-      options: {
-        lean: true,
-        strictPopulate: false
-      },
-      populate: {
-        path: 'ongoing',
-        model: 'returnitem',
-        options: {
-          lean: true,
-          strictPopulate: false
-        }
-      }
-    });
+router.get('/ttreceiptall', isLoggedIn, receiptTab('open'));
+router.get('/ttreceiptflagall', isLoggedIn, receiptTab('flag'));
+router.get('/ttreceipttransportall', isLoggedIn, receiptTab('transport'));
+router.get('/ttreceiptdropboxall', isLoggedIn, receiptTab('dropbox'));
+router.get('/ttsortall', isLoggedIn, receiptTab('tosort'));
+router.get('/ttunsortall', isLoggedIn, receiptTab('sorted'));
 
-    const allproducts = await query.lean();
 
-    res.render("receiptall_v2", {
-      allproducts
-    });
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).send("Internal Server Error");
-  }
-});
 
 
 
@@ -1431,40 +1704,7 @@ router.get('/ttreceiptmonthall', isLoggedIn, async function (req, res) {
 
 
 
-router.get('/ttsortall', isLoggedIn , async function (req, res) {
-  try {
-    let allproducts = await ttreceipt.find()
-      .populate('receiptclientname')
-      .populate('receiptclientsitename')
-      .populate('scaffoldingitemreceipt')
-      .populate('generalitemreceipt')
-      .populate('moneyreceipt')
-      .populate('farmaitemreceipt')
-       
-    res.render('sortall', { allproducts });
-
-  } catch (error) {
-    console.error('Error fetching ttreceipt data:', error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-router.get('/ttunsortall', isLoggedIn , async function (req, res) {
-  try {
-    let allproducts = await ttreceipt.find()
-      .populate('receiptclientname')
-      .populate('receiptclientsitename')
-      .populate('scaffoldingitemreceipt')
-      .populate('generalitemreceipt')
-      .populate('moneyreceipt')
-      .populate('farmaitemreceipt')
-       
-    res.render('unsortall', isLoggedIn , { allproducts });
-
-  } catch (error) {
-    console.error('Error fetching ttreceipt data:', error);
-    res.status(500).send('Internal Server Error');
-  }
-});
+// /ttsortall and /ttunsortall are tabs of the receipt list (see receiptTab above)
 
 
 router.get('/ttreceiptclearall', isLoggedIn, async function (req, res) {
@@ -1526,77 +1766,8 @@ router.get('/ttreceiptclearall', isLoggedIn, async function (req, res) {
 
 
 
-router.get('/ttreceiptflagall', isLoggedIn , async function (req, res) {
-  try {
-    let allproducts = await ttreceipt.find()
-      .populate('receiptclientname')
-      .populate('receiptclientsitename')
-      .populate('scaffoldingitemreceipt')
-      .populate('generalitemreceipt')
-      .populate('moneyreceipt')
-      .populate('farmaitemreceipt')
-
-      
-      
-    res.render('flagreceiptall', { allproducts });
-
-  } catch (error) {
-    console.error('Error fetching ttreceipt data:', error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-router.get('/ttreceiptdropboxall', isLoggedIn , async function (req, res) {
-  try {
-    let allproducts = await ttreceipt.find()
-      .populate('receiptclientname')
-      .populate('receiptclientsitename')
-      .populate('scaffoldingitemreceipt')
-      .populate('generalitemreceipt')
-      .populate('moneyreceipt')
-      .populate('farmaitemreceipt')
-
-      
-      
-    res.render('ttreceiptdropboxall', { allproducts });
-
-  } catch (error) {
-    console.error('Error fetching ttreceipt data:', error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-
-router.get('/ttreceipttransportall', isLoggedIn, async function (req, res) {
-  try {
-    let allproducts = await ttreceipt.find()
-      .populate('receiptclientname')
-      .populate('receiptclientsitename')
-      .populate('scaffoldingitemreceipt')
-      .populate({
-        path: 'generalitemreceipt',
-        populate: {
-            path: 'onngoing',
-            model: 'returnitem', 
-        }
-    })
-      .populate('moneyreceipt')
-      .populate('additionalcharges')
-      .populate('farmaitemreceipt');
-
-    // Filter the products based on the condition
-    const filteredProducts = allproducts.filter(product => product.final !== 1 && product.dropbox !== 'on' ,);
-const filteredtransportProducts = allproducts.filter(product => product.final !== 1 && product.dropbox !== 'on' && product.transport ==  'on',);
-    // Calculate total non-filtered products
-    const totalNonFiltered = allproducts.length - filteredProducts.length;
-
-    res.render('receiptall', { allproducts: filteredtransportProducts, totalNonFiltered });
-
-  } catch (error) {
-    console.error('Error fetching ttreceipt data:', error);
-    res.status(500).send('Internal Server Error');
-  }
-}); 
+// /ttreceiptflagall, /ttreceiptdropboxall and /ttreceipttransportall are tabs of the
+// receipt list (see receiptTab above)
 
 router.get('/clientall', isLoggedIn , async function(req, res) {
   try {
@@ -1630,18 +1801,7 @@ router.get('/saleall', isLoggedIn, async function (req, res) {
 
 
  
-router.get('/ttrecipt', isLoggedIn , async (req, res) => {
-  try {
-    
-    const allproducts = await productModel.find();
-    const allclients = await Client.find();
 
-    res.render('receiptt', { allproducts, allclients });
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
 
 
 // ======================================================================
@@ -2689,7 +2849,14 @@ router.get('/gstprint/:id', async (req, res) => {
 
 
     if (receiptEdit) {
-      res.render('gstprint', { receiptEdit }); // Pass the product information as an object
+      // Copies of this bill already finalised (newest first), shown above the bill
+      const SavedBill = require('./savedBillModel');
+      const savedBills = await SavedBill.find({ receipt: receiptEdit._id, kind: 'gst' })
+        .sort({ version: -1 }).limit(10).select('version createdAt savedByName billNo billSeq').lean().catch(() => []);
+      // Finalised: show its GST number. Not yet: show the number it would get (given for real on finalise)
+      const numbered = savedBills.find(b => b.billSeq != null);
+      const gstBillNo = numbered ? numbered.billNo : await SavedBill.peekNextBillNo(new Date()).catch(() => '');
+      res.render('gstprint', { receiptEdit, savedBills, gstBillNo, gstFinal: !!numbered });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
@@ -3437,7 +3604,7 @@ router.get('/scaffolding/delete/:id', async (req, res) => {
           field: 'ledger3ftno'
         },
         {
-          name: 'ledger 6.5ft',
+          name: 'Ledger 6.5ft',
           field: 'currentLedger6ft5in'
         },
         {
@@ -3787,107 +3954,7 @@ router.post('/savereturnscaffoldingitem/:id', async (req, res) => {
 const moment = require('moment-timezone');
 const additionalcharges = require('./additionalcharges');
 
-router.post('/ttrecipt', async function(req, res) {
-  try {
-    let clientId;
 
-    // Log the item for debugging
-    console.log("Item:", req.body['item[]']);
-
-    // Check if a client with the given details already exists
-    const existingClient = await Client.findOne({
-      clientName: req.body.Name,
-      phone: req.body.Phone,
-      address: req.body.Address,
-      comment: req.body.comment,
-    });
-
-    if (existingClient) {
-      clientId = existingClient._id;
-    } else {
-      const newClient = await Client.create({
-        clientName: req.body.Name,
-        phone: req.body.Phone,
-        address: req.body.Address,
-        comment: req.body.comment,
-      });
-
-      clientId = newClient._id;
-    }
-
-    // Check if there is additional site information
-    if (req.body.Namesite || req.body.Phonesite || req.body.Addresssite || req.body.commentsite) {
-      // Create a new Clientsite document
-      const newClientsite = await Clientsite.create({
-        clientNamesite: req.body.Namesite,
-        phonesite: req.body.Phonesite,
-        addresssite: req.body.Addresssite,
-        commentsite: req.body.commentsite,
-        client: clientId,
-      });
-
-      // Update the clientsite array in the corresponding Client document
-      const clientt = await Client.findOne({ _id: clientId });
-      clientt.clientsite.push(newClientsite._id);
-      await clientt.save();
-    }
-
-    // Parse the date and time from the request body using moment-timezone
-    const dateAndTimeString = req.body['datetime[]'];
-    const parsedDateAndTime = moment.tz(dateAndTimeString, 'YOUR_TIMEZONE');
-
-    
-    console.log(req.body);
-    
-    const itemNames = req.body['item[]'];
-    
-    const quantities = req.body['quantity[]'];
-    const rents = req.body['rent[]'];
-    
-    const newItemsOut = [];
-
-
-  async function yourAsyncFunction() {
-  const promises = itemNames.map(async (itemName, i) => {
-    const newItemOut = await generalout.create({
-      itemname: itemName,
-      Quantity: quantities[i],
-      Dateandtime: parsedDateAndTime.toDate(),
-      rent: rents[i],
-    });
-
-    return newItemOut;
-  });
-
-  const newItemsOut = await Promise.all(promises);
-
-  // Now newItemsOut is an array containing the results of all the promises.
-  console.log(newItemsOut);
-}
-
-    
-    
-    
-    res.send('done');
-
-
-
-
-
-
-
-  } catch (error) {
-    // Handle errors
-    if (error.name === 'ValidationError') {
-      // Validation error response
-      res.status(400).send('Validation Error: ' + error.message);
-    } else {
-      // Log the full error for debugging
-      console.error(error);
-      res.status(500).send('Internal Server Error');
-    }
-  }
-});
 
 
 
@@ -4064,25 +4131,16 @@ router.get('/flagreceipt/:id', async (req, res) => {
   }
 });
 
-router.get('/addtosorted/:id', async (req, res) => {
+// Mark a receipt sorted, or (?undo=1) back to "to sort"; then return to the tab it was clicked on
+router.get('/addtosorted/:id', isLoggedIn, async (req, res) => {
   try {
     const receiptId = req.params.id;
-
-    // Use the correct field to query for the existing product
     const generalEdit = await ttreceipt.findOne({ _id: receiptId });
 
     if (generalEdit) {
-      const updateData = {
-        sort: 1,
-      };
-
-      const updatedProduct = await ttreceipt.findByIdAndUpdate(
-        receiptId, // Use the receiptId directly
-        updateData,
-        { new: true }
-      );
-
-      res.redirect(`/ttsortall`); 
+      await ttreceipt.findByIdAndUpdate(receiptId, { sort: req.query.undo === '1' ? 0 : 1 });
+      const from = String(req.get('Referer') || '').match(/\/(ttsortall|ttunsortall)\b/);
+      res.redirect(from ? '/' + from[1] : '/ttsortall');
     } else {
       res.status(404).send('Product not found');
     }
@@ -5420,8 +5478,14 @@ router.post('/saveetransport/:id', async (req, res) => {
     const updateData = {
       transportdate: req.body.datetimeactual,
       transport : req.body.toggle,
-      transportcomment: req.body.flagactual,     
+      transportcomment: req.body.flagactual,
     };
+    // Keep the truck colour in step: switched on here = red truck (unless it is already red/green)
+    if (req.body.toggle === 'on') {
+      if (!generalEdit || !['red', 'green'].includes(generalEdit.transportColor)) updateData.transportColor = 'red';
+    } else if (req.body.toggle === 'off') {
+      updateData.transportColor = 'off';
+    }
 
     const updatedProduct = await ttreceipt.findByIdAndUpdate(
       receiptId,
@@ -5600,7 +5664,7 @@ router.post('/updatescaffolding/:id', isLoggedIn, async (req, res) => {
         { name: 'Cuplock 8ft', field: 'cuplock8ftno' },
         { name: 'Ledger 5ft', field: 'ledger5ftno' },
         { name: 'Ledger 3ft', field: 'ledger3ftno' },
-        { name: 'ledger 6.5ft', field: 'ledger6ft5inchno' },
+        { name: 'Ledger 6.5ft', field: 'ledger6ft5inchno' },
         { name: 'Pin', field: 'pinscaffoldingno' },
         { name: 'Wheel', field: 'wheelscaffolding' },
         { name: 'Woodern Chali', field: 'woodernchaliscaffolding' },
@@ -5907,7 +5971,7 @@ router.post('/savescaffolding/:id', async (req, res) => {
         { name: 'Cuplock 8ft', quantity: cuplock8 },
         { name: 'Ledger 5ft', quantity: ledger5 },
         { name: 'Ledger 3ft', quantity: ledger3 },
-        { name: 'ledger 6.5ft', quantity: ledger6_5 },
+        { name: 'Ledger 6.5ft', quantity: ledger6_5 },
         { name: 'Pin', quantity: pin },
         { name: 'Wheel', quantity: wheel },
         { name: 'Woodern Chali', quantity: woodenChali },
@@ -6049,7 +6113,7 @@ router.post('/savefarma/:id', async (req, res) => {
     }
     
       const farma9inchquantity = await productModel.findOne({
-        itemName: 'Farma plate 9" ',     
+        itemName: 'Farma Plate 9"',     
         itemCategory : heightfinall,
       });
     
@@ -6058,7 +6122,7 @@ router.post('/savefarma/:id', async (req, res) => {
       await farma9inchquantity.save();
     
       const farma12inchquantity = await productModel.findOne({
-        itemName: 'Farma plate 12"',     
+        itemName: 'Farma Plate 12"',     
         itemCategory:heightfinall,
       });
       console.log(farma12inchquantity);
@@ -6066,35 +6130,35 @@ router.post('/savefarma/:id', async (req, res) => {
       await farma12inchquantity.save();
     
       const farma15inchquantity = await productModel.findOne({
-        itemName: 'Farma plate 15"',     
+        itemName: 'Farma Plate 15"',     
         itemCategory:heightfinall,
       });
       farma15inchquantity.workingQuantity = farma15inchquantity.workingQuantity-farmaplate15inch[i];
       await farma15inchquantity.save();
     
       const farma18inchquantity = await productModel.findOne({
-        itemName: 'Farma plate 18"',     
+        itemName: 'Farma Plate 18"',     
         itemCategory:heightfinall,
       });
       farma18inchquantity.workingQuantity = farma18inchquantity.workingQuantity-farmaplate18inch[i];
       await farma18inchquantity.save();
     
       const farma21inchquantity = await productModel.findOne({
-        itemName: 'Farma plate 21"',     
+        itemName: 'Farma Plate 21"',     
         itemCategory:heightfinall,
       });
       farma21inchquantity.workingQuantity = farma21inchquantity.workingQuantity-farmaplate21inch[i];
       await farma21inchquantity.save();
     
       const farma24inchquantity = await productModel.findOne({
-        itemName: 'Farma plate 24"',     
+        itemName: 'Farma Plate 24"',     
         itemCategory:heightfinall,
       });
       farma24inchquantity.workingQuantity = farma24inchquantity.workingQuantity-farmaplate24inch[i];
       await farma24inchquantity.save();
     
       const farma27inchquantity = await productModel.findOne({
-        itemName: 'Farma plate 27"',     
+        itemName: 'Farma Plate 27"',     
         itemCategory:heightfinall,
       });
       farma27inchquantity.workingQuantity = farma27inchquantity.workingQuantity-farmaplate27inch[i];
@@ -6134,20 +6198,7 @@ router.post('/savefarma/:id', async (req, res) => {
 
 
 
-router.get('/ttrecipt2', async (req, res) => {
-  try {
-    // Fetch data from MongoDB
-    const allproducts = await productModel.find();
-    const allclients = await Client.find();
 
-
-    // Render the EJS template with data
-    res.render('receiptt2', { allproducts, allclients });
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
 
 router.get('/itemname/:itemname', async (req, res) => {
   try {
@@ -6171,10 +6222,7 @@ router.get('/itemname/:itemname', async (req, res) => {
 
 
 
-router.post('/ttrecipt2', async (req, res) => {
-  console.log(req.body);
 
-});
 
 router.post('/moneytransaction/:moneytransaction', isLoggedIn , async (req, res) => {
   try {
@@ -6187,19 +6235,23 @@ router.post('/moneytransaction/:moneytransaction', isLoggedIn , async (req, res)
     const dateTime = new Date(req.body.datetimee);
     console.log(dateTime);
 
-    const moneyin = await moneyinandout.create({
-      inandout: req.body.itemCategory,
-      amount: req.body.amounttr,
-      Dateandtimeinandout: req.body.datetimee +  'Z', 
-      modeofpayment : req.body.modeofpayment,
-      comment: req.body.comment,
-    });
-
-    const receiptt = await ttreceipt.findById(receiptId); 
+    // Find the receipt first, so a wrong id never leaves a stray money entry behind
+    const receiptt = await ttreceipt.findById(receiptId);
 
     if (!receiptt) {
       return res.status(404).json({ success: false, message: 'Receipt not found' });
     }
+
+    // Money on a rental receipt is Rent, the same as receipt advances and receipt clearing
+    const moneyin = await moneyinandout.create({
+      inandout: req.body.itemCategory,
+      amount: req.body.amounttr,
+      Dateandtimeinandout: req.body.datetimee +  'Z',
+      modeofpayment : req.body.modeofpayment,
+      comment: req.body.comment,
+      transactionType: 'Rent',
+      receipt: receiptt._id,
+    });
 
     receiptt.moneyreceipt.push(moneyin._id);
     await receiptt.save();
@@ -6472,17 +6524,11 @@ router.post('/update-material-settlement/:id', async (req, res) => {
 });
 
 
-router.get('/sample', (req, res) => {
-  res.render('sample.ejs');
-});
 
-router.post('/sample', async (req, res) => {
-  console.log(req.body);
-  });
 
-  router.post('/sample2', async (req, res) => {
-    console.log(req.body);
-    });
+
+
+
 
 
 router.get('/scaffolding', (req, res) => {
@@ -6494,88 +6540,16 @@ router.get('/ttproductbuy', (req, res) => {
   res.render('buyitemtt');
 });
 
-router.get('/scaf2', (req, res) => {
-  res.render('scaf2');
-});
-
-router.post('/scaf2', (req, res) => {
- console.log(req.body);
-});
 
 
 
 
 
 
-router.post('/receipt12', async (req, res) => {
-  try {
-
-    console.log(req.body);
-
-    const items = ensureArray(req.body['item[]']);
-    const quantities = ensureArray(req.body['quantity[]']);
-    const datetimes = ensureArray(req.body['datetime[]']);
-    const rents = ensureArray(req.body['rent[]']);
-
-    if (items.length === quantities.length && quantities.length === datetimes.length && datetimes.length === rents.length) {
-      for (let i = 0; i < items.length; i++) {
-        const itemWithStock = items[i];
-        
-        // Extract only the item name using a regular expression
-        const itemName = itemWithStock.replace(/\s*\(\d+\sin\sstock\)/i, '');
-
-        const quantity = parseInt(quantities[i]);
-        const datetimeString = datetimes[i];
-
-        // Parse the datetimeString using moment.js and convert to UTC
-        const datetime = moment.utc(datetimeString).toDate();
-
-        try {
-          const product = await generalout.create({
-            itemoutname: itemName,
-            Quantity: quantity,
-            Dateandtime: datetime,
-            rent: parseFloat(rents[i]),
-          });
-          
-          const existingClient = await productModel.findOne({
-            itemName: itemName,
-          });
-          
-          if (existingClient) {
-            existingClient.workingQuantity = existingClient.workingQuantity - quantity;
-          
-            
-
-            await existingClient.save();
-          
-            console.log('workingQuantity updated successfully');
 
 
-          } else {
-            console.log('Client not found in the database');
-          }
-          
-          const receiptId = req.params.id;
 
-          const receiptEdit = await ttreceipt.findOne({ _id: receiptId })
-          console.log('one');
-          console.log(receiptEdit);
-        } catch (error) {
-          console.error(`Error saving data for ${itemName}:`, error);
-        }
-      }
 
-      res.status(200).send('Form data saved successfully');
-    } else {
-      console.error('Mismatched array lengths in the input data.');
-      res.status(400).send('Invalid input data');
-    }
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
- });
 
 
 
@@ -6748,259 +6722,25 @@ router.get('/generaloutall', async (req, res) => {
 
 
 
-router.get('/sample2', (req, res) => {
-  res.render('sample2');
- });
-
- router.get('/receiptfinal2', async (req, res) => {
-
-  const allproducts = await productModel.find();
-  
-  res.render('receiptfinal2', { allproducts});
- });
-
- router.get('/receiptfinal3', async (req, res) => {
-
-  const allproducts = await productModel.find();
-  
-  res.render('receiptfinal3', { allproducts});
- });
-
- router.post('/receiptfinal2', (req, res) => {
-  console.log(req.body);
- });
-
-
- router.post('/receiptfinal3', async (req, res) => {
-  console.log(req.body);
-  
-const datetimefarma = ensureArray(req.body['datetimefarma[]']);
-const length1farma = ensureArray(req.body['length1[]']);
-const length2farma = ensureArray(req.body['length2[]']);
-const quantityfarma = ensureArray(req.body['quantityfarma[]']);
-const ratefarma = ensureArray(req.body['ratefarma[]']);
-
-console.log(datetimefarma);
-const heightfarmaa = ensureArray(req.body['heightfarma[]']);
-
-console.log(heightfarmaa);
-const farmaplate9inch = ensureArray(req.body['farmaplate9inch[]']);
-const farmaplate12inch = ensureArray(req.body['farmaplate12inch[]']);
-const farmaplate15inch = ensureArray(req.body['farmaplate15inch[]']);
-const farmaplate18inch = ensureArray(req.body['farmaplate18inch[]']);
-const farmaplate21inch = ensureArray(req.body['farmaplate21inch[]']);
-const farmaplate24inch = ensureArray(req.body['farmaplate24inch[]']);
-const farmaplate27inch = ensureArray(req.body['farmaplate27inch[]']);
-if(length1farma && length2farma || farmaplate9inch || farmaplate12inch || farmaplate15inch || farmaplate18inch || farmaplate21inch || farmaplate24inch || farmaplate27inch){
-
-  for (let i = 0; i < datetimefarma.length; i++) 
-  {
-
-const newfarmaout = await farmaout.create({
-
-    Dateandtimescaffolding: datetimefarma[i]+ 'Z',
-    length1farma: length1farma[i],
-    length2farma: length2farma[i],
-    heightfarma: heightfarmaa[i],
-    plate9inchfarma: farmaplate9inch[i],
-    plate12inchfarma:farmaplate12inch[i],
-    plate15inchfarma:farmaplate15inch[i],
-    plate18inchfarma:farmaplate18inch[i],
-    plate21inchfarma:farmaplate21inch[i],
-    plate24inchfarma: farmaplate24inch[i],
-    plate27inchfarma:farmaplate27inch[i],
-    rentpersetfarma:ratefarma[i],
-    noofsetsfarma:quantityfarma[i],
-  });
-
-let heightfinall;
-
-
-if (heightfarmaa[i] == 'Height 5ft'){
-  heightfinall = 3;
-}
-else if (heightfarmaa[i] == 'Height 6ft'){
-  heightfinall = 4;
-}
-else if (heightfarmaa[i] == 'Height 9ft'){
-  heightfinall = 5;
-}
-else if (heightfarmaa[i] == 'Height 10ft'){
-  heightfinall = 6;
-}
-
-  const farma9inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 9" ',     
-    itemCategory : heightfinall,
-  });
-
-
-  farma9inchquantity.workingQuantity = farma9inchquantity.workingQuantity-farmaplate9inch[i];
-  await farma9inchquantity.save();
-
-  const farma12inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 12"',     
-    itemCategory:heightfinall,
-  });
-  console.log(farma12inchquantity);
-  farma12inchquantity.workingQuantity = farma12inchquantity.workingQuantity-farmaplate12inch[i];
-  await farma12inchquantity.save();
-
-  const farma15inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 15"',     
-    itemCategory:heightfinall,
-  });
-  farma15inchquantity.workingQuantity = farma15inchquantity.workingQuantity-farmaplate15inch[i];
-  await farma15inchquantity.save();
-
-  const farma18inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 18"',     
-    itemCategory:heightfinall,
-  });
-  farma18inchquantity.workingQuantity = farma18inchquantity.workingQuantity-farmaplate18inch[i];
-  await farma18inchquantity.save();
-
-  const farma21inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 21"',     
-    itemCategory:heightfinall,
-  });
-  farma21inchquantity.workingQuantity = farma21inchquantity.workingQuantity-farmaplate21inch[i];
-  await farma21inchquantity.save();
-
-  const farma24inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 24"',     
-    itemCategory:heightfinall,
-  });
-  farma24inchquantity.workingQuantity = farma24inchquantity.workingQuantity-farmaplate24inch[i];
-  await farma24inchquantity.save();
-
-  const farma27inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 27"',     
-    itemCategory:heightfinall,
-  });
-  farma27inchquantity.workingQuantity = farma27inchquantity.workingQuantity-farmaplate27inch[i];
-  await farma27inchquantity.save();
-  console.log(i);
-  }
 
 
 
-}
 
 
 
- });
-
-router.get('/sample2', async (req, res) => {
-  res.render('sample2');
-  if(length1farma && length2farma || farmaplate9inch || farmaplate12inch || farmaplate15inch || farmaplate18inch || farmaplate21inch || farmaplate24inch || farmaplate27inch){
-
-    for (let i = 0; i < datetimefarma.length; i++) 
-    {
-  
-  const newfarmaout = await farmaout.create({
-  
-      Dateandtimescaffolding: datetimefarma[i]+ 'Z',
-      length1farma: length1farma[i],
-      length2farma: length2farma[i],
-      heightfarma: heightfarmaa[i],
-      plate9inchfarma: farmaplate9inch[i],
-      plate12inchfarma:farmaplate12inch[i],
-      plate15inchfarma:farmaplate15inch[i],
-      plate18inchfarma:farmaplate18inch[i],
-      plate21inchfarma:farmaplate21inch[i],
-      plate24inchfarma: farmaplate24inch[i],
-      plate27inchfarma:farmaplate27inch[i],
-      rentpersetfarma:ratefarma[i],
-      noofsetsfarma:quantityfarma[i],
-    });
-  
-  let heightfinall;
-  
-  
-  if (heightfarmaa[i] == 'Height 5ft'){
-  }
-  else if (heightfarmaa[i] == 'Height 6ft'){
-    heightfinall = 4;
-  }
-  else if (heightfarmaa[i] == 'Height 9ft'){
-    heightfinall = 5;
-  }
-  else if (heightfarmaa[i] == 'Height 10ft'){
-    heightfinall = 6;
-  }
-  
-    const farma9inchquantity = await productModel.findOne({
-      itemName: 'Farma plate 9" ',     
-      itemCategory : heightfinall,
-    });
-  
-    console.log(farma9inchquantity);
-    farma9inchquantity.workingQuantity = farma9inchquantity.workingQuantity-farmaplate9inch[i];
-    await farma9inchquantity.save();
-  
-    const farma12inchquantity = await productModel.findOne({
-      itemName: 'Farma plate 12"',     
-      itemCategory:heightfinall,
-    });
-    console.log(farma12inchquantity);
-    farma12inchquantity.workingQuantity = farma12inchquantity.workingQuantity-farmaplate12inch[i];
-    await farma12inchquantity.save();
-  
-    const farma15inchquantity = await productModel.findOne({
-      itemName: 'Farma plate 15"',     
-      itemCategory:heightfinall,
-    });
-    farma15inchquantity.workingQuantity = farma15inchquantity.workingQuantity-farmaplate15inch[i];
-    await farma15inchquantity.save();
-  
-    const farma18inchquantity = await productModel.findOne({
-      itemName: 'Farma plate 18"',     
-      itemCategory:heightfinall,
-    });
-    farma18inchquantity.workingQuantity = farma18inchquantity.workingQuantity-farmaplate18inch[i];
-    await farma18inchquantity.save();
-  
-    const farma21inchquantity = await productModel.findOne({
-      itemName: 'Farma plate 21"',     
-      itemCategory:heightfinall,
-    });
-    farma21inchquantity.workingQuantity = farma21inchquantity.workingQuantity-farmaplate21inch[i];
-    await farma21inchquantity.save();
-  
-    const farma24inchquantity = await productModel.findOne({
-      itemName: 'Farma plate 24"',     
-      itemCategory:heightfinall,
-    });
-    farma24inchquantity.workingQuantity = farma24inchquantity.workingQuantity-farmaplate24inch[i];
-    await farma24inchquantity.save();
-  
-    const farma27inchquantity = await productModel.findOne({
-      itemName: 'Farma plate 27"',     
-      itemCategory:heightfinall,
-    });
-    farma27inchquantity.workingQuantity = farma27inchquantity.workingQuantity-farmaplate27inch[i];
-    await farma27inchquantity.save();
-    console.log('done3');
-    }
-  
-  
-  
-  }
- });
 
 
- router.get('/sample3', (req, res) => {
-  res.render('sample3');
- });
 
- router.get('/sample3', (req, res) => {
-  res.render('sample3.ejs');
-});
 
-router.get('/money', (req, res) => {
-  res.render('money');
- });
+
+
+
+
+
+
+
+
+
 
 
  router.get('/navbar', isLoggedIn, async (req, res, next) => {
@@ -7014,21 +6754,14 @@ router.get('/money', (req, res) => {
 });
 
 
-router.post('/sample2', async (req, res) => {
-console.log(req.body);
- });
 
 
 
 
- router.post('/sample3', async (req, res) => {
-  console.log(req.body);
-   });
 
 
-   router.get('/check', (req, res) => {
-    res.render('check.ejs');
-  });
+
+
 
 
 
@@ -7676,7 +7409,7 @@ router.get('/deletescaffolding/:id', async (req, res) => {
           returnedField: 'ledger3ftno'
         },
         {
-          name: 'ledger 6.5ft',
+          name: 'Ledger 6.5ft',
           issuedField: 'ledger6ft5inchno',
           returnedField: 'currentLedger6ft5in'
         },
@@ -7964,40 +7697,16 @@ router.get('/Attachorderno/:id', async (req, res) => {
   }
 });
 
-router.get('/recipt', async (req, res) => {
-  try {
-    // Fetch data from MongoDB
-    const allproducts = await productModel.find();
-    const allclients = await Client.find();
 
-
-    // Render the EJS template with data
-    res.render('receipt', { allproducts, allclients });
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
  
 
 
-router.post('/recipt', async (req, res) => {
-  try {
-    console.log(req.body);
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
 
 
 
 
-router.get('/receipt12', (req, res) => {
-  // Render the 'receiptfinal1' view
-  res.render('receipt12');
-});
+
+
 
 
 
@@ -8059,22 +7768,12 @@ router.get('/newtransportchallan/:id', async (req, res) => {
 
 
 
-router.get('/receipt123', async (req, res) => {
-  // Render the 'receiptfinal1' view
-  const allproducts = await productModel.find();
-  
-  res.render('receipt123', { allproducts});
+
+
+
+
+
  
-});
-
-router.post('/receipt123', async (req, res) => {
-  console.log(req.body);
-   });
-
-
-router.get('/receiptgeneralall', (req, res) => {
-  res.render('receiptgeneralall');
- }); 
 
 
  router.put('/updateComment/:id', async (req, res) => {
@@ -8542,7 +8241,7 @@ if (
 
         // Ledger 6.5ft
         await deductScaffoldingStock(
-            'ledger 6.5ft',
+            'Ledger 6.5ft',
             ledger6ft5inchftoutscaffolding[i]
         );
 
@@ -8751,7 +8450,7 @@ else if (heightfarmaa[i] == 'Height 10ft'){
 }
 
   const farma9inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 9" ',     
+    itemName: 'Farma Plate 9"',     
     itemCategory : heightfinall,
   });
 
@@ -8760,7 +8459,7 @@ else if (heightfarmaa[i] == 'Height 10ft'){
   await farma9inchquantity.save();
 
   const farma12inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 12"',     
+    itemName: 'Farma Plate 12"',     
     itemCategory:heightfinall,
   });
   console.log(farma12inchquantity);
@@ -8768,35 +8467,35 @@ else if (heightfarmaa[i] == 'Height 10ft'){
   await farma12inchquantity.save();
 
   const farma15inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 15"',     
+    itemName: 'Farma Plate 15"',     
     itemCategory:heightfinall,
   });
   farma15inchquantity.workingQuantity = farma15inchquantity.workingQuantity-farmaplate15inch[i];
   await farma15inchquantity.save();
 
   const farma18inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 18"',     
+    itemName: 'Farma Plate 18"',     
     itemCategory:heightfinall,
   });
   farma18inchquantity.workingQuantity = farma18inchquantity.workingQuantity-farmaplate18inch[i];
   await farma18inchquantity.save();
 
   const farma21inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 21"',     
+    itemName: 'Farma Plate 21"',     
     itemCategory:heightfinall,
   });
   farma21inchquantity.workingQuantity = farma21inchquantity.workingQuantity-farmaplate21inch[i];
   await farma21inchquantity.save();
 
   const farma24inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 24"',     
+    itemName: 'Farma Plate 24"',     
     itemCategory:heightfinall,
   });
   farma24inchquantity.workingQuantity = farma24inchquantity.workingQuantity-farmaplate24inch[i];
   await farma24inchquantity.save();
 
   const farma27inchquantity = await productModel.findOne({
-    itemName: 'Farma plate 27"',     
+    itemName: 'Farma Plate 27"',     
     itemCategory:heightfinall,
   });
   farma27inchquantity.workingQuantity = farma27inchquantity.workingQuantity-farmaplate27inch[i];

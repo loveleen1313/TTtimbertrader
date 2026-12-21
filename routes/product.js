@@ -2,10 +2,13 @@ const mongoose = require('mongoose');
 const plm = require('passport-local-mongoose');
 
 
+const nameCase = require('./nameCase');
+
 const itemSchema = new mongoose.Schema({
     itemName: {
       type: String,
       required: true,
+      set: nameCase,
     },
     rentPrice: {
       type: Number,

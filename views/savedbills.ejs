@@ -1,0 +1,144 @@
+<%- include('nav bar/navbar.ejs') %>
+<title>Saved bills</title>
+<link rel='stylesheet' href='/stylesheets/productallstyle.css' />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+<style>
+  .sbl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 2.5%; }
+  .sbl-head h1 { margin: 0; font-size: 20px; color: #1c1a3a; }
+  .sbl-head p { margin: 0; font-size: 13px; color: #3f3c5c; flex: 1 1 260px; }
+  .sbl-search { display: flex; gap: 6px; margin-left: auto; }
+  .sbl-search input { height: 38px; min-width: 220px; padding: 0 12px; border: 1px solid #d6d3e4; border-radius: 999px; background: #fffc; font-size: 14px; }
+  .sbl-search button, .sbl-clear { height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: #3d5095; color: #fff; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  .sbl-clear { background: #fff9; color: #2d2a4a; }
+  .sbl-msg { margin: 0 2.5% 8px; padding: 8px 12px; border-radius: 8px; background: #ecfdf3; color: #065f46; font-size: 14px; }
+  .sbl-msg.warn { background: #fff4df; color: #7a4a00; }
+  .sbl-table td, .sbl-table th { padding: .6rem .8rem; vertical-align: middle; }
+  .sbl-table th { font-size: 14px; }
+  .sbl-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+  .sbl-tag.ok { background: #d1fae5; color: #065f46; }
+  .sbl-tag.old { background: #fef3c7; color: #7a4a00; }
+  .sbl-open { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; background: #3d5095; color: #fff !important; font-weight: 600; font-size: 13px; text-decoration: none; }
+  .sbl-del { border: 0; background: none; color: #c0262d; font-size: 16px; cursor: pointer; padding: 6px; }
+  .sbl-empty { padding: 30px; text-align: center; color: #4b4868; }
+  .sbl-num { text-align: right; white-space: nowrap; }
+  /* Month bar + totals */
+  .sbl-month { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 2.5% 8px; }
+  .sbl-mbtn { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 999px; background: #fff9; color: #2d2a4a; text-decoration: none; }
+  .sbl-mbtn:hover { background: #fff; }
+  .sbl-mbtn.off { opacity: .35; pointer-events: none; }
+  .sbl-mpick select { height: 38px; padding: 0 12px; border: 1px solid #d6d3e4; border-radius: 999px; background: #fff; font-size: 15px; font-weight: 700; color: #1c1a3a; }
+  .sbl-mspace { flex: 1; }
+  .sbl-month .sbl-open { height: 38px; }
+  .sbl-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 2.5% 8px; }
+  .sbl-sum > div { padding: 8px 12px; border-radius: 10px; background: #fffc; }
+  .sbl-sum span { display: block; font-size: 12px; color: #4b4868; }
+  .sbl-sum b { font-size: 18px; color: #1c1a3a; }
+  .sbl-sum .main { background: #3d5095; } .sbl-sum .main span, .sbl-sum .main b { color: #fff; }
+  .sbl-note { margin: 0 2.5% 8px; font-size: 12.5px; color: #4b4868; }
+  @media (max-width: 768px) {
+    body.m-nav .sbl-month { padding: 0 0 8px; }
+    body.m-nav .sbl-mspace { flex-basis: 100%; height: 0; }
+    body.m-nav .sbl-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 0 8px; }
+  }
+  @media print {
+    .sidebar, .homee, .sbl-search, .sbl-month .sbl-mbtn, .sbl-month .sbl-clear, .sbl-month .sbl-open, .c-act, .sbl-table th:last-child { display: none !important; }
+    main.table { position: static !important; width: 100% !important; height: auto !important; box-shadow: none !important; background: #fff !important; }
+    body { background: #fff !important; padding: 0 !important; display: block !important; }
+    .table__body { max-height: none !important; overflow: visible !important; }
+  }
+  @media (max-width: 768px) {
+    body.m-nav .sbl-search { width: 100%; margin: 0; }
+    body.m-nav .sbl-search input { flex: 1; min-width: 0; }
+    /* each saved bill becomes a card */
+    body.m-nav .sbl-table thead { display: none; }
+    body.m-nav .sbl-table, body.m-nav .sbl-table tbody { display: block; }
+    body.m-nav .sbl-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: #fff !important; }
+    body.m-nav .sbl-table td { display: block; padding: 0; border: 0; min-width: 0 !important; }
+    body.m-nav .sbl-table td.c-bill { grid-column: 1; font-weight: 700; }
+    body.m-nav .sbl-table td.c-total { grid-column: 2; grid-row: 1; }
+    body.m-nav .sbl-table td.c-client, body.m-nav .sbl-table td.c-when { grid-column: 1 / -1; font-size: 13px; color: #4b4868; }
+    body.m-nav .sbl-table td.c-act { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  }
+</style>
+</head>
+
+<main class="table">
+  <section class="sbl-head">
+    <h1><i class="fa-solid fa-file-invoice"></i> Saved bills</h1>
+    <p>Finalised GST bills, kept exactly as they were saved. Open one to view or print it again.</p>
+    <form class="sbl-search" method="GET" action="/bills">
+      <% if (receiptFilter) { %><input type="hidden" name="receipt" value="<%= receiptFilter %>"><% } %>
+      <input type="search" name="q" value="<%= q %>" placeholder="Bill no., client or who saved" aria-label="Search saved bills">
+      <button type="submit"><i class="fa-solid fa-magnifying-glass"></i></button>
+      <% if (q || receiptFilter) { %><a class="sbl-clear" href="/bills">Show all</a><% } %>
+    </form>
+  </section>
+
+  <% const inr = n => '₹' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+  <% if (nav) { %>
+    <!-- Month by month -->
+    <section class="sbl-month">
+      <a class="sbl-mbtn" href="/bills?month=<%= nav.prev %><%= showOlder ? '&older=1' : '' %>" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></a>
+      <form method="GET" action="/bills" class="sbl-mpick">
+        <select name="month" aria-label="Choose month" onchange="this.form.submit()">
+          <% months.forEach(function (m) { %>
+            <option value="<%= m.key %>"<%= m.key === month ? ' selected' : '' %>><%= m.label %><%= m.n ? ' (' + m.n + ')' : '' %></option>
+          <% }) %>
+        </select>
+        <% if (showOlder) { %><input type="hidden" name="older" value="1"><% } %>
+      </form>
+      <a class="sbl-mbtn<%= nav.isCurrent ? ' off' : '' %>" href="/bills?month=<%= nav.next %><%= showOlder ? '&older=1' : '' %>" aria-label="Next month"<%= nav.isCurrent ? ' aria-disabled="true" tabindex="-1"' : '' %>><i class="fa-solid fa-chevron-right"></i></a>
+      <% if (!nav.isCurrent) { %><a class="sbl-clear" href="/bills">This month</a><% } %>
+      <span class="sbl-mspace"></span>
+      <a class="sbl-clear" href="/bills?month=<%= month %><%= showOlder ? '' : '&older=1' %>"><%= showOlder ? 'Hide older versions' : 'Show older versions' %></a>
+      <a class="sbl-open" href="/bills/export.csv?month=<%= month %>" title="Download this month's bills for the accountant (Excel / CSV)"><i class="fa-solid fa-file-arrow-down"></i> Download for accountant</a>
+      <button type="button" class="sbl-clear" onclick="window.print()" title="Print this month's list"><i class="fa-solid fa-print"></i></button>
+    </section>
+
+    <section class="sbl-sum" aria-label="<%= nav.label %> totals">
+      <div><span>Bills</span><b><%= totals.count %></b></div>
+      <div><span>Taxable value</span><b><%= inr(totals.taxable) %></b></div>
+      <div><span>GST (18%)</span><b><%= inr(totals.gst) %></b></div>
+      <div class="main"><span>Total billed</span><b><%= inr(totals.total) %></b></div>
+    </section>
+    <% if (totals.older) { %><div class="sbl-note"><%= totals.older %> older version(s) this month are not counted in the totals; only the latest version of each bill is.</div><% } %>
+    <% if (totals.missingTotal) { %><div class="sbl-note"><%= totals.missingTotal %> bill(s) have no total recorded and are not in the money totals.</div><% } %>
+  <% } %>
+
+  <% if (msg === 'deleted') { %><div class="sbl-msg">Saved copy deleted.</div><% } %>
+  <% if (msg === 'notyours') { %><div class="sbl-msg warn">Only the person who saved a bill can delete it.</div><% } %>
+  <% if (msg === 'gone') { %><div class="sbl-msg warn">That saved bill no longer exists.</div><% } %>
+  <% if (receiptFilter) { %><div class="sbl-msg">Showing every saved version for one receipt.</div><% } %>
+
+  <section class="table__body">
+    <% if (!bills.length) { %>
+      <div class="sbl-empty">No saved bills<%= q ? ' match "' + q + '"' : (nav ? ' in ' + nav.label : ' yet') %>. Open a GST bill and press <b>Finalise &amp; Save</b>.</div>
+    <% } else { %>
+    <table class="sbl-table">
+      <thead>
+        <tr><th>Bill</th><th>Client</th><th class="sbl-num">Total</th><th>Saved</th><th></th></tr>
+      </thead>
+      <tbody>
+        <% bills.forEach(function (b) { %>
+          <tr>
+            <td class="c-bill"><%= b.billNo %> <span style="font-weight:400;color:#6b6880">v<%= b.version %></span>
+              <span class="sbl-tag <%= b.isLatest ? 'ok' : 'old' %>"><%= b.isLatest ? 'Latest' : 'Older' %></span></td>
+            <td class="c-client"><%= b.clientName || '' %></td>
+            <td class="c-total sbl-num"><%= b.total != null ? '₹' + Math.round(b.total).toLocaleString('en-IN') : '' %></td>
+            <td class="c-when"><%= b.when %><%= b.savedByName ? ' · ' + b.savedByName : '' %></td>
+            <td class="c-act">
+              <a class="sbl-open" href="/bills/<%= b._id %>"><i class="fa-solid fa-eye"></i> Open</a>
+              <% if (b.mine) { %>
+                <form method="POST" action="/bills/<%= b._id %>/delete<%= receiptFilter ? '?receipt=' + receiptFilter : '' %>" onsubmit="return confirm('Delete this saved copy of <%= b.billNo %> v<%= b.version %>? This cannot be undone.');" style="display:inline">
+                  <button class="sbl-del" type="submit" title="Delete this saved copy"><i class="fa-solid fa-trash-can"></i></button>
+                </form>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+  </section>
+</main>
+<%- include('nav bar/navbardown.ejs') %>

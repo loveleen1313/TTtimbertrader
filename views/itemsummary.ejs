@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <%- include('nav bar/navbar.ejs') %>
+    <title>Item summary</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <link rel='stylesheet' href='/stylesheets/receipt.css' />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+    <style>
+        .isum {
+            --plane: #f4f5fb; --surface: #fff; --surface-2: #f7f7fb; --ink: #191919; --ink-2: #6b6b76; --ink-3: #9a9aa5;
+            --grid: #ececf1; --line: rgba(11,11,11,.08); --accent: #695cfe; --accent-soft: #efedff;
+            --s1: #257de0; --s2: #f47230; --s3: #6a4ce2; --good: #006c10; --good-soft: #e6f4e8; --bad: #b42318; --bad-soft: #fdecea;
+            --warn: #9a5b00; --warn-soft: #fff4e0;
+            --shadow: 0 1px 2px rgba(16,24,40,.04), 0 4px 16px rgba(16,24,40,.06);
+            min-height: 100%; background: var(--plane); color: var(--ink); padding: 22px 24px 32px; font-variant-numeric: tabular-nums;
+        }
+        body.dark .isum {
+            --plane: #18191a; --surface: #242526; --surface-2: #2c2d30; --ink: #efefef; --ink-2: #a6a6b0; --ink-3: #7d7d87;
+            --grid: #34353a; --line: rgba(255,255,255,.08); --accent: #8b80ff; --accent-soft: #2f2b52;
+            --s1: #338ced; --s2: #e76624; --s3: #9887ef; --good: #53c556; --good-soft: #1f3322; --bad: #ff8a80; --bad-soft: #3a2422;
+            --warn: #f0b35a; --warn-soft: #3a2f1c; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25);
+        }
+        main.table.isum-frame { background: transparent; backdrop-filter: none; box-shadow: 0 .4rem 1.6rem #0004; }
+        .isum a { text-decoration: none; }
+        .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+        .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+        .head h1 { margin: 2px 0 4px; font-size: 26px; font-weight: 700; }
+        .head .sub { font-size: 13px; color: var(--ink-2); }
+        .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+        .segmented { display: inline-flex; padding: 4px; gap: 2px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); flex-wrap: wrap; }
+        .segmented a { padding: 7px 14px; border-radius: 9px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+        .segmented a:hover { color: var(--ink); background: var(--surface-2); }
+        .segmented a.active { background: var(--accent); color: #fff; }
+        .range-form { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); color: var(--ink-2); font-size: 13px; }
+        .range-form input { border: 0; background: transparent; color: var(--ink); font: inherit; padding: 6px 4px; outline: none; }
+        body.dark .range-form input { color-scheme: dark; }
+        .range-form button { border: 0; border-radius: 9px; padding: 8px 14px; background: var(--accent); color: #fff; font: inherit; font-weight: 500; cursor: pointer; }
+        .tb-right { display: flex; flex-wrap: wrap; gap: 10px; }
+
+        .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+        .s3 { grid-column: span 3; } .s4 { grid-column: span 4; } .s5 { grid-column: span 5; } .s6 { grid-column: span 6; } .s7 { grid-column: span 7; } .s8 { grid-column: span 8; } .s12 { grid-column: span 12; }
+        .card { background: var(--surface); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow); min-width: 0; }
+        .card h2 { margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+        .card .hint { margin: 3px 0 0; font-size: 12px; color: var(--ink-2); }
+        .card-head { margin-bottom: 12px; }
+        .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+        .kpi { display: flex; flex-direction: column; gap: 6px; }
+        .kpi .l { font-size: 13px; color: var(--ink-2); font-weight: 500; display: flex; align-items: center; gap: 8px; }
+        .kpi .l i { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); font-size: 12px; }
+        .kpi .v { font-size: 24px; font-weight: 700; line-height: 1.15; }
+        .kpi .m { font-size: 12px; color: var(--ink-2); }
+        .kpi.warn { background: var(--warn-soft); }
+        .delta { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+        .delta.good { color: var(--good); background: var(--good-soft); } .delta.bad { color: var(--bad); background: var(--bad-soft); } .delta.flat { color: var(--ink-2); background: var(--surface-2); }
+        .scroll { overflow-x: auto; }
+        .scroll.tall { max-height: 560px; overflow-y: auto; }
+        table.dt { width: 100%; border-collapse: collapse; font-size: 13px; }
+        table.dt th, table.dt td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); background: transparent; vertical-align: top; }
+        table.dt th:first-child, table.dt td:first-child, table.dt td.l, table.dt th.l { text-align: left; }
+        table.dt thead th { position: sticky; top: 0; background: var(--surface); cursor: default; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); z-index: 1; }
+        table.dt tbody tr:nth-child(even) { background: transparent; }
+        table.dt tbody tr:hover { background: var(--surface-2) !important; }
+        table.dt tfoot td { font-weight: 700; border-bottom: 0; }
+        .mut { color: var(--ink-3); } .sm { font-size: 12px; }
+        .rl { color: var(--accent); white-space: nowrap; }
+        .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+        .pill.bad { background: var(--bad-soft); color: var(--bad); } .pill.warn { background: var(--warn-soft); color: var(--warn); } .pill.good { background: var(--good-soft); color: var(--good); }
+        .bar { height: 6px; border-radius: 3px; background: var(--grid); min-width: 60px; }
+        .bar > span { display: block; height: 100%; border-radius: 3px; background: var(--s1); }
+        .bar.over > span { background: var(--bad); }
+        .holders a { display: inline-block; margin: 0 6px 2px 0; font-size: 12px; color: var(--accent); white-space: nowrap; }
+        .chart-box { position: relative; height: 300px; }
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; }
+        .tabs button { border: 0; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; background: var(--surface-2); color: var(--ink-2); }
+        .tabs button.on { background: var(--accent); color: #fff; }
+        .notes { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+        @media (max-width: 1200px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .s4, .s5, .s7, .s8 { grid-column: span 12; } .s6 { grid-column: span 12; } }
+        @media (max-width: 768px) {
+            .isum { padding: 14px 12px 28px; }
+            .head h1 { font-size: 21px; }
+            .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+            .kpi .v { font-size: 19px; }
+            .toolbar { flex-direction: column; align-items: stretch; }
+            .segmented { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+            .segmented a { white-space: nowrap; flex: none; }
+            .tb-right { flex-direction: column; }
+            .range-form { flex-wrap: wrap; }
+            .grid { gap: 12px; }
+            .card { padding: 14px; }
+            table.dt { min-width: 560px; }
+        }
+        @media print { .toolbar, .tabs { display: none !important; } .scroll.tall { max-height: none; } }
+    </style>
+</head>
+<body>
+<%
+    const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+    const rs = n => (n < 0 ? '−' : '') + inr.format(Math.abs(n));
+    const qty = n => Number(n || 0).toLocaleString('en-IN');
+    const pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '–';
+    const dshort = s => s ? new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: '2-digit' }) : '';
+    const mlabel = m => new Date(m + '-01T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', month: 'short', year: '2-digit' });
+    function delta(cur, before) {
+        if (!before && !cur) return { cls: 'flat', t: '–' };
+        if (!before) return { cls: 'good', t: 'New' };
+        const p = (cur - before) / before * 100;
+        if (Math.abs(p) < 0.5) return { cls: 'flat', t: '0%' };
+        return { cls: p > 0 ? 'good' : 'bad', t: (p > 0 ? '▲ ' : '▼ ') + Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0) + '%' };
+    }
+    const dRent = delta(s.rentTotal, s.prevRentTotal);
+    const f = s.forecast;
+    const overdue = s.due.filter(d => d.late > 0), soon = s.due.filter(d => d.late <= 0 && d.late >= -7), later = s.due.filter(d => d.late < -7);
+    const topRent = s.rentRows.slice(0, 15);
+    // history table: the 15 items with the most rent, the rest added up
+    const histTop = h.rows.slice(0, 15);
+    const histRest = h.months.map((_, i) => h.rows.slice(15).reduce((a, r) => a + r.months[i], 0));
+%>
+<main class="table isum-frame">
+<div class="isum">
+    <header class="head">
+        <div>
+            <div class="eyebrow">Items</div>
+            <h1>Item summary</h1>
+            <div class="sub"><strong style="color: var(--ink)"><%= periodLabel %></strong> · worked out from every receipt · updated <%= builtAt %></div>
+        </div>
+    </header>
+
+    <div class="toolbar">
+        <nav class="segmented"><% presets.forEach(function(p) { %><a class="<%= p.active ? 'active' : '' %>" href="<%= p.href %>"><%= p.label %></a><% }); %></nav>
+        <div class="tb-right">
+            <form class="range-form" method="get" action="/itemsummary"><i class="fa-regular fa-calendar-days"></i>
+                <input type="month" name="month" value="<%= month %>" onchange="if (this.value) this.form.submit()" aria-label="Month"><button type="submit">Go</button></form>
+            <form class="range-form" method="get" action="/itemsummary"><i class="fa-regular fa-calendar"></i>
+                <input type="date" name="start" value="<%= startDate %>" required aria-label="From"> → <input type="date" name="end" value="<%= endDate %>" required aria-label="To"><button type="submit">Apply</button></form>
+        </div>
+    </div>
+
+    <!-- Headline numbers -->
+    <section class="kpis">
+        <div class="card kpi">
+            <div class="l"><i class="fa-solid fa-indian-rupee-sign" style="color: var(--s1)"></i>Rent earned by items</div>
+            <div class="v"><%= rs(s.rentTotal) %></div>
+            <span class="delta <%= dRent.cls %>"><%= dRent.t %> <span style="font-weight: 400">vs <%= rs(s.prevRentTotal) %> before</span></span>
+            <div class="m">Rent value on the bills for this period</div>
+        </div>
+        <div class="card kpi">
+            <div class="l"><i class="fa-solid fa-gauge-high" style="color: var(--s3)"></i>Rent building up now</div>
+            <div class="v"><%= rs(f.perDay) %><span class="sm mut"> / day</span></div>
+            <div class="m">From items on rent on <%= s.openCount %> active receipts</div>
+        </div>
+        <div class="card kpi">
+            <div class="l"><i class="fa-solid fa-forward" style="color: var(--s1)"></i>Coming rent</div>
+            <div class="v"><%= rs(f.restOfMonth) %></div>
+            <div class="m">Rest of this month · next month <strong><%= rs(f.nextMonth) %></strong> if nothing comes back</div>
+        </div>
+        <div class="card kpi">
+            <div class="l"><i class="fa-solid fa-hand-holding-dollar" style="color: var(--good)"></i>To collect</div>
+            <div class="v"><%= rs(s.collectTotals.owed) %></div>
+            <div class="m">On <%= s.collectTotals.owedCount %> active receipts (rent + charges − money received)</div>
+        </div>
+        <div class="card kpi warn">
+            <div class="l"><i class="fa-solid fa-triangle-exclamation" style="color: var(--warn)"></i>Probably forgotten</div>
+            <div class="v"><%= s.staleCount %> <span class="sm mut">receipts</span></div>
+            <div class="m">Open, but nothing for <%= s.staleDays %>+ days · bill shows <%= rs(s.staleTotals.owed) %></div>
+        </div>
+    </section>
+
+    <section class="grid">
+        <!-- Rent by item -->
+        <div class="card s7">
+            <div class="card-head"><h2><i class="fa-solid fa-ranking-star" style="color: var(--accent)"></i>Rent earned per item</h2>
+                <p class="hint">Rent value from each item in <%= periodLabel %>, worked out the same way as the bill. Scaffolding and farma are rented by the set.</p></div>
+            <% if (!s.rentRows.length) { %><p class="hint">Nothing on rent in this period.</p><% } else { %>
+            <div class="chart-box" style="height: <%= Math.max(220, topRent.length * 26 + 40) %>px"><canvas id="rentChart" role="img" aria-label="Rent per item"></canvas></div>
+            <details style="margin-top: 10px"><summary class="sm mut" style="cursor: pointer">All <%= s.rentRows.length %> items as a table</summary>
+            <div class="scroll tall"><table class="dt">
+                <thead><tr><th>Item</th><th>Rent</th><th>Share</th><th>Before</th><th>Change</th><th>Avg out / day</th></tr></thead>
+                <tbody><% s.rentRows.forEach(function(r) { var d = delta(r.rent, r.prevRent); %>
+                    <tr><td><%= r.name %></td><td><%= rs(r.rent) %></td><td><%= pct(r.rent, s.rentTotal) %></td><td class="mut"><%= rs(r.prevRent) %></td>
+                        <td><span class="delta <%= d.cls %>"><%= d.t %></span></td><td><%= r.avgOut ? r.avgOut.toFixed(r.avgOut < 10 ? 1 : 0) : '–' %></td></tr>
+                <% }); %></tbody>
+                <tfoot><tr><td>Total</td><td><%= rs(s.rentTotal) %></td><td></td><td><%= rs(s.prevRentTotal) %></td><td></td><td></td></tr></tfoot>
+            </table></div></details>
+            <% } %>
+        </div>
+
+        <!-- Future -->
+        <div class="card s5">
+            <div class="card-head"><h2><i class="fa-solid fa-chart-line" style="color: var(--s3)"></i>Rent still to come</h2>
+                <p class="hint">Rent that keeps building on items out now, each day for the next 60 days, if nothing comes back. It drops when a scaffolding package ends and the daily rate starts.</p></div>
+            <div class="chart-box" style="height: 240px"><canvas id="futureChart" role="img" aria-label="Rent building up per day"></canvas></div>
+            <table class="dt" style="margin-top: 10px">
+                <tbody>
+                    <tr><td>Per day right now</td><td><strong><%= rs(f.perDay) %></strong></td></tr>
+                    <tr><td>Rest of this month (to <%= dshort(f.endThisLabel) %>)</td><td><strong><%= rs(f.restOfMonth) %></strong></td></tr>
+                    <tr><td>Next month (<%= mlabel(f.nextMonthLabel) %>)</td><td><strong><%= rs(f.nextMonth) %></strong></td></tr>
+                    <tr><td>Rent so far on active open receipts</td><td><strong><%= rs(f.rentSoFar) %></strong></td></tr>
+                    <tr><td class="mut">Counting forgotten receipts too: per day / next month</td><td class="mut"><%= rs(f.perDayAll) %> / <%= rs(f.nextMonthAll) %></td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Movement -->
+        <div class="card s12">
+            <div class="card-head"><h2><i class="fa-solid fa-boxes-stacked" style="color: var(--s1)"></i>Item movement and on rent now</h2>
+                <p class="hint">Pieces sent out and brought back in <%= periodLabel %>, what is with clients today (active receipts), and who has it.
+                "Owned" comes from the item list. Where it is filled in, the bar shows how much of it is out.</p></div>
+            <div class="scroll tall"><table class="dt">
+                <thead><tr><th>Item</th><th>Sent out</th><th>Came back</th><th>On rent now</th><th>Owned</th><th class="l">Out of owned</th><th>On forgotten receipts</th><th class="l">Who has it now</th></tr></thead>
+                <tbody><% s.pieceRows.forEach(function(r) { %>
+                    <tr>
+                        <td><%= r.name %></td><td><%= r.issued ? qty(r.issued) : '–' %></td><td><%= r.returned ? qty(r.returned) : '–' %></td>
+                        <td><strong><%= r.onRent ? qty(r.onRent) : '–' %></strong></td><td class="mut"><%= r.owned ? qty(r.owned) : '–' %></td>
+                        <td class="l"><% if (r.use != null) { %><div class="bar <%= r.use > 1 ? 'over' : '' %>" title="<%= (r.use * 100).toFixed(0) %>%"><span style="width: <%= Math.min(100, r.use * 100).toFixed(0) %>%"></span></div><span class="sm mut"><%= (r.use * 100).toFixed(0) %>%</span><% } else { %><span class="mut">–</span><% } %></td>
+                        <td class="mut"><%= r.onRentStale ? qty(r.onRentStale) : '–' %></td>
+                        <td class="l holders"><% r.holders.forEach(function(x) { %><a href="/print3/<%= x.id %>" title="<%= x.client %> · <%= x.days %> days"><%= x.no %> <span class="mut">(<%= x.qty %>)</span></a><% }); %><% if (r.holderCount > r.holders.length) { %><span class="mut sm">+<%= r.holderCount - r.holders.length %> more</span><% } %></td>
+                    </tr>
+                <% }); %></tbody>
+            </table></div>
+        </div>
+
+        <!-- Due back -->
+        <div class="card s12">
+            <div class="card-head"><h2><i class="fa-solid fa-bell" style="color: var(--s2)"></i>Due back / time to call</h2>
+                <p class="hint">From the "Call after" days on the receipt and the end of each scaffolding package (after that the daily rate runs). Active receipts only.</p></div>
+            <div class="tabs" data-tabs="due">
+                <button type="button" class="on" data-show="overdue">Overdue (<%= overdue.length %>)</button>
+                <button type="button" data-show="soon">Next 7 days (<%= soon.length %>)</button>
+                <button type="button" data-show="later">Later (<%= later.length %>)</button>
+                <button type="button" data-show="nodate">No date, out longest (<%= s.noDate.length %>)</button>
+            </div>
+            <% [['overdue', overdue], ['soon', soon], ['later', later]].forEach(function(g) { %>
+            <div class="scroll tall" data-pane="<%= g[0] %>" <%= g[0] !== 'overdue' ? 'hidden' : '' %>>
+                <% if (!g[1].length) { %><p class="hint">None.</p><% } else { %>
+                <table class="dt"><thead><tr><th>Date</th><th class="l">Receipt</th><th class="l">Client</th><th class="l">Why</th><th class="l">Still out</th><th>Days out</th></tr></thead>
+                <tbody><% g[1].forEach(function(d) { %>
+                    <tr><td style="white-space: nowrap"><%= dshort(d.date) %><br><% if (d.late > 0) { %><span class="pill bad"><%= d.late %> days late</span><% } else if (d.late === 0) { %><span class="pill warn">today</span><% } else { %><span class="pill">in <%= -d.late %> days</span><% } %></td>
+                        <td class="l"><a class="rl" href="/print3/<%= d.id %>"><%= d.no %></a></td>
+                        <td class="l"><%= d.client %><% if (d.phone && d.phone.replace(/\D/g, '').length > 5) { %><br><a class="rl sm" href="tel:<%= d.phone %>"><i class="fa-solid fa-phone"></i> <%= d.phone %></a><% } %></td>
+                        <td class="l sm"><%= d.why %></td>
+                        <td class="l sm"><%= d.items.join(', ') || '—' %><% if (d.more) { %> <span class="mut">+<%= d.more %></span><% } %></td>
+                        <td><%= d.daysOut || '–' %></td></tr>
+                <% }); %></tbody></table>
+                <% } %>
+            </div>
+            <% }); %>
+            <div class="scroll tall" data-pane="nodate" hidden>
+                <table class="dt"><thead><tr><th class="l">Receipt</th><th class="l">Client</th><th class="l">Still out</th><th>Days out</th></tr></thead>
+                <tbody><% s.noDate.forEach(function(d) { %>
+                    <tr><td class="l"><a class="rl" href="/print3/<%= d.id %>"><%= d.no %></a></td>
+                        <td class="l"><%= d.client %><% if (d.phone && d.phone.replace(/\D/g, '').length > 5) { %><br><a class="rl sm" href="tel:<%= d.phone %>"><i class="fa-solid fa-phone"></i> <%= d.phone %></a><% } %></td>
+                        <td class="l sm"><%= d.items.join(', ') %><% if (d.more) { %> <span class="mut">+<%= d.more %></span><% } %></td><td><%= d.daysOut || '–' %></td></tr>
+                <% }); %></tbody></table>
+            </div>
+        </div>
+
+        <!-- To collect -->
+        <div class="card s12">
+            <div class="card-head"><h2><i class="fa-solid fa-hand-holding-dollar" style="color: var(--good)"></i>Money to collect on open receipts</h2>
+                <p class="hint">Rent so far (as on the bill) + extra charges − money received (money given back is taken off). A minus balance means the client has paid more than the bill so far (advance).
+                <strong><%= s.followUp.length %></strong> of them owe money and have paid nothing for 30+ days.</p></div>
+            <div class="tabs" data-tabs="collect">
+                <button type="button" class="on" data-show="active">Active receipts (<%= s.collect.length %>)</button>
+                <button type="button" data-show="follow">Follow up: no payment 30+ days (<%= s.followUp.length %>)</button>
+                <button type="button" data-show="stale">Probably forgotten (<%= s.stale.length %>)</button>
+            </div>
+            <% [['active', s.collect, s.collectTotals, false], ['follow', s.followUp, null, false], ['stale', s.stale, s.staleTotals, true]].forEach(function(g) { %>
+            <div class="scroll tall" data-pane="<%= g[0] %>" <%= g[0] !== 'active' ? 'hidden' : '' %>>
+                <% if (g[3]) { %><p class="hint" style="margin: 0 0 8px">Open receipts with no return, issue or payment for <%= s.staleDays %>+ days. Usually the material came back or the account was settled but the receipt was never cleared. Check each one and clear it, or call the client. They are left out of the numbers above.</p><% } %>
+                <% if (!g[1].length) { %><p class="hint">None.</p><% } else { %>
+                <table class="dt"><thead><tr><th class="l">Receipt</th><th class="l">Client</th><th>Rent so far</th><th>Charges</th><th>Received</th><th>Balance</th><th>Last payment</th><th><%= g[3] ? 'Last activity' : 'Days out' %></th><th class="l">Still out</th></tr></thead>
+                <tbody><% g[1].forEach(function(c) { %>
+                    <tr><td class="l"><a class="rl" href="/print3/<%= c.id %>"><%= c.no %></a></td>
+                        <td class="l"><%= c.client %><% if (c.phone && c.phone.replace(/\D/g, '').length > 5) { %><br><a class="rl sm" href="tel:<%= c.phone %>"><i class="fa-solid fa-phone"></i> <%= c.phone %></a><% } %></td>
+                        <td><%= rs(c.rent) %></td><td class="mut"><%= c.charges ? rs(c.charges) : '–' %></td><td><%= rs(c.received) %></td>
+                        <td><strong style="color: <%= c.balance > 0 ? 'var(--bad)' : 'var(--good)' %>"><%= rs(c.balance) %></strong></td>
+                        <td class="sm"><%= c.lastPay ? dshort(c.lastPay) : 'never' %><% if (c.quiet != null && c.quiet > 30) { %><br><span class="pill warn"><%= c.quiet %> days ago</span><% } %></td>
+                        <td class="sm"><%= g[3] ? dshort(c.lastActivity) + ' (' + c.idle + ' d)' : (c.daysOut || '–') %></td>
+                        <td class="l sm"><%= c.items.join(', ') || '—' %></td></tr>
+                <% }); %></tbody>
+                <% if (g[2]) { %><tfoot><tr><td colspan="2">Total (<%= g[2].count %>)</td><td><%= rs(g[2].rent) %></td><td><%= rs(g[2].charges) %></td><td><%= rs(g[2].received) %></td><td><%= rs(g[2].owed) %> owed</td><td colspan="3" class="sm mut" style="font-weight: 400">advances held: <%= rs(g[2].advance) %></td></tr></tfoot><% } %>
+                </table>
+                <% } %>
+            </div>
+            <% }); %>
+        </div>
+
+        <!-- History -->
+        <div class="card s12">
+            <div class="card-head"><h2><i class="fa-solid fa-clock-rotate-left" style="color: var(--accent)"></i>Month by month, from the first receipt</h2>
+                <p class="hint">Rent value earned by items each month (from all old receipts) next to the Rent money kept that month (money in minus money given back).
+                A big gap for many months means rent is being given away or not collected.</p></div>
+            <div class="chart-box" style="height: 300px"><canvas id="historyChart" role="img" aria-label="Rent value and rent money by month"></canvas></div>
+            <details style="margin-top: 10px"><summary class="sm mut" style="cursor: pointer">Rent per item per month (top 15 items)</summary>
+            <div class="scroll"><table class="dt">
+                <thead><tr><th>Item</th><% h.months.forEach(function(m) { %><th><%= mlabel(m) %></th><% }); %><th>Total</th></tr></thead>
+                <tbody>
+                    <% histTop.forEach(function(r) { %><tr><td style="white-space: nowrap"><%= r.name %></td><% r.months.forEach(function(v) { %><td class="sm"><%= v ? Math.round(v).toLocaleString('en-IN') : '' %></td><% }); %><td><strong><%= Math.round(r.total).toLocaleString('en-IN') %></strong></td></tr><% }); %>
+                    <tr><td class="mut">Other items</td><% histRest.forEach(function(v) { %><td class="sm mut"><%= v ? Math.round(v).toLocaleString('en-IN') : '' %></td><% }); %><td class="mut"><%= Math.round(histRest.reduce(function(a, b) { return a + b; }, 0)).toLocaleString('en-IN') %></td></tr>
+                </tbody>
+                <tfoot>
+                    <tr><td>Rent value</td><% h.totals.forEach(function(v) { %><td class="sm"><%= Math.round(v).toLocaleString('en-IN') %></td><% }); %><td><%= Math.round(h.totals.reduce(function(a, b) { return a + b; }, 0)).toLocaleString('en-IN') %></td></tr>
+                    <tr><td>Rent money kept</td><% recv.net.forEach(function(v) { %><td class="sm"><%= Math.round(v).toLocaleString('en-IN') %></td><% }); %><td><%= Math.round(recv.net.reduce(function(a, b) { return a + b; }, 0)).toLocaleString('en-IN') %></td></tr>
+                </tfoot>
+            </table></div></details>
+        </div>
+
+        <!-- How it is worked out -->
+        <div class="card s12">
+            <div class="card-head"><h2><i class="fa-solid fa-circle-info" style="color: var(--ink-3)"></i>How these numbers are worked out</h2></div>
+            <ul class="notes">
+                <li>Rent follows the bill: rent × pieces still out × days (issue day and return day both counted; a return marked MT does not count its day). Farma by sets; scaffolding package on the issue day, then the daily rate after the package days. Checked against the bill on 24 open receipts: all matched.</li>
+                <li>Old records, estimated where something was missing:
+                    <%= s.issues.farmaProRata %> farma returns recorded only sets, so plates back were counted in proportion to the sets;
+                    <%= s.issues.approxRate %> old lines had no rent written, so the item list's rent was used<% if (s.issues.noRent) { %> (<%= s.issues.noRent %> lines have no rent at all and count as ₹0)<% } %>;
+                    <%= s.issues.closedUnreturned %> lines on cleared receipts never had their return entered (<%= qty(s.issues.closedUnreturnedPieces) %> pieces), so their rent stops on the receipt's last return day.</li>
+                <li>"Probably forgotten" = open receipts with no issue, return or payment for <%= s.staleDays %> days. They are kept out of "on rent now", "to collect" and the forecast so those stay realistic.</li>
+                <li>"Owned" is the total quantity in the item list; many items have none filled in. Filling it in (Items page or the Stock page) makes the "out of owned" bars work for every item.</li>
+            </ul>
+        </div>
+    </section>
+</div>
+</main>
+
+<script id="isum-data" type="application/json"><%- JSON.stringify({
+    rent: topRent.map(function(r) { return { n: r.name, v: Math.round(r.rent), p: Math.round(r.prevRent) }; }),
+    fut: f.series.map(function(x) { return { d: x.day, v: Math.round(x.v) }; }),
+    hist: { m: h.months.map(mlabel), v: h.totals.map(Math.round), r: recv.net.map(Math.round) }
+}).replace(/</g, '\\u003c') %></script>
+<script>
+    // Tabs (due back / to collect)
+    document.querySelectorAll('[data-tabs]').forEach(function (bar) {
+        var card = bar.closest('.card');
+        bar.addEventListener('click', function (e) {
+            var b = e.target.closest('button[data-show]'); if (!b) return;
+            bar.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+            card.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== b.dataset.show; });
+        });
+    });
+
+    window.addEventListener('DOMContentLoaded', function () {
+        if (!window.Chart) return;
+        var data = JSON.parse(document.getElementById('isum-data').textContent);
+        var root = document.querySelector('.isum');
+        var charts = [];
+        var axis = function (n) { var a = Math.abs(n), s = n < 0 ? '−₹' : '₹'; if (a >= 1e7) return s + +(a / 1e7).toFixed(1) + 'Cr'; if (a >= 1e5) return s + +(a / 1e5).toFixed(1) + 'L'; if (a >= 1e3) return s + +(a / 1e3).toFixed(1) + 'K'; return s + a; };
+        var inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+        function build() {
+            charts.forEach(function (c) { c.destroy(); }); charts = [];
+            var css = getComputedStyle(root), v = function (n) { return css.getPropertyValue(n).trim(); };
+            var C = { s1: v('--s1'), s2: v('--s2'), s3: v('--s3'), ink2: v('--ink-2'), grid: v('--grid'), surface: v('--surface') };
+            Chart.defaults.font.family = 'Poppins, sans-serif'; Chart.defaults.font.size = 12; Chart.defaults.color = C.ink2;
+            var tip = { backgroundColor: 'rgba(25,25,25,.92)', padding: 10, cornerRadius: 8, callbacks: { label: function (c) { return ' ' + c.dataset.label + ': ' + inr.format(c.raw); } } };
+            var money = { grid: { color: C.grid, drawTicks: false }, border: { display: false }, ticks: { callback: axis, maxTicksLimit: 6, padding: 6 }, beginAtZero: true };
+            var legend = { position: 'top', align: 'end', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, boxHeight: 10 } };
+            var el;
+            if ((el = document.getElementById('rentChart'))) charts.push(new Chart(el, {
+                type: 'bar',
+                data: { labels: data.rent.map(function (r) { return r.n; }), datasets: [
+                    { label: 'This period', data: data.rent.map(function (r) { return r.v; }), backgroundColor: C.s1, borderRadius: 4 },
+                    { label: 'Before', data: data.rent.map(function (r) { return r.p; }), backgroundColor: C.grid, borderRadius: 4 }] },
+                options: { indexAxis: 'y', maintainAspectRatio: false, interaction: { mode: 'index', intersect: false, axis: 'y' }, plugins: { legend: legend, tooltip: tip },
+                    scales: { x: money, y: { grid: { display: false }, ticks: { autoSkip: false } } } }
+            }));
+            if ((el = document.getElementById('futureChart'))) charts.push(new Chart(el, {
+                type: 'bar',
+                data: { labels: data.fut.map(function (x) { return new Date(x.d + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }); }),
+                    datasets: [{ label: 'Rent that day', data: data.fut.map(function (x) { return x.v; }), backgroundColor: C.s3, borderRadius: 2 }] },
+                options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tip }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0 } }, y: money } }
+            }));
+            if ((el = document.getElementById('historyChart'))) charts.push(new Chart(el, {
+                data: { labels: data.hist.m, datasets: [
+                    { type: 'bar', label: 'Rent value (items)', data: data.hist.v, backgroundColor: C.s1, borderRadius: 4, order: 2 },
+                    { type: 'line', label: 'Rent money kept', data: data.hist.r, borderColor: C.s2, backgroundColor: C.s2, borderWidth: 2, pointRadius: 3, tension: 0.25, order: 1 }] },
+                options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: legend, tooltip: tip }, scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 10 } }, y: money } }
+            }));
+        }
+        (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(build);
+        var wasDark = document.body.classList.contains('dark');
+        new MutationObserver(function () { var d = document.body.classList.contains('dark'); if (d !== wasDark) { wasDark = d; build(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    });
+</script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>
