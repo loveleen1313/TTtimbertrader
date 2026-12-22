@@ -482,6 +482,7 @@
   <!-- Phone + tablet layout (<= 1024px): slide-out menu, full-width page.
        On for every page; a page can opt out with include('nav bar/navbar.ejs', { mobileNav: false }) -->
   <link rel='stylesheet' href='/stylesheets/mobile-shell.css'>
+  <link rel='stylesheet' href='/stylesheets/people-search.css'>
   <% } %>
 
 
@@ -693,6 +694,13 @@
     <div class="textt">
         <button type="button" class="m-nav-btn" id="mNavBtn" aria-label="Open menu" aria-controls="appSidebar" aria-expanded="false"><i class='bx bx-menu'></i></button>
         <a href="/ttdashboard" class="m-nav-brand"><img src="/images/TT-remove.png" alt=""><span>TT Timber Trader</span></a>
+        <!-- Find a customer from any page: name, phone, address or TT number (people-search.js) -->
+        <button type="button" class="tts-open" id="ttsOpen" aria-label="Search customers"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button>
+        <div class="tts" id="tts" role="search">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input type="search" id="ttsInput" autocomplete="off" spellcheck="false" maxlength="60" data-no-item-map placeholder="Name, phone, address or TT number" aria-label="Search customers by name, phone, address or TT number">
+          <button type="button" class="tts-x" id="ttsClose">Close</button>
+        </div>
         <!-- Pending tasks: count + quick list (filled in by the script below) -->
         <div class="tt-tasks" id="ttTasks">
           <a href="/enquiries" class="tt-tasks-btn tt-enq-btn" title="Missed enquiries: note a customer who asked but didn't take it" aria-label="Missed enquiries">
@@ -722,6 +730,7 @@
     </div>
 </section>
 <div class="m-nav-backdrop" id="mNavBackdrop" hidden></div>
+<script src="/javascripts/people-search.js" defer></script>
 
 
 

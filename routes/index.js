@@ -15,6 +15,7 @@ router.use(require('./enquiryRoutes'));     // /enquiries: customers who asked b
 router.use(require('./buyListRoutes'));     // /tobuy: material to buy, noted when remembered
 router.use(require('./itemNameRoutes'));    // /itemnames: other names of an item count as that item everywhere
 router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: our own costs on a job (subcontractor…), not billed
+router.use(require('./peopleSearch'));      // /people: the search box in the top bar
 router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
 const { addStock, KINDS } = require('./stockBack');
 
