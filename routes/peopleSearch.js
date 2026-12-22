@@ -1,8 +1,7 @@
 // The search box in the top bar: type a name, phone, address or TT number and see that person's
 // receipts, the running ones first, then the closed ones. Only reads.
 //   GET /people/find?q=…            people that match (one line per phone number)
-//   GET /people/:clientId           their running receipts, and how many are closed
-//   GET /people/:clientId?closed=1  their closed receipts
+//   GET /people/:clientId           their running and closed receipts, and the advance they gave before
 // A new receipt often makes a new client record, so records with the same phone number are one person.
 const express = require('express');
 const Client = require('./client');
@@ -93,18 +92,63 @@ const ITEMS = [
   { path: 'scaffoldingitemreceipt', options: lean, populate: { path: 'returnscaffolding', model: 'scaffoldingin', select: 'Dateandtimescaffoldingreturn quantityscaffolding', options: lean } }
 ];
 const MONEY = [
-  { path: 'moneyreceipt', select: 'inandout amount', options: lean },
+  { path: 'moneyreceipt', select: 'inandout amount comment Dateandtimeinandout', options: lean },
   { path: 'additionalcharges', select: 'additionalchargesCost', options: lean }
 ];
+const size = (...a) => { const s = a.filter(Boolean).join(' × '); return s && ' (' + s + ')'; };   // brackets, so the size is not read as the quantity
 // "Double Stair 8 Ft × 2": given, or (left) only what has not come back
 function itemsOf(r, left) {
   const back = (list, key) => (left ? (list || []).reduce((s, x) => s + num(x && x[key]), 0) : 0);
   const rows = [
-    ...(r.generalitemreceipt || []).filter(Boolean).map(g => [S(g.itemoutname).replace(/\s*\(\s*-?\d+(\.\d+)?\s*in\s*stock\s*\)/i, ''), num(g.Quantity) - back(g.onngoing, 'quantity')]),
-    ...(r.farmaitemreceipt || []).filter(Boolean).map(f => ['Farma ' + [f.length1farma, f.length2farma].filter(Boolean).join(' × '), num(f.noofsetsfarma) - back(f.onngoing, 'noofsetsfarma')]),
-    ...(r.scaffoldingitemreceipt || []).filter(Boolean).map(s => ['Scaffolding ' + [s.lengthoutscaffolding, s.heightoutscaffolding].filter(Boolean).join(' × '), num(s.quantityscaffolding) - back(s.returnscaffolding, 'quantityscaffolding')])
+    ...(r.generalitemreceipt || []).filter(Boolean).map(g => [S(g.itemoutname).replace(/\s*\(\s*-?\d+(\.\d+)?\s*in\s*stock\s*\)/i, '').trim(), num(g.Quantity) - back(g.onngoing, 'quantity'), rateText(g.rent)]),
+    ...(r.farmaitemreceipt || []).filter(Boolean).map(f => ['Farma' + size(f.length1farma, f.length2farma), num(f.noofsetsfarma) - back(f.onngoing, 'noofsetsfarma'), rateText(f.rentpersetfarma), 'Farma']),
+    ...(r.scaffoldingitemreceipt || []).filter(Boolean).map(s => ['Scaffolding' + size(s.lengthoutscaffolding, s.heightoutscaffolding), num(s.quantityscaffolding) - back(s.returnscaffolding, 'quantityscaffolding'), rateText(s.rentmultipledayscaffolding, num(s.numberofdayscaffolding)), 'Scaffolding'])
   ];
-  return rows.filter(x => x[1] > 0).map(x => ({ name: x[0].trim(), qty: x[1] }));
+  return rows.filter(x => x[1] > 0).map(x => ({ name: x[0].trim(), qty: x[1], rate: x[2], kind: x[3] || x[0].trim() }));
+}
+
+// What was taken and given back on one receipt. The entry made at closing is "recipt clear …".
+function moneyOf(r) {
+  const o = { advance: 0, more: 0, back: 0, closedOn: null };
+  (r.moneyreceipt || []).filter(Boolean).forEach(m => {
+    const atClosing = /cle?ar/i.test(S(m.comment));
+    if (m.inandout === 0) o.back += num(m.amount);
+    else if (m.inandout === 1) o[atClosing ? 'more' : 'advance'] += num(m.amount);
+    if (atClosing) o.closedOn = m.Dateandtimeinandout;
+  });
+  o.paid = o.advance + o.more - o.back;                                    // what stayed with us
+  o.known = o.advance > 0 || (o.more > 0 && !o.back);                      // some old receipts lost their money entries
+  return o;
+}
+const rateText = (n, days) => (num(n) ? '₹' + num(n).toLocaleString('en-IN') + (days ? ' for ' + days + ' days' : ' a day') : '');
+const middle = list => { const a = [...list].sort((x, y) => x - y), h = a.length >> 1; return a.length ? (a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2) : 0; };
+
+// The past in short: which advance this person gave, for which material, and if it was enough.
+// rows: every receipt, newest first, as { date, no, running, money, items (as given) }
+function recordOf(rows) {
+  const gave = rows.filter(r => r.money.advance > 0);
+  if (!gave.length) return null;
+  const one = r => ({ amount: r.money.advance, date: r.date, no: r.no, items: r.items });
+  const top = gave.reduce((m, r) => (r.money.advance > m.money.advance ? r : m));
+  // Same material = one line (sizes of farma and scaffolding together), with its highest advance
+  const groups = new Map();
+  gave.filter(r => r.items.length).forEach(r => {
+    const byKind = new Map();
+    r.items.forEach(x => byKind.set(x.kind, (byKind.get(x.kind) || 0) + x.qty));
+    const key = [...byKind.keys()].map(k => k.toLowerCase()).sort().join('+');
+    const g = groups.get(key) || { times: 0, best: null };
+    g.times++;
+    if (!g.best || r.money.advance > g.best.amount) g.best = { amount: r.money.advance, date: r.date, no: r.no, items: [...byKind].map(([name, qty]) => ({ name, qty })) };
+    groups.set(key, g);
+  });
+  const done = rows.filter(r => !r.running && r.money.known && r.money.paid >= 0), short = done.filter(r => r.money.more > 0);
+  return {
+    top: one(top), last: one(gave[0]),
+    usual: middle(gave.slice(0, 10).map(r => r.money.advance)), usualOf: Math.min(10, gave.length),
+    materials: [...groups.values()].map(g => Object.assign(g.best, { times: g.times })),
+    closed: done.length, short: short.length, shortMost: Math.max(0, ...short.map(r => r.money.more)),
+    paid: done.reduce((s, r) => s + r.money.paid, 0), since: done.length ? done[done.length - 1].date : null
+  };
 }
 
 router.get('/people/:id', async (req, res, next) => {
@@ -112,23 +156,19 @@ router.get('/people/:id', async (req, res, next) => {
     const c = isId(req.params.id) && await Client.findById(req.params.id).select(FIELDS).lean();
     if (!c) return res.status(404).json({ error: 'This customer was not found.' });
     const recs = (await wholePeople([c])).get(keyOf(c));
-    const ids = receiptIds(recs);
+    const list = await ttreceipt.find({ _id: { $in: receiptIds(recs) } }).sort({ receiptdate: -1, _id: -1 }).populate([...ITEMS, ...MONEY]).lean();
     const base = r => ({ id: S(r._id), no: S(r.receiptChallannumber), date: r.receiptdate, order: S(r.Attachorderno), name: S((r.receiptclientname || {}).clientName), address: S((r.receiptclientname || {}).address) });
-    if (req.query.closed === '1') {
-      const list = await ttreceipt.find({ _id: { $in: ids }, final: 1 }).sort({ receiptdate: -1 }).limit(CLOSED_MAX).populate(ITEMS).lean();
-      return res.json({ closed: list.map(r => Object.assign(base(r), { items: itemsOf(r, false) })) });
-    }
-    const [list, closed] = await Promise.all([
-      ttreceipt.find({ _id: { $in: ids }, final: { $ne: 1 } }).sort({ receiptdate: -1 }).populate([...ITEMS, ...MONEY]).lean(),
-      ttreceipt.countDocuments({ _id: { $in: ids }, final: 1 })
-    ]);
+    const rows = list.map(r => ({ r, date: r.receiptdate, no: S(r.receiptChallannumber), running: r.final !== 1, money: moneyOf(r), items: itemsOf(r, false) }));
+    const old = rows.filter(x => !x.running);
     res.json(Object.assign(about(recs), {
       allUrl: mobile(c.phone) && c.phone === mobile(c.phone) ? '/lastallaccountphone/' + c.phone : recs.length === 1 ? '/lastallaccount/' + c._id : '',
-      closed,
-      running: list.map(r => {
+      record: recordOf(rows),
+      running: rows.filter(x => x.running).map(({ r }) => {
         const m = summarise(r);
         return Object.assign(base(r), { items: itemsOf(r, true), advance: m.advance, due: m.due, remaining: m.remaining, dropbox: r.dropbox === 'on' });
-      })
+      }),
+      closed: old.length,
+      old: old.slice(0, CLOSED_MAX).map(x => Object.assign(base(x.r), { items: x.items, money: x.money }))
     }));
   } catch (e) { next(e); }
 });

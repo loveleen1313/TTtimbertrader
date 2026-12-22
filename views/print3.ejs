@@ -87,11 +87,7 @@
   <div class="toolbar no-print">
     <button onclick="window.print()" class="styled-button primary" id="print-button">Print</button>
     <button onclick="window.location.href='/return/<%= receiptEdit._id %>'" class="styled-button">Edit</button>
-    <% if (receiptEdit.receiptclientname && receiptEdit.receiptclientname.phone) { %>
-      <button onclick="window.open('https://wa.me/+91<%= encodeURIComponent(receiptEdit.receiptclientname.phone) %>', '_blank')" class="styled-button">WhatsApp</button>
-    <% } else { %>
-      <button onclick="alert('Phone number not available'); return false;" class="styled-button">WhatsApp</button>
-    <% } %>
+    <button type="button" class="styled-button" data-wa="<%= receiptEdit.receiptclientname ? receiptEdit.receiptclientname.phone : '' %>" data-no="<%= receiptEdit.receiptChallannumber %>" title="Copies the PDF and opens the customer's chat">WhatsApp PDF</button>
     <span class="sep"></span>
     <button onclick="window.location.href='/ttreceiptall'" class="styled-button">All Receipt</button>
     <button onclick="window.location.href='/receipt1234'" class="styled-button">Create New Receipt</button>
@@ -1333,5 +1329,6 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
     });
     </script>
 <script src="/javascripts/hindi.js"></script>
+<script src="/javascripts/bill-whatsapp.js"></script>
 </body>
 </html>

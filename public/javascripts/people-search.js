@@ -1,5 +1,5 @@
 // Search box in the top bar: name, phone, address or TT number -> the person, their running
-// receipts, and the closed ones on the second tab. Results come from routes/peopleSearch.js.
+// receipts, the closed ones on the second tab, and the advance they gave before. Results come from routes/peopleSearch.js.
 (function () {
   const box = document.getElementById('tts'), input = document.getElementById('ttsInput'), openBtn = document.getElementById('ttsOpen');
   if (!box || !input) return;
@@ -83,15 +83,65 @@
     // several sites or names on one phone: say which one this receipt is for
     const where = [d.names.length > 1 ? r.name : '', d.addresses.length > 1 ? r.address : ''].filter(Boolean).join(' · ');
     if (where) left.append(el('small', '', where));
-    left.append(el('div', 'tts-items', r.items.length ? (running ? 'Still out: ' : '') + r.items.map(x => x.name + ' × ' + x.qty).join(', ') : running ? 'All material is back' : 'No items'));
+    left.append(el('div', 'tts-items', r.items.length ? (running ? 'Still out: ' : '') + r.items.map(x => x.name + ' × ' + x.qty + (x.rate ? ' at ' + x.rate : '')).join(', ') : running ? 'All material is back' : 'No items'));
     row.append(left);
     if (running) {
       const m = el('div', 'tts-m'), v = Math.round(r.remaining);
       m.append(el('b', v < 0 ? 'take' : 'left', v < 0 ? rs(v) + ' to take' : v > 0 ? rs(v) + ' advance left' : 'Settled'), el('div', '', 'Rent till today ' + rs(r.due)), el('div', '', 'Advance ' + rs(r.advance)));
       row.append(m);
     }
+    if (!running) {
+      const k = r.money, m = el('div', 'tts-m');
+      if (!k.known) m.append(el('div', '', 'No advance noted'));
+      else {
+        m.append(el('b', '', rs(k.advance) + ' advance'));
+        if (k.back) m.append(el('div', '', 'Returned ' + rs(k.back)));
+        if (k.more) m.append(el('div', 'take', rs(k.more) + ' more taken at closing'));
+        if (k.paid >= 0) m.append(el('div', '', 'Paid in the end ' + rs(k.paid)));
+      }
+      row.append(m);
+      if (k.closedOn) left.querySelector('small').textContent += ' · closed ' + day(k.closedOn);
+    }
     const go = el('div', 'tts-go'); go.append(link('', 'Open', '/return/' + r.id), link('', 'Bill', '/print3/' + r.id)); row.append(go);
     return row;
+  }
+
+  const what = (items, max) => items.slice(0, max).map(x => x.name + ' × ' + x.qty).join(', ') + (items.length > max ? ' +' + (items.length - max) + ' more' : '');
+  // Which advance they gave before, and for which material, so a new one is not taken too low
+  function record(p) {
+    const sec = el('section', 'tts-past'), cards = el('div', 'tts-cards');
+    const card = (name, value, note, cls) => { const c = el('div', cls || ''); c.append(el('span', '', name), el('b', '', value), ...note.map(n => el('small', '', n))); cards.append(c); };
+    card('Highest advance', rs(p.top.amount), [what(p.top.items, 2), day(p.top.date)].filter(Boolean), 'main');
+    card('Last advance', rs(p.last.amount), [what(p.last.items, 2), day(p.last.date)].filter(Boolean));
+    if (p.usualOf > 2) card('Usual advance', rs(p.usual), ['Middle of the last ' + p.usualOf + ' receipts']);
+    if (p.closed) card('Advance fell short', p.short + ' of ' + p.closed + (p.closed === 1 ? ' time' : ' times'), [p.short ? 'Up to ' + rs(p.shortMost) + ' more at closing' : 'It always covered the rent'], p.short ? 'warn' : '');
+    sec.append(cards);
+    if (p.materials.length) {
+      sec.append(el('h3', '', 'Highest advance for each material'));
+      const ul = el('ul', 'tts-mat'), SHOW = 4;
+      p.materials.forEach((g, i) => { const li = el('li'), a = el('div'); a.append(el('b', '', what(g.items, 4)), el('small', '', day(g.date) + ' · ' + g.no + (g.times > 1 ? ' · highest of ' + g.times + ' times' : ''))); li.append(a, el('strong', '', rs(g.amount))); li.hidden = i >= SHOW; ul.append(li); });
+      sec.append(ul);
+      if (p.materials.length > SHOW) { const b = el('button', 'tts-link', 'Show all ' + p.materials.length); b.type = 'button'; b.addEventListener('click', () => { [...ul.children].forEach(x => { x.hidden = false; }); b.remove(); }); sec.append(b); }
+    }
+    return sec;
+  }
+
+  // Last 12 closed receipts, oldest first: bar = advance, line = what was paid in the end
+  function trend(old) {
+    const L = old.filter(r => r.money.known && r.money.paid >= 0).slice(0, 12).reverse();
+    if (L.length < 3) return null;
+    const max = Math.max(...L.map(r => Math.max(r.money.advance, r.money.paid))) || 1, pct = n => Math.max(0, n / max * 100) + '%';
+    const f = el('figure', 'tts-trend'), key = el('figcaption'), bars = el('div', 'tts-bars'), say = el('p');
+    const k1 = el('span', 'k1', 'Advance'), k2 = el('span', 'k2', 'Paid in the end'); key.append(el('b', '', 'Last ' + L.length + ' closed receipts'), k1, k2);
+    const tell = r => { say.textContent = day(r.date) + ' · ' + r.no + ' · advance ' + rs(r.money.advance) + ' · paid in the end ' + rs(r.money.paid); };
+    L.forEach(r => {
+      const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', day(r.date) + ', advance ' + rs(r.money.advance) + ', paid in the end ' + rs(r.money.paid));
+      const x = el('i'), y = el('u'); x.style.height = pct(r.money.advance); y.style.bottom = pct(r.money.paid); b.append(x, y);
+      ['pointerenter', 'focus', 'click'].forEach(n => b.addEventListener(n, () => { bars.querySelectorAll('.on').forEach(o => o.classList.remove('on')); b.classList.add('on'); tell(r); }));
+      bars.append(b);
+    });
+    bars.lastChild.classList.add('on'); tell(L[L.length - 1]);
+    f.append(key, bars, say); return f;
   }
 
   function draw(d) {
@@ -103,23 +153,18 @@
     const run = el('div'), old = el('div'); run.setAttribute('role', 'tabpanel'); old.setAttribute('role', 'tabpanel');
     const tab = (text, on) => { const b = el('button', '', text); b.type = 'button'; b.setAttribute('role', 'tab'); b.addEventListener('click', on); tabs.append(b); return b; };
     const pickTab = closed => { a.setAttribute('aria-selected', String(!closed)); b.setAttribute('aria-selected', String(closed)); run.hidden = closed; old.hidden = !closed; };
-    let loaded = false;
-    const openOld = async () => {
-      pickTab(true); if (loaded || !d.closed) return;
-      loaded = true; old.replaceChildren(el('div', 'tts-msg', 'Opening closed receipts…'));
-      try {
-        const x = await ask('/people/' + d.id + '?closed=1');
-        old.replaceChildren(...x.closed.map(r => receipt(r, false, d)));
-        if (x.closed.length < d.closed) old.append(el('p', 'tts-more', 'Showing the latest ' + x.closed.length + ' of ' + d.closed + '.'));
-      } catch (e) { loaded = false; old.replaceChildren(el('div', 'tts-msg bad', e.message)); }
-    };
-    const a = tab(d.running.length + ' running', () => pickTab(false)), b = tab(d.closed + ' closed', openOld);
+    const a = tab(d.running.length + ' running', () => pickTab(false)), b = tab(d.closed + ' closed', () => pickTab(true));
     run.append(...(d.running.length ? d.running.map(r => receipt(r, true, d)) : [el('div', 'tts-msg', 'Nothing running now.')]));
-    if (!d.closed) old.append(el('div', 'tts-msg', 'No closed receipts.'));
-    body.replaceChildren(back(), who, tabs, run, old);
+    const p = d.record, chart = trend(d.old);
+    if (chart) old.append(chart);
+    if (p && p.closed) old.append(el('p', 'tts-sum', 'Paid ' + rs(p.paid) + ' in all on ' + p.closed + ' closed receipt' + (p.closed === 1 ? '' : 's') + (p.closed > 1 ? ' since ' + day(p.since) : '') + '.'));
+    old.append(...(d.closed ? d.old.map(r => receipt(r, false, d)) : [el('div', 'tts-msg', 'No closed receipts.')]));
+    if (d.old.length < d.closed) old.append(el('p', 'tts-more', 'Showing the latest ' + d.old.length + ' of ' + d.closed + '.'));
+    body.replaceChildren(back(), who, ...(p ? [record(p)] : []), tabs, run, old);
     if (d.allUrl) body.append(link('tts-all', 'Open all in the receipts list', d.allUrl));
     // a closed receipt number was typed, or nothing is running: show the closed ones straight away
-    if (d.closed && (hitNo ? !d.running.some(r => r.no === hitNo) : !d.running.length)) openOld(); else pickTab(false);
+    if (d.closed && (hitNo ? !d.running.some(r => r.no === hitNo) : !d.running.length)) pickTab(true); else pickTab(false);
+    const hit = hitNo && body.querySelector('.tts-r.hit'); if (hit) hit.scrollIntoView({ block: 'center' });
   }
 
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 250); });

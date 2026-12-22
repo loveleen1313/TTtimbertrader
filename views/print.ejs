@@ -56,16 +56,7 @@
 </div>
 
            <div style="display: flex; gap: 10px;">
-            <% if (receiptEdit.receiptclientname && receiptEdit.receiptclientname.phone) { %>
-                <button onclick="window.location.href='https://wa.me/+91<%= encodeURIComponent(receiptEdit.receiptclientname.phone) %>'" 
-                        class="styled-button">
-                    WhatsApp
-                </button>
-            <% } else { %>
-                <button onclick="alert('Phone number not available'); return false;" class="styled-button">
-                    WhatsApp
-                </button>
-            <% } %>
+            <button type="button" class="styled-button" data-wa="<%= receiptEdit.receiptclientname ? receiptEdit.receiptclientname.phone : '' %>" data-no="<%= receiptEdit.receiptChallannumber %>" title="Copies the PDF and opens the customer's chat">WhatsApp PDF</button>
           <button onclick="window.location.href='/return/<%= receiptEdit._id %>'" class="styled-button">EDIT</button> 
               </DIV>
         </div>
@@ -681,5 +672,6 @@
     });
     </script>
 <script src="/javascripts/hindi.js"></script>
+<script src="/javascripts/bill-whatsapp.js"></script>
 </body>
 </html>
