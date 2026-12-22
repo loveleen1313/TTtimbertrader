@@ -1,3 +1,26 @@
-<h1><%= message %></h1>
-<h2><%= error.status %></h2>
-<pre><%= error.stack %></pre>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= typeof status !== 'undefined' && status === 404 ? 'Page not found' : 'Something went wrong' %></title>
+  <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+  <style>
+    body { margin: 0; background: #eef0f4; font-family: Arial, sans-serif; color: #111; }
+    main { max-width: 440px; margin: 14vh auto; padding: 28px; background: #fff; border-radius: 14px; }
+    h1 { font-size: 22px; margin: 0 0 8px; } p { line-height: 1.6; color: #444; }
+    a, button { display: inline-block; margin: 6px 8px 0 0; padding: 11px 16px; border-radius: 9px; border: 1px solid #c9ccd4; background: #fff; color: #111; font: inherit; text-decoration: none; cursor: pointer; }
+    a { background: #1f6f3f; border-color: #1f6f3f; color: #fff; }
+  </style>
+</head>
+<body>
+<main>
+  <% if (typeof status !== 'undefined' && status === 404) { %>
+    <h1>This page was not found</h1><p>It may have been deleted, or the link is wrong.</p>
+  <% } else { %>
+    <h1>Something went wrong</h1><p>Please go back and check if it was saved before you try again.</p>
+  <% } %>
+  <a href="/ttdashboard">Dashboard</a><button type="button" onclick="history.back()">Go back</button>
+</main>
+</body>
+</html>

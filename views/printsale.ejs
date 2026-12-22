@@ -146,6 +146,7 @@
         }
     </style>
     <title>Construction Material Sale Receipt</title>
+<link rel="stylesheet" href="/stylesheets/bill-phone.css">
 </head>
 <body>
 
@@ -376,7 +377,8 @@
         
         document.addEventListener('DOMContentLoaded', function () {
         var totalAmount = <%= total %> ;
-        document.getElementById('result').textContent = 'Rupees ' + inWords(totalAmount) + ' Only ';
+        var words = document.getElementById('result');
+        if (words) { words.dataset.amount = totalAmount; words.textContent = 'Rupees ' + inWords(totalAmount) + ' Only '; document.dispatchEvent(new Event('bill-changed')); }
     });
     </script>
         
@@ -459,5 +461,6 @@
      
   </style>
 
+<script src="/javascripts/hindi.js"></script>
 </body>
 </html>

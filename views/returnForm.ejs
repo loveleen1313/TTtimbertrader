@@ -1,0 +1,114 @@
+<%- include('nav bar/navbar.ejs') %>
+    <title><%= title %> <%= receipt.no %></title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+<style>
+  .sr > * { max-width: 800px; margin-left: auto; margin-right: auto; }
+  .sr .top { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; padding: 16px 18px; }
+  .sr .top label.d { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+  .sr input.field { height: 42px; padding: 0 12px; border: 1px solid #cfd4dc; border-radius: 9px; background: #fff; font: inherit; font-size: 15px; color: #111; margin: 0; box-sizing: border-box; }
+  .sr input.field:focus { outline: 2px solid #1f6f3f; outline-offset: 1px; }
+  .sr .mt { display: inline-flex; align-items: center; gap: 8px; height: 42px; font-weight: 600; cursor: pointer; }
+  .sr .mt input { width: 20px; height: 20px; accent-color: #1f6f3f; margin: 0; }
+  .sr .scaff { margin-top: 14px; }
+  .sr .shead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #e6e8ec; }
+  .sr .shead h2 { margin: 0; font-size: 17px; }
+  .sr .shead small, .sr .line small { display: block; color: #5b6472; font-size: 13px; font-weight: 400; margin-top: 2px; }
+  .sr .line { display: grid; grid-template-columns: 1fr 120px; gap: 14px; align-items: center; padding: 9px 18px; border-bottom: 1px solid #f0f1f4; }
+  .sr .line b { font-weight: 600; font-size: 15px; }
+  .sr .line .field { width: 100%; text-align: right; }
+  .sr .line.sets { background: #f3f8f4; }
+  .sr .line.back b { color: #5b6472; }
+  .sr .line .field.over { border-color: #c0392b; background: #fdf1ef; }
+  .sr details.more { padding: 0; }
+  .sr details.more summary { padding: 12px 18px; cursor: pointer; font-size: 14px; color: #1f6f3f; font-weight: 600; }
+  .sr .cm { padding: 12px 18px 16px; }
+  .sr .cm .field { width: 100%; }
+  .sr .foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 18px 0 40px; }
+  .sr .allback { padding: 14px 18px; color: #1f6f3f; font-weight: 600; }
+  .sr .ask { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-weight: 600; }
+  .sr .ask input { width: 18px; height: 18px; }
+</style>
+<main class="table eq-frame">
+<div class="eq sr">
+  <header class="eq-head">
+    <div>
+      <p class="eyebrow"><%= title %></p>
+      <h1>Receipt <%= receipt.no %></h1>
+      <p class="sub"><%= receipt.client %><%= receipt.site ? ' / ' + receipt.site : '' %><%= receipt.closed ? ' · this receipt is already closed' : '' %></p>
+    </div>
+    <a class="btn" href="/return/<%= receipt.id %>"><i class="fa-solid fa-arrow-left"></i>Back to receipt</a>
+  </header>
+
+  <% const open = lines.filter(s => !s.done); %>
+  <form method="post" action="<%= action %>" id="srForm" autocomplete="off">
+    <% if (message) { %>
+      <div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><div><%= message %>
+        <% if (askMore) { %><label class="ask"><input type="checkbox" name="allowMore" value="yes"> Yes, this much really came back. Save it.</label><% } %>
+      </div></div>
+    <% } %>
+    <% if (open.length) { %>
+    <section class="card top">
+      <label class="d">Date and time it came back
+        <input class="field" type="datetime-local" name="datetimeshow" value="<%= when %>" required>
+      </label>
+      <label class="mt"><input type="checkbox" name="mtTick" <%= mt ? 'checked' : '' %>> MT</label>
+    </section>
+    <% } %>
+
+    <% if (!lines.length) { %><section class="card"><p class="allback">There is no <%= word %> on this receipt.</p></section><% } %>
+    <% lines.forEach(s => { const e = entered[s.id] || {}; const given = s.parts.filter(p => p.given || p.back), rest = s.parts.filter(p => !(p.given || p.back)); %>
+      <section class="card scaff" data-scaff>
+        <div class="shead">
+          <div><h2><%= s.name %></h2><small>Given <%= s.date %> · <%= s.setsGiven %> set<%= s.setsGiven === 1 ? '' : 's' %></small></div>
+          <% if (!s.done) { %><button type="button" class="btn btn-sm" data-all><i class="fa-solid fa-check-double"></i>Everything came back</button><% } %>
+        </div>
+        <% if (s.done) { %>
+          <p class="allback"><i class="fa-solid fa-circle-check"></i> Everything is already back.</p>
+        <% } else { %>
+          <input type="hidden" name="idd[]" value="<%= s.id %>">
+          <div class="line sets">
+            <div><b>Sets</b><small><%= s.setsOut %> still out<%= s.setsBack ? ' · ' + s.setsBack + ' already back' : '' %></small></div>
+            <input class="field" type="number" inputmode="numeric" min="0" step="1" name="quantity[]" data-out="<%= s.setsOut %>" value="<%= e.sets || '' %>" placeholder="0" aria-label="<%= s.name %> sets back">
+          </div>
+          <% given.forEach(p => { %>
+            <div class="line<%= p.out ? '' : ' back' %>">
+              <div><b><%= p.label %></b><small><%= p.out ? p.out + ' still out' : 'all back' %> · given <%= p.given %><%= p.back ? ', already back ' + p.back : '' %></small></div>
+              <input class="field" type="number" inputmode="numeric" min="0" step="1" name="<%= p.input %>" data-out="<%= p.out %>" value="<%= e[p.input] || '' %>" placeholder="0" aria-label="<%= s.name %> <%= p.label %> back">
+            </div>
+          <% }) %>
+          <% if (rest.length) { %>
+          <details class="more" <%= rest.some(p => e[p.input]) ? 'open' : '' %>>
+            <summary>Some other part came back</summary>
+            <% rest.forEach(p => { %>
+              <div class="line"><div><b><%= p.label %></b><small>was not given on this <%= word %></small></div>
+                <input class="field" type="number" inputmode="numeric" min="0" step="1" name="<%= p.input %>" data-out="0" value="<%= e[p.input] || '' %>" placeholder="0" aria-label="<%= s.name %> <%= p.label %> back"></div>
+            <% }) %>
+          </details>
+          <% } %>
+          <div class="cm"><input class="field" type="text" name="Comment[]" value="<%= e.comment || '' %>" placeholder="Comment, if any" aria-label="Comment"></div>
+        <% } %>
+      </section>
+    <% }) %>
+    <% if (open.length) { %>
+      <div class="foot"><button type="submit" class="btn btn-primary" id="srSave"><i class="fa-solid fa-floppy-disk"></i>Save return</button></div>
+    <% } %>
+  </form>
+</div>
+</main>
+<script>
+  (function () {
+    const form = document.getElementById('srForm'), save = document.getElementById('srSave');
+    const mark = i => i.classList.toggle('over', Number(i.value) > Number(i.dataset.out));
+    form.querySelectorAll('[data-out]').forEach(i => { mark(i); i.addEventListener('input', () => mark(i)); });
+    form.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
+      b.closest('[data-scaff]').querySelectorAll('[data-out]').forEach(i => { if (Number(i.dataset.out)) i.value = i.dataset.out; mark(i); });
+    }));
+    // One click saves once
+    form.addEventListener('submit', () => { if (save) { save.disabled = true; save.lastChild.textContent = 'Saving…'; } });
+    window.addEventListener('pageshow', () => { if (save) save.disabled = false; });
+  })();
+</script>
+<%- include('nav bar/navbardown.ejs') %>

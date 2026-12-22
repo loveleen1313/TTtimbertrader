@@ -1,8 +1,11 @@
 var express = require('express');
 var router = express.Router();
 // Records every successful change in the Daybook (who, what, which receipt, when)
+router.use(require('./loginGate'));                // every page needs a login (except login and printable bills)
 router.use(require('./currentUser').middleware);   // lets new money entries record who made them
 router.use(require('./daybookLogger'));
+const access = require('./access');
+router.use(access.locals);   // canMoneyChart for the menu (lists in routes/access.js)
 // Labour: workers, attendance, salary, payments (all behind login)
 router.use(require('./labourRoutes'));
 router.use(require('./cashRoutes'));    // /cash: cash with each person at the counter
@@ -12,6 +15,11 @@ router.use(require('./enquiryRoutes'));     // /enquiries: customers who asked b
 router.use(require('./buyListRoutes'));     // /tobuy: material to buy, noted when remembered
 router.use(require('./itemNameRoutes'));    // /itemnames: other names of an item count as that item everywhere
 router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: our own costs on a job (subcontractor…), not billed
+router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
+const { addStock, KINDS } = require('./stockBack');
+
+const moment = require('moment-timezone');
+const additionalcharges = require('./additionalcharges');
 const userModel = require('./users');
 const postModel = require('./post');
 const productModel = require('./product');
@@ -38,8 +46,6 @@ const deliverychallan = require('./deliverychallan')
 const itembuy = require('./itembuy');
 const scaffoldingin = require('./scaffoldingin');
 const additionalcharge = require('./additionalcharges');
-const puppeteer = require('puppeteer');
-const ejs = require('ejs'); 
 const Labour = require('./Labour');
 const Sale = require('./Sale');
 const buyitem = require('./buyitem');
@@ -298,40 +304,7 @@ router.post("/editCHANGEadditionalcharges/:id", async (req, res) => {
   }
 });
 
-router.get("/update-client-receipts", async (req, res) => {
-  try {
-    // Fetch all receipts with only required fields
-    const receipts = await ttreceipt.find({}, { _id: 1, "receiptclientname._id": 1 });
 
-    // Group receipts by client ID
-    const clientReceiptsMap = receipts.reduce((acc, receipt) => {
-      const clientId = receipt.receiptclientname?._id;
-      if (clientId) {
-        acc[clientId] = acc[clientId] || [];
-        acc[clientId].push(receipt._id);
-      }
-      return acc;
-    }, {});
-
-    // Prepare bulk update operations
-    const bulkOps = Object.entries(clientReceiptsMap).map(([clientId, receiptIds]) => ({
-      updateOne: {
-        filter: { _id: clientId },
-        update: { $set: { receiptinit: receiptIds } }
-      }
-    }));
-
-    // Perform bulk update
-    if (bulkOps.length > 0) {
-      await Client.bulkWrite(bulkOps);
-    }
-
-    res.json({ success: true, message: "All clients updated successfully" });
-  } catch (error) {
-    console.error("Error updating clients:", error);
-    res.status(500).json({ success: false, message: "Internal Server Error" });
-  }
-});
 
 router.get('/', function(req, res, next) {
   res.redirect('/login');
@@ -784,7 +757,7 @@ function moneyPosition(todayStr) {
   }));
 }
 
-router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
+router.get('/totalmoneychart', access.only('moneyChart'), async function(req, res, next) {
   try {
     const { todayStr, startDate, endDate, periodKind, month, rangeStart, rangeEnd } = getMoneyDateRange(req.query);
     const days = moment.utc(endDate).diff(moment.utc(startDate), 'days') + 1;
@@ -1077,7 +1050,7 @@ router.get('/totalmoneychart', isLoggedIn, async function(req, res, next) {
 // Rows for the cash flow page's transaction table, for the same date range as the page.
 // Compact on purpose (one array per entry); the page does search, filters, sorting
 // and paging itself. Nothing is written.
-router.get('/totalmoneychart/entries', isLoggedIn, async function(req, res) {
+router.get('/totalmoneychart/entries', access.only('moneyChart'), async function(req, res) {
   try {
     res.locals.skipDaybook = true;
     const { startDate, endDate, rangeStart, rangeEnd } = getMoneyDateRange(req.query);
@@ -1278,6 +1251,12 @@ router.get('/logout', function(req, res, next) {
 });
 
 
+
+// Dates from the forms are India time and are kept as written (the app's 'Z' rule, whatever the server's own clock is)
+function utcTime(v) {
+  const s = String(Array.isArray(v) ? v[0] : v || '');
+  return /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(s) ? s + 'Z' : v;
+}
 
 function isLoggedIn(req, res, next){
        if(req.isAuthenticated()) return next();
@@ -2429,7 +2408,7 @@ router.get('/printtransport', isLoggedIn, async (req, res) => {
 
 router.get('/username/:username', async (req, res) => {
   try {
-    const regex = new RegExp(`^${req.params.username}`, 'i');
+    const regex = new RegExp('^' + req.params.username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 
     let user = await Client.find({ clientName: regex });
 
@@ -2688,7 +2667,6 @@ router.get('/viewrender/:id', isLoggedIn , async (req, res) => {
       }
     });
 
-res.send(receiptEdit)
 
     if (receiptEdit) {
       // Rent till date, advance left and how many days it still covers (same rules as the bill)
@@ -2708,7 +2686,9 @@ res.send(receiptEdit)
 });
 router.get('/printall', async (req, res) => {
   try {
-    let allproducts = await ttreceipt.find()
+    // only receipts still open (loading every old one too took about 10 seconds)
+    const wanted = { final: { $ne: 1 }, dropbox: { $ne: 'on' } };
+    const [allCount, allproducts] = await Promise.all([ttreceipt.countDocuments({}), ttreceipt.find(wanted)
       .populate('receiptclientname')
       .populate('receiptclientsitename')
       .populate('scaffoldingitemreceipt')
@@ -2720,14 +2700,10 @@ router.get('/printall', async (req, res) => {
         }
     })
       .populate('moneyreceipt')
-      .populate('additionalcharges')
-      .populate('farmaitemreceipt');
-
-    // Filter the products based on the condition
-    const filteredProducts = allproducts.filter(product => product.final !== 1 && product.dropbox !== 'on');
-
-    // Calculate total non-filtered products
-    const totalNonFiltered = allproducts.length - filteredProducts.length;
+            .populate('additionalcharges')
+      .populate('farmaitemreceipt')]);
+    const filteredProducts = allproducts;
+    const totalNonFiltered = allCount - filteredProducts.length;
 
     res.render('ttprintall', { allproducts: filteredProducts, totalNonFiltered });
 
@@ -2978,35 +2954,6 @@ router.get('/print3/:id', async (req, res) => {
 
   }
 });
-router.get('/returnitem/:id', async (req, res) => {
-  try {
-    const receiptId = req.params.id;
-
-    // Use the correct field to query for the existing product
-    const receiptEdit = await ttreceipt.findOne({ _id: receiptId })
-    .populate('scaffoldingitemreceipt')
-    .populate({
-      path: 'generalitemreceipt',
-      populate: {
-          path: 'onngoing',
-          model: 'returnitem', 
-      }
-  })
-    .populate('farmaitemreceipt');
-
-    
-    if (receiptEdit) {
-      res.render('returnitem', { receiptEdit }); // Pass the product information as an object
-    } else {
-      // Handle the case where the product with the given ID is not found
-      res.status(404).send('Product not found');
-    }
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
 
 router.get('/returngeneralitem/:id', async (req, res) => {
   try {
@@ -3037,886 +2984,6 @@ router.get('/returngeneralitem/:id', async (req, res) => {
     res.status(500).send('Internal Server Error');
   }
 });
-router.get('/returnfarmaitem/:id', async (req, res) => {
-  try {
-    const receiptId = req.params.id;
-
-    // Use the correct field to query for the existing product
-    const receiptEdit = await ttreceipt.findOne({ _id: receiptId })
-    .populate('scaffoldingitemreceipt')
-    .populate({
-      path: 'generalitemreceipt',
-      populate: {
-          path: 'onngoing',
-          model: 'returnitem', 
-      }
-  })
-    .populate('farmaitemreceipt');
-
-    
-    if (receiptEdit) {
-      res.render('returnfarmaitem', { receiptEdit });
-    } else {
-      
-      res.status(404).send('Product not found');
-    }
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-router.get('/scaffolding/return/:id', async (req, res) => {
-  try {
-    const receiptId = req.params.id;
-
-    // Use the correct field to query for the existing product
-    const receiptEdit = await ttreceipt.findOne({ _id: receiptId })
-    .populate('scaffoldingitemreceipt')
-    .populate({
-      path: 'generalitemreceipt',
-      populate: {
-          path: 'onngoing',
-          model: 'returnitem', 
-      }
-  })
-    .populate('farmaitemreceipt');
-
-    
-    if (receiptEdit) {
-     res.render('scaffoldingReturnForm', { receiptEdit });
-
-    } else {
-      
-      res.status(404).send('Product not found');
-    }
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-router.get('/returnscaffoldingitem/:id', async (req, res) => {
-  try {
-    const receiptId = req.params.id;
-
-    // Use the correct field to query for the existing product
-    const receiptEdit = await ttreceipt.findOne({ _id: receiptId })
-    .populate('scaffoldingitemreceipt')
-    .populate({
-      path: 'generalitemreceipt',
-      populate: {
-          path: 'onngoing',
-          model: 'returnitem', 
-      }
-  })
-    .populate('farmaitemreceipt');
-
-    
-    if (receiptEdit) {
-      res.render('returnscaffoldingitem', { receiptEdit });
-    } else {
-      
-      res.status(404).send('Product not found');
-    }
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-router.post('/savereturngeneralitem/:id', async (req, res) => {
-  try {
-    console.log(req.body);
-    const receiptIdd = req.params.id;
-    const itemName = ensureArray(req.body['itemname[]']);
-    const Comment = ensureArray(req.body['Comment[]']);
-    const quantity = ensureArray(req.body['quantity[]']);
-    const idd = ensureArray(req.body['idd[]']);
-
-    const datetimeshow = req.body.datetimeshow + 'Z';
-    const datetimeactual = req.body.datetimeactual + 'Z';
-
-    for (let i = 0; i < itemName.length; i++) {
-      const currentItemName = itemName[i];
-      const currentQuantity = parseInt(quantity[i]);
-      const currentIdd = idd[i];
-      const currentComment = Comment[i];
-
-      if (currentQuantity) {
-        try {
-          const returnData = await returnitem.create({
-            Itemname: currentItemName,
-            comment: currentComment,
-            quantity: currentQuantity,
-            returndateAt: datetimeshow,
-            receipt : receiptIdd,
-            returndateActual: moment(datetimeactual).toISOString(),
-            ongoing: currentIdd,
-            mtTick : req.body.mtTick,
-          });
-
-          const existingClient = await productModel.findOne({
-            itemName: currentItemName,
-          });
-
-          if (existingClient) {
-            // If existingClient is found, update the single document
-            existingClient.workingQuantity += currentQuantity;
-            await existingClient.save();
-            console.log('workingQuantity updated successfully');
-          } else {
-            console.log('Client not found in the database');
-          }
-
-          const receiptEdit = await ttreceipt.findOne({ _id: receiptIdd });
-          receiptEdit.generalinreceipt.push(returnData.id);
-          await receiptEdit.save();
-
-          const Addin = await generalout.findOne({ _id: currentIdd });
-          if (Addin) {
-            Addin.onngoing.push(returnData.id);
-            await Addin.save();
-            console.log('Added return item to generalout successfully');
-          } else {
-            console.log(`General Out Item with id ${currentIdd} not found.`);
-          }
-          
-
-          console.log('done');
-          console.log(`Data for ${currentItemName} saved successfully`);
-        } catch (error) {
-          console.error(`Error saving data for ${currentItemName}:`, error);
-        }
-      }
-    }
-
-    res.redirect(`/return/${receiptIdd}`);
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-}); 
-
-
-router.post('/savereturnfarmaitem/:id', async (req, res) => {
-  try {
-    console.log(req.body);
-    const receiptIdd = req.params.id;
-    
-    // Ensure all values are arrays (defaulting to empty arrays if not provided)
-    const itemName = ensureArray(req.body['itemname[]'] || []);
-    const Comment = ensureArray(req.body['Comment[]'] || []);
-    const quantity = ensureArray(req.body['quantity[]'] || []);
-    const idd = ensureArray(req.body['idd[]'] || []);
-    
-    // Ensuring that the plate quantities are handled as arrays
-    const plate9 = ensureArray(req.body['quantity9[]'] || []);
-    const plate12 = ensureArray(req.body['quantity12[]'] || []);
-    const plate15 = ensureArray(req.body['quantity15[]'] || []);
-    const plate18 = ensureArray(req.body['quantity18[]'] || []);
-    const plate21 = ensureArray(req.body['quantity21[]'] || []);
-    const plate24 = ensureArray(req.body['quantity24[]'] || []);
-    const plate27 = ensureArray(req.body['quantity27[]'] || []);
-    
-    // Handling the date values
-    const datetimeshow = req.body.datetimeshow ? req.body.datetimeshow + 'Z' : null;
-    const datetimeactual = req.body.datetimeactual ? req.body.datetimeactual + 'Z' : null;
-
-    // Loop through all entries to create the farmain records
-    for (let i = 0; i < idd.length; i++) {
-      const currentQuantity = parseInt(quantity[i]) || 0;
-      const currentIdd = idd[i] || null;
-      const currentComment = Comment[i] || '';
-      
-      // Ensure the current plate quantities are correctly assigned
-      const currentPlate9 = plate9[i] || 0;
-      const currentPlate12 = plate12[i] || 0;
-      const currentPlate15 = plate15[i] || 0;
-      const currentPlate18 = plate18[i] || 0;
-      const currentPlate21 = plate21[i] || 0;
-      const currentPlate24 = plate24[i] || 0;
-      const currentPlate27 = plate27[i] || 0;
-
-      // Only process if the quantity is greater than 0
-      if (currentQuantity > 0) {
-        try {
-          const returnData = await farmain.create({
-            comment: currentComment,
-            noofsetsfarma: currentQuantity,
-            returndateAt: datetimeshow,
-            receipt: receiptIdd,
-            plate9inchfarma: currentPlate9,
-            plate12inchfarma: currentPlate12,
-            plate15inchfarma: currentPlate15,
-            plate18inchfarma: currentPlate18,
-            plate21inchfarma: currentPlate21,
-            plate24inchfarma: currentPlate24,
-            plate27inchfarma: currentPlate27,
-            ongoing: currentIdd,
-            mtTick : req.body.mtTick,
-          });
-
-          // Update generalinreceipt in ttreceipt
-          const receiptEdit = await ttreceipt.findOne({ _id: receiptIdd });
-          if (receiptEdit) {
-            receiptEdit.farmainreceipt.push(returnData.id);
-            await receiptEdit.save();
-          }
-
-          // Update onngoing in generalout
-          const Addin = await farmaout.findOne({ _id: currentIdd });
-          if (Addin) {
-            Addin.onngoing.push(returnData.id);
-            await Addin.save();
-          }
-
-        } catch (error) {
-          console.error("Error in creating farmain entry:", error);
-        }
-      }
-    }
-
-    console.log('Processing completed');
-    res.redirect(`/return/${receiptIdd}`);
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-router.post('/saveScaffoldingReturn/:id', async (req, res) => {
-
-  const session = await mongoose.startSession();
-
-  try {
-    console.log(req.body);
-
-    const receiptIdd = req.params.id;
-
-    const itemName = ensureArray(req.body['itemname[]'] || []);
-    const Comment = ensureArray(req.body['Comment[]'] || []);
-    const quantity = ensureArray(req.body['quantity[]'] || []);
-    const idd = ensureArray(req.body['idd[]'] || []);
-
-    const cuplock10ftQty = ensureArray(req.body['cuplock10ftQty[]'] || []);
-    const cuplock5ftQty = ensureArray(req.body['cuplock5ftQty[]'] || []);
-    const cuplock8ftQty = ensureArray(req.body['cuplock8ftQty[]'] || []);
-
-    const ledger5ftQty = ensureArray(req.body['ledger5ftQty[]'] || []);
-    const ledger3ftQty = ensureArray(req.body['ledger3ftQty[]'] || []);
-    const ledger6ft5inQty = ensureArray(req.body['ledger6ft5inQty[]'] || []);
-
-    const pinscaffoldingQty = ensureArray(req.body['pinscaffoldingQty[]'] || []);
-    const woodenChaliQty = ensureArray(req.body['woodenChaliQty[]'] || []);
-    const steelChaliQty = ensureArray(req.body['steelChaliQty[]'] || []);
-    const wheelQty = ensureArray(req.body['wheelQty[]'] || []);
-
-    // NEW ITEMS
-    const basejackQty = ensureArray(req.body['basejackQty[]'] || []);
-    const ledger1_5ftQty = ensureArray(req.body['ledger1_5ftQty[]'] || []);
-
-    const datetimeshow = req.body.datetimeshow
-      ? req.body.datetimeshow + 'Z'
-      : null;
-
-    const datetimeactual = req.body.datetimeactual
-      ? req.body.datetimeactual + 'Z'
-      : null;
-
-
-    await session.withTransaction(async () => {
-
-      for (let i = 0; i < idd.length; i++) {
-
-        const currentQuantity = Number(quantity[i]) || 0;
-        const currentIdd = idd[i] || null;
-        const currentComment = Comment[i] || '';
-
-        const currentCuplock10ft = Number(cuplock10ftQty[i]) || 0;
-        const currentCuplock5ft = Number(cuplock5ftQty[i]) || 0;
-        const currentCuplock8ft = Number(cuplock8ftQty[i]) || 0;
-
-        const currentLedger5ft = Number(ledger5ftQty[i]) || 0;
-        const currentLedger3ft = Number(ledger3ftQty[i]) || 0;
-        const currentLedger6ft5in = Number(ledger6ft5inQty[i]) || 0;
-
-        const currentPinScaffolding = Number(pinscaffoldingQty[i]) || 0;
-        const currentWoodenChali = Number(woodenChaliQty[i]) || 0;
-        const currentSteelChali = Number(steelChaliQty[i]) || 0;
-        const currentWheel = Number(wheelQty[i]) || 0;
-
-        // NEW ITEMS
-        const currentBaseJack = Number(basejackQty[i]) || 0;
-        const currentLedger1_5ft = Number(ledger1_5ftQty[i]) || 0;
-
-
-        if (currentQuantity > 0) {
-
-          if (!currentIdd) {
-            throw new Error(`Missing scaffolding ID for return row ${i + 1}`);
-          }
-
-          // =====================================
-          // SAVE SCAFFOLDING RETURN RECORD
-          // =====================================
-
-          const [returnData] = await scaffoldingin.create([{
-
-            comment: currentComment,
-
-            Dateandtimescaffoldingreturn: datetimeshow,
-
-            mtTick: req.body.mtTick,
-
-            parentOut: currentIdd,
-
-            cuplock10ftno: currentCuplock10ft,
-            cuplock5ftno: currentCuplock5ft,
-            cuplock8ftno: currentCuplock8ft,
-
-            ledger5ftno: currentLedger5ft,
-            ledger3ftno: currentLedger3ft,
-            currentLedger6ft5in: currentLedger6ft5in,
-
-            pinscaffoldingno: currentPinScaffolding,
-
-            // NEW ITEMS
-            basejackno: currentBaseJack,
-            ledger1_5ftno: currentLedger1_5ft,
-
-            woodernchaliscaffolding: currentWoodenChali,
-            steelchalscaffolding: currentSteelChali,
-            wheelscaffolding: currentWheel,
-
-            quantityscaffolding: currentQuantity
-
-          }], { session });
-
-
-          // =====================================
-          // LINK RETURN TO ORIGINAL SCAFFOLDING OUT
-          // =====================================
-
-          const scaffoldingoutreceipt = await scaffoldingout
-            .findById(currentIdd)
-            .session(session);
-
-          if (!scaffoldingoutreceipt) {
-            throw new Error(`Original scaffolding record not found: ${currentIdd}`);
-          }
-
-          scaffoldingoutreceipt.returnscaffolding =
-            scaffoldingoutreceipt.returnscaffolding || [];
-
-          scaffoldingoutreceipt.returnscaffolding.push(returnData._id);
-
-          await scaffoldingoutreceipt.save({ session });
-
-
-          // =====================================
-          // RESTORE NEW ITEMS TO INVENTORY
-          // =====================================
-
-          // BASE JACK
-          if (currentBaseJack > 0) {
-
-            const baseJackProduct = await productModel.findOneAndUpdate(
-              { itemName: 'Base Jack' },
-              { $inc: { workingQuantity: currentBaseJack } },
-              { new: true, session }
-            );
-
-            if (!baseJackProduct) {
-              throw new Error('Base Jack inventory item not found');
-            }
-          }
-
-
-          // LEDGER 1.5FT
-          if (currentLedger1_5ft > 0) {
-
-            const ledger1_5ftProduct = await productModel.findOneAndUpdate(
-              { itemName: 'Ledger 1.5ft' },
-              { $inc: { workingQuantity: currentLedger1_5ft } },
-              { new: true, session }
-            );
-
-            if (!ledger1_5ftProduct) {
-              throw new Error('Ledger 1.5ft inventory item not found');
-            }
-          }
-
-
-          console.log('Scaffolding return saved:', returnData._id);
-
-        }
-      }
-
-    });
-
-
-    console.log('Scaffolding return processing completed successfully');
-
-    res.redirect(`/return/${receiptIdd}`);
-
-  } catch (error) {
-
-    console.error('Error in scaffolding return route:', error);
-
-    res.status(500).send(
-      `Error saving scaffolding return: ${error.message}`
-    );
-
-  } finally {
-
-    await session.endSession();
-
-  }
-
-});
-
-
-
-router.get('/scaffolding/delete/:id', async (req, res) => {
-
-  const session = await mongoose.startSession();
-
-  try {
-    const returnId = req.params.id;
-
-    await session.withTransaction(async () => {
-
-      // =====================================
-      // FIND RETURN RECORD
-      // =====================================
-
-      const returnEntry = await scaffoldingin
-        .findById(returnId)
-        .session(session);
-
-      if (!returnEntry) {
-        const error = new Error('Return entry not found.');
-        error.statusCode = 404;
-        throw error;
-      }
-
-      // =====================================
-      // FIND ORIGINAL SCAFFOLDING OUT RECORD
-      // =====================================
-
-      // Correct schema field is parentOut (capital O).
-      let parentOut = null;
-
-      if (returnEntry.parentOut) {
-        parentOut = await scaffoldingout
-          .findById(returnEntry.parentOut)
-          .session(session);
-      }
-
-      // Fallback for older records without parentOut
-      if (!parentOut) {
-        parentOut = await scaffoldingout
-          .findOne({
-            returnscaffolding: returnEntry._id
-          })
-          .session(session);
-      }
-
-      if (!parentOut) {
-        const error = new Error(
-          'Original scaffolding record not found. Return was not deleted.'
-        );
-        error.statusCode = 404;
-        throw error;
-      }
-
-      console.log('Deleting return:', returnId);
-      console.log('Parent scaffolding:', parentOut._id);
-
-      // =====================================
-      // INVENTORY MAPPING
-      // =====================================
-
-      const inventoryMapping = [
-
-        {
-          name: 'Cuplock 10ft',
-          field: 'cuplock10ftno'
-        },
-        {
-          name: 'Cuplock 5ft',
-          field: 'cuplock5ftno'
-        },
-        {
-          name: 'Cuplock 8ft',
-          field: 'cuplock8ftno'
-        },
-        {
-          name: 'Ledger 5ft',
-          field: 'ledger5ftno'
-        },
-        {
-          name: 'Ledger 3ft',
-          field: 'ledger3ftno'
-        },
-        {
-          name: 'Ledger 6.5ft',
-          field: 'currentLedger6ft5in'
-        },
-        {
-          name: 'Pin',
-          field: 'pinscaffoldingno'
-        },
-        {
-          name: 'Wheel',
-          field: 'wheelscaffolding'
-        },
-        {
-          name: 'Woodern Chali',
-          field: 'woodernchaliscaffolding'
-        },
-        {
-          name: 'Steel Chali',
-          field: 'steelchalscaffolding'
-        },
-
-        // NEW ITEMS
-
-        {
-          name: 'Base Jack',
-          field: 'basejackno'
-        },
-        {
-          name: 'Ledger 1.5ft',
-          field: 'ledger1_5ftno'
-        }
-
-      ];
-
-
-      // =====================================
-      // DEDUCT RETURNED QUANTITIES
-      // =====================================
-
-      for (const item of inventoryMapping) {
-
-        const returnedQuantity =
-          Number(returnEntry[item.field]) || 0;
-
-        if (returnedQuantity < 0) {
-          throw new Error(
-            `Invalid returned quantity for ${item.name}`
-          );
-        }
-
-        if (returnedQuantity === 0) {
-          continue;
-        }
-
-        // Deduct the quantity previously added
-        // when this return was recorded.
-
-        const updatedProduct = await productModel.findOneAndUpdate(
-
-          {
-            itemName: item.name,
-            workingQuantity: {
-              $gte: returnedQuantity
-            }
-          },
-
-          {
-            $inc: {
-              workingQuantity: -returnedQuantity
-            }
-          },
-
-          {
-            new: true,
-            session
-          }
-
-        );
-
-        if (!updatedProduct) {
-
-          const productExists = await productModel
-            .findOne({ itemName: item.name })
-            .session(session);
-
-          if (!productExists) {
-            throw new Error(
-              `Inventory item not found: ${item.name}`
-            );
-          }
-
-          throw new Error(
-            `Insufficient available stock to delete this return for ${item.name}. Available: ${productExists.workingQuantity}, required: ${returnedQuantity}.`
-          );
-        }
-
-        console.log(
-          `Deducted ${returnedQuantity} ${item.name} from inventory.`
-        );
-
-      }
-
-
-      // =====================================
-      // REMOVE RETURN REFERENCE FROM PARENT
-      // =====================================
-
-      parentOut.returnscaffolding =
-        (parentOut.returnscaffolding || []).filter(
-          id => String(id) !== String(returnEntry._id)
-        );
-
-      await parentOut.save({ session });
-
-
-      // =====================================
-      // DELETE RETURN RECORD
-      // =====================================
-
-      await scaffoldingin.deleteOne(
-        { _id: returnEntry._id },
-        { session }
-      );
-
-      console.log('Scaffolding return deleted successfully.');
-
-    });
-
-
-    // =====================================
-    // REDIRECT AFTER SUCCESS
-    // =====================================
-
-    res.redirect('back');
-
-  } catch (error) {
-
-    console.error(
-      'Error while deleting scaffolding return:',
-      error
-    );
-
-    res.status(error.statusCode || 500).send(
-      `Unable to delete return: ${error.message}`
-    );
-
-  } finally {
-
-    await session.endSession();
-
-  }
-
-});
-
-
-
-
-
-
-router.post('/savereturnitem/:id', async (req, res) => {
-  try {
-  
-    console.log(req.body);
-receiptIdd =  req.params.id;
-    const itemName = ensureArray(req.body['itemname[]']);
-    const Comment = ensureArray(req.body['Comment[]']);
-    const quantity = ensureArray(req.body['quantity[]']);
-    const idd = ensureArray(req.body['idd[]']);
-    const value = ensureArray(req.body['check[]']);
-    const height = ensureArray(req.body['height[]']);
-
-const datetimeshow = req.body.datetimeshow + 'Z'
-const datetimeactual = req.body.datetimeactual + 'Z'
-    for (let i = 0; i < itemName.length; i++) {
-
-      const currentItemName = itemName[i];
-      const currentQuantity = parseInt(quantity[i]);
-      const currentIdd = idd[i];
-      const currentComment = Comment[i]  ;
-      const currentvalue = value[i];
-      const currentheight = height[i];
-      
-      if(currentQuantity){
-        
-
-      try 
-      {       
-        const returnData = await returnitem.create({
-          Itemname: currentItemName,
-          comment: currentComment,
-          quantity: currentQuantity,
-          returndateAt: datetimeshow,
-          returndateActual: moment(req.body.datetimeactual).toISOString(),
-          ongoing: currentIdd,
-        }); 
-
-        const existingClient = await productModel.find({
-          itemName: currentItemName,
-         
-        });
-
-        if (existingClient) 
-        {
-          existingClient.workingQuantity = existingClient.workingQuantity + currentQuantity;
-          await existingClient.save();
-          console.log('workingQuantity updated successfully');
-        }
-         else {
-          console.log('Client not found in the database');
-        }
-
-        const receiptId = req.params.id;
-        const receiptEdit = await ttreceipt.findOne({ _id: receiptId })
-
-if(currentvalue == 1){
-
-        receiptEdit.generalinreceipt.push(returnData.id);  
-        await receiptEdit.save();
-
-        const Addin = await generalout.findOne({ _id: currentIdd });
-        console.log(Addin);
-
-
-
-        Addin.onngoing.push(returnData.id);
-        await Addin.save();
-
-        console.log('done');
-        console.log(`Data for ${currentItemName} saved successfully`);
-}
-if(currentvalue == 2){
-
-
-  receiptEdit.scaffoldinginreceipt.push(returnData.id);  
-  await receiptEdit.save();
-
-console.log(receiptEdit);
-
-  const Addin = await scaffoldingout.findOne({ _id: currentIdd });
-  console.log(Addin);
-
-  
-  Addin.onngoing.push(returnData.id);
-  await Addin.save();
-
-  await Daybook.create({
-      daybookinandout: `Return items saved for receipt ${receiptIdd}: ${itemSummary.join(', ')}`,
-      Dateandtimedaybook: new Date(), // using native Date()
-      maker: req.user.username
-    });
-    
-
-  console.log('done');
-  console.log(`Data for ${currentItemName} saved successfully`);
-
-
-}
-
-
-      } 
-      catch (error) {
-        console.error(`Error saving data for ${currentItemName}:`, error);
-      }
-    }
-    }
-
-    
-    
-
-
-
-    res.redirect(`/return/${receiptIdd}`);
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-
-router.post('/savereturnscaffoldingitem/:id', async (req, res) => {
-  try {
-    console.log(req.body);
-    const receiptIdd = req.params.id;
-    const itemName = ensureArray(req.body['itemname[]']);
-    const Comment = ensureArray(req.body['Comment[]']);
-    const quantity = ensureArray(req.body['quantity[]']);
-    const idd = ensureArray(req.body['idd[]']);
-
-    const datetimeshow = req.body.datetimeshow + 'Z';
-    const datetimeactual = req.body.datetimeactual + 'Z';
-
-    for (let i = 0; i < itemName.length; i++) {
-      const currentItemName = itemName[i];
-      const currentQuantity = parseInt(quantity[i]);
-      const currentIdd = idd[i];
-      const currentComment = Comment[i];
-
-      if (currentQuantity) {
-        try {
-          const returnData = await returnitem.create({
-            Itemname: currentItemName,
-            comment: currentComment,
-            quantity: currentQuantity,
-            returndateAt: datetimeshow,
-            returndateActual: moment(datetimeactual).toISOString(),
-            ongoing: currentIdd,
-          });
-
-          const existingClient = await productModel.findOne({
-            itemName: currentItemName,
-          });
-
-          if (existingClient) {
-            // If existingClient is found, update the single document
-            existingClient.workingQuantity += currentQuantity;
-            await existingClient.save();
-            console.log('workingQuantity updated successfully');
-          } else {
-            console.log('Client not found in the database');
-          }
-
-          const receiptEdit = await ttreceipt.findOne({ _id: receiptIdd });
-
-          receiptEdit.scaffoldinginreceipt.push(returnData.id);
-          await receiptEdit.save();
-
-          const Addin = await scaffoldingout.findOne({ _id: currentIdd });
-          Addin.onngoing.push(returnData.id);
-          await Addin.save();
-
-          console.log('done');
-          console.log(`Data for ${currentItemName} saved successfully`);
-        } catch (error) {
-          console.error(`Error saving data for ${currentItemName}:`, error);
-        }
-      }
-    }
-
-    res.redirect(`/return/${receiptIdd}`);
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-const moment = require('moment-timezone');
-const additionalcharges = require('./additionalcharges');
 
 
 
@@ -4004,6 +3071,8 @@ router.post("/updateprice", isLoggedIn, async (req, res) => {
   try {
 
     const { id, field, value } = req.body;
+    // Only the prices on the item list, and only real numbers
+    if (!['rentPrice', 'sellingPrice', 'buyingPrice', 'totalQuantity', 'alertQuantity'].includes(field) || value === '' || !Number.isFinite(Number(value))) return res.json({ success: false });
 
     await productModel.findByIdAndUpdate(id, {
       [field]: Number(value)
@@ -4056,7 +3125,8 @@ router.get('/correct/:id', async (req, res) => {
 
 
     if (generalEdit) {
-      res.render('updategeneral', { generalEdit }); // Pass the product information as an object
+      const onReceipt = await ttreceipt.findOne({ generalitemreceipt: receiptId }).select('receiptChallannumber').lean();
+      res.render('updategeneral', { generalEdit, receiptNo: onReceipt ? onReceipt.receiptChallannumber : '' }); // Pass the product information as an object
     } 
     else
      {
@@ -4286,7 +3356,8 @@ router.get('/correctfarma/:id', async (req, res) => {
 
 console.log('ok');
     if (scaffoldingEdit) {
-      res.render('updatefarma', { scaffoldingEdit }); // Pass the product information as an object
+      const onReceipt = await ttreceipt.findOne({ farmaitemreceipt: receiptId }).select('receiptChallannumber').lean();
+      res.render('updatefarma', { scaffoldingEdit, receiptNo: onReceipt ? onReceipt.receiptChallannumber : '' }); // Pass the product information as an object
     } 
     else
      {
@@ -4347,8 +3418,12 @@ const updateData = {
       { new: true } 
     );
 
-    console.log(updatedProduct); // Log the updated document for debugging
-    console.log('updatedProduct');
+    if (generalEdit && updatedProduct) {   // the stock numbers follow the change
+      for (const p of KINDS.farma.parts) {
+        await addStock(KINDS.farma.find(generalEdit, p), Number(generalEdit[p.out]) || 0);
+        await addStock(KINDS.farma.find(updatedProduct, p), -(Number(updatedProduct[p.out]) || 0));
+      }
+    }
     // Redirect after successful update
     res.redirect(`/ttreceiptall`);
   } catch (error) {
@@ -4370,19 +3445,22 @@ console.log(req.body);
 
     // Update data from req.body
     const updateData = {
-      Dateandtime: req.body['datetime[]'],
+      Dateandtime: utcTime(req.body['datetime[]']),
       Quantity: req.body['quantity[]'],
       rent: req.body['rent[]'],
       itemoutname: req.body['item[]'],
     };
 
-console.log(updateData);
     const updatedProduct = await generalout.findByIdAndUpdate(
       receiptId,
       updateData,
       { new: true }
     );
-    console.log(updatedProduct);
+    // The stock number follows the change (other quantity, or another item)
+    if (generalEdit && updatedProduct) {
+      await addStock({ itemName: generalEdit.itemoutname }, Number(generalEdit.Quantity) || 0);
+      await addStock({ itemName: updatedProduct.itemoutname }, -(Number(updatedProduct.Quantity) || 0));
+    }
    
     res.redirect(`/ttreceiptall`);
     
@@ -4853,48 +3931,7 @@ router.post('/buy/:id/add-payment', async (req, res) => {
 // OPEN ADD PAYMENT PAGE
 // ======================================================
 
-router.get('/addbuypayment/:id', async (req, res) => {
 
-    try {
-
-        const { id } = req.params;
-
-        const buy =
-            await buyitem.findById(id);
-
-
-        if (!buy) {
-
-            return res.status(404).send(
-                "Purchase not found"
-            );
-
-        }
-
-
-        res.render(
-            'addbuypayment',
-            {
-                buy: buy
-            }
-        );
-
-
-    } catch (error) {
-
-        console.error(
-            "Error loading payment page:",
-            error
-        );
-
-
-        res.status(500).send(
-            `Error loading payment page: ${error.message}`
-        );
-
-    }
-
-});
 
 // ======================================================
 // OPEN ADD PAYMENT PAGE
@@ -6356,8 +5393,7 @@ router.post('/api/money/:id/undo', isLoggedIn, async (req, res) => {
         
         }
       } else {
-        console.error('Invalid request or missing data');
-        res.status(400).send('Bad Request');
+        return res.status(400).send('Bad Request');
       }
       res.redirect(`/editadditionalcharges/${receiptt.id}`);
     } catch (error) {
@@ -6530,7 +5566,7 @@ console.log(req.body);
         const itemWithStock = items[i];
         
         // Extract only the item name using a regular expression
-        const itemName = itemWithStock.replace(/\s*\(\d+\sin\sstock\)/i, '');
+        const itemName = itemWithStock.replace(/\s*\(\-?\d+\sin\sstock\)/i, '');
 
         const quantity = parseInt(quantities[i]);
         const datetimeString = datetimes[i];
@@ -6609,7 +5645,7 @@ router.post('/receiptfinal', async function(req, res) {
         const itemWithStock = items[i];
         
         // Extract only the item name using a regular expression
-        const itemName = itemWithStock.replace(/\s*\(\d+\sin\sstock\)/i, '');
+        const itemName = itemWithStock.replace(/\s*\(\-?\d+\sin\sstock\)/i, '');
 
         const quantity = parseInt(quantities[i]);
         const datetimeString = datetimes[i];
@@ -6866,7 +5902,7 @@ router.get("/newquotation", async (req, res) => {
     let quotationNo = "TTQ-00001";
 
     if (lastQuotation) {
-        const lastNumber = parseInt(lastQuotation.quotationNo.replace("TTQ-", ""));
+        const lastNumber = parseInt(String(lastQuotation.quotationNo || "").replace("TTQ-", ""), 10) || 0;
         quotationNo = "TTQ-" + String(lastNumber + 1).padStart(5, "0");
     }
 
@@ -6968,139 +6004,6 @@ router.post('/toggleFlag/:id', async (req, res) => {
       res.status(500).send('Internal Server Error');
     }
   });
-
-
- router.get('/pdf-receipt/:id', async (req, res) => {
-  try {
-    console.log('--------');
-    const receiptId = req.params.id;
-    const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
-   
-    const receiptEdit = await ttreceipt
-      .findOne({ _id: receiptId })
-      .populate('receiptclientname')
-      .populate('receiptclientsitename')
-      .populate({
-        path: 'scaffoldingitemreceipt',
-        populate: {
-          path: 'onngoing',
-          model: 'returnitem', // Assuming the model name for returnitem
-        },
-      })
-      .populate({
-        path: 'generalitemreceipt',
-        populate: {
-          path: 'onngoing',
-          model: 'returnitem', // Assuming the model name for returnitem
-        },
-      })
-      .populate('moneyreceipt')
-      .populate('generalinreceipt')
-      .populate('farmaitemreceipt');
-console.log('--------------------------------');
-    await generatePDF(res, receiptEdit);
-   
-    
-  } catch (error) {
-    console.error('Error generating PDF:', error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-async function generatePDF(res, receiptEdit) {
-  try {
-    const browser = await puppeteer.launch();
-    const page = await browser.newPage();
-
-    // Set the page size to A5
-    await page.setContent('<html><body></body></html>');  // Set content to initialize the page
-    await page.pdf({ format: 'A5' });
-
-    // Add the style tag for the background image
-    await page.addStyleTag({
-      content: `
-        .title {
-         
-          background-size: contain;
-          background-repeat: no-repeat;
-          height: 100px;
-        }
-      `,
-    });
-
-    // Use the PDF-specific EJS file for rendering content
-    const content = await ejs.renderFile('views/pdf-receipt.ejs', { receiptEdit });
-
-    await page.setContent(content, { waitUntil: 'domcontentloaded' });
-    const pdfBuffer = await page.pdf();
-
-    await browser.close();
-
-    // Set response headers for inline PDF display
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', 'inline; filename=pdf-receipt.pdf');
-    res.send(pdfBuffer);
-  } catch (error) {
-    console.error('Error generating PDF:', error);
-    res.status(500).send('Internal Server Error');
-  }
-}
-
-
-const puppeteercore = require('puppeteer-core');
-router.get('/pdf-receipt2', async (req, res) => {
-  try {
-   
-    
-    await generatePDdF(res);
-  } catch (error) {
-    console.error('Error generating PDF:', error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-async function generatePDdF(res) {
-  try {
-    // Launch Puppeteer using default executable path
-    const browser = await puppeteercore.launch();
-    const page = await browser.newPage();
-
-    // Set the page size to A5
-    await page.setContent('<html><body></body></html>');  
-    await page.pdf({ format: 'A5' });
-
-    // Add the style tag for the background image
-    await page.addStyleTag({
-      content: `
-        .title {
-          background-size: contain;
-          background-repeat: no-repeat;
-          height: 100px;
-        }
-      `,
-    });
-
-    
-    const content = await ejs.renderFile('views/pdf-receipt2.ejs', {/* receiptEdit data */}); // Adjust the path and provide receiptEdit data if needed
-
-    await page.setContent(content, { waitUntil: 'domcontentloaded' });
-    const pdfBuffer = await page.pdf();
-
-    await browser.close();
-
-    // Set response headers for inline PDF display
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', 'inline; filename=pdf-receipt.pdf');
-    res.send(pdfBuffer);
-  } catch (error) {
-    console.error('Error generating PDF:', error);
-    res.status(500).send('Internal Server Error');
-  }
-}
-
-
-
-
 
 
 
@@ -7248,356 +6151,15 @@ router.get('/deleteitem/:id', async (req, res) => {
 });
 
 
-router.get('/deletegeneral/:id', async (req, res) => {
-  try {
-    const userId = req.params.id;
-    const productEdit = await generalout.findOneAndDelete({ _id: userId });
 
-    if (!productEdit) {
-      return res.status(404).send('Product not found');
-    }
 
-    res.redirect('/ttreceiptall');
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
 
 
 
-router.get('/deletegeneralitem/:id', async (req, res) => {
-  try {
-    const userId = req.params.id;
 
-    const productEdit = await returnitem.findByIdAndDelete(userId);
 
-    if (!productEdit) {
-      return res.status(404).send('Product not found or already deleted');
-    }
 
-    const a = productEdit.receipt;
 
-    res.redirect(`/return/${a}`);
-   
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-router.get('/deletefarmaitem/:id', async (req, res) => {
-  try {
-    const userId = req.params.id;
-
-    const productEdit = await farmain.findByIdAndDelete(userId);
-
-    if (!productEdit) {
-      return res.status(404).send('Product not found or already deleted');
-    }
-
-    const a = productEdit.receipt;
-
-    res.redirect(`/return/${a}`);
-   
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-router.get('/deletescaffolding/:id', async (req, res) => {
-
-  const session = await mongoose.startSession();
-
-  try {
-    const userId = req.params.id;
-
-    await session.withTransaction(async () => {
-
-      // =====================================
-      // FIND SCAFFOLDING RECORD AND RETURNS
-      // =====================================
-
-      const productEdit = await scaffoldingout
-        .findById(userId)
-        .populate('returnscaffolding')
-        .session(session);
-
-      if (!productEdit) {
-        const error = new Error('Product not found or already deleted');
-        error.statusCode = 404;
-        throw error;
-      }
-
-      const returnedRecords = (
-        productEdit.returnscaffolding || []
-      ).filter(Boolean);
-
-      // Collect return record IDs
-      const returnIds = returnedRecords.map(record =>
-        record._id || record
-      );
-
-      // =====================================
-      // INVENTORY MAPPING
-      // =====================================
-
-      const inventoryMapping = [
-        {
-          name: 'Cuplock 10ft',
-          issuedField: 'cuplock10ftno',
-          returnedField: 'cuplock10ftno'
-        },
-        {
-          name: 'Cuplock 5ft',
-          issuedField: 'cuplock5ftno',
-          returnedField: 'cuplock5ftno'
-        },
-        {
-          name: 'Cuplock 8ft',
-          issuedField: 'cuplock8ftno',
-          returnedField: 'cuplock8ftno'
-        },
-        {
-          name: 'Ledger 5ft',
-          issuedField: 'ledger5ftno',
-          returnedField: 'ledger5ftno'
-        },
-        {
-          name: 'Ledger 3ft',
-          issuedField: 'ledger3ftno',
-          returnedField: 'ledger3ftno'
-        },
-        {
-          name: 'Ledger 6.5ft',
-          issuedField: 'ledger6ft5inchno',
-          returnedField: 'currentLedger6ft5in'
-        },
-        {
-          name: 'Pin',
-          issuedField: 'pinscaffoldingno',
-          returnedField: 'pinscaffoldingno'
-        },
-        {
-          name: 'Wheel',
-          issuedField: 'wheelscaffolding',
-          returnedField: 'wheelscaffolding'
-        },
-        {
-          name: 'Woodern Chali',
-          issuedField: 'woodernchaliscaffolding',
-          returnedField: 'woodernchaliscaffolding'
-        },
-        {
-          name: 'Steel Chali',
-          issuedField: 'steelchalscaffolding',
-          returnedField: 'steelchalscaffolding'
-        },
-
-        // NEW ITEMS
-        {
-          name: 'Base Jack',
-          issuedField: 'basejackno',
-          returnedField: 'basejackno'
-        },
-        {
-          name: 'Ledger 1.5ft',
-          issuedField: 'ledger1_5ftno',
-          returnedField: 'ledger1_5ftno'
-        }
-      ];
-
-      // =====================================
-      // RESTORE ONLY OUTSTANDING STOCK
-      // =====================================
-
-      for (const item of inventoryMapping) {
-
-        const issuedQuantity =
-          Number(productEdit[item.issuedField]) || 0;
-
-        const returnedQuantity = returnedRecords.reduce(
-          (total, record) =>
-            total + (Number(record[item.returnedField]) || 0),
-          0
-        );
-
-        if (returnedQuantity > issuedQuantity) {
-          throw new Error(
-            `Returned quantity exceeds issued quantity for ${item.name}. Please check the return records before deleting.`
-          );
-        }
-
-        // Already returned stock is in inventory.
-        // Restore only the remaining quantity.
-        const outstandingQuantity =
-          issuedQuantity - returnedQuantity;
-
-        if (outstandingQuantity <= 0) {
-          continue;
-        }
-
-        const updatedProduct = await productModel.findOneAndUpdate(
-          { itemName: item.name },
-          {
-            $inc: {
-              workingQuantity: outstandingQuantity
-            }
-          },
-          {
-            new: true,
-            session
-          }
-        );
-
-        if (!updatedProduct) {
-          throw new Error(
-            `Inventory item not found: ${item.name}`
-          );
-        }
-
-        console.log(
-          `Restored ${outstandingQuantity} units of ${item.name}`
-        );
-      }
-
-      // =====================================
-      // REMOVE RECEIPT REFERENCE
-      // =====================================
-
-      await ttreceipt.updateMany(
-        {
-          scaffoldingitemreceipt: productEdit._id
-        },
-        {
-          $pull: {
-            scaffoldingitemreceipt: productEdit._id
-          }
-        },
-        { session }
-      );
-
-      // =====================================
-      // DELETE ASSOCIATED RETURN RECORDS
-      // =====================================
-
-      if (returnIds.length > 0) {
-
-        await scaffoldingin.deleteMany(
-          {
-            _id: { $in: returnIds }
-          },
-          { session }
-        );
-
-      }
-
-      // =====================================
-      // DELETE SCAFFOLDING ISSUE RECORD
-      // =====================================
-
-      await scaffoldingout.deleteOne(
-        { _id: productEdit._id },
-        { session }
-      );
-
-    });
-
-    console.log('Scaffolding deleted and inventory restored.');
-
-    res.redirect('/ttreceiptall');
-
-  } catch (error) {
-
-    console.error('Scaffolding deletion error:', error);
-
-    res.status(error.statusCode || 500).send(error.message);
-
-  } finally {
-
-    await session.endSession();
-
-  }
-
-});
-
-
-
-router.get('/deletefarma/:id', async (req, res) => {
-  try {
-    const userId = req.params.id;
-
-    const productEdit = await farmaout.findByIdAndDelete(userId);
-
-    if (!productEdit) {
-      return res.status(404).send('Product not found or already deleted');
-    }
-
-   
-
-    res.redirect(`/ttreceiptall`);
-   
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-router.get('/deletereceipt/:id', async (req, res) => {
-  try {
-    const receiptId = req.params.id;
-    const productEdit = await ttreceipt.findOneAndDelete({ _id: receiptId });
-
-    if (!productEdit) {
-      return res.status(404).send('Receipt not found');
-    }
-
-    // Delete associated money transactions
-    const moneyReceiptIds = productEdit.moneyreceipt;
-    if (moneyReceiptIds && moneyReceiptIds.length > 0) {
-      for (const moneyReceiptId of moneyReceiptIds) {
-        await moneyinandout.findOneAndDelete({ _id: moneyReceiptId });
-      }
-    }
-
-    // Delete associated general transactions
-    const generalReceiptIds = productEdit.generalinreceipt;
-    if (generalReceiptIds && generalReceiptIds.length > 0) {
-      for (const generalReceiptId of generalReceiptIds) {
-        await generalout.findOneAndDelete({ _id: generalReceiptId });
-      }
-    }
-
-    // Delete associated scaffolding transactions
-    const scaffoldingReceiptIds = productEdit.scaffoldinginreceipt;
-    if (scaffoldingReceiptIds && scaffoldingReceiptIds.length > 0) {
-      for (const scaffoldingReceiptId of scaffoldingReceiptIds) {
-        await scaffoldingout.findOneAndDelete({ _id: scaffoldingReceiptId });
-      }
-    }
-
-    // Delete associated farma transactions
-    const farmaReceiptIds = productEdit.farmaitemreceipt;
-    if (farmaReceiptIds && farmaReceiptIds.length > 0) {
-      for (const farmaReceiptId of farmaReceiptIds) {
-        await farmaout.findOneAndDelete({ _id: farmaReceiptId });
-      }
-    }
-    
-    const additionalChargeIds = productEdit.additionalcharges;
-    if (additionalChargeIds && additionalChargeIds.length > 0) {
-      for (const additionalChargeId of additionalChargeIds) {
-        await additionalcharge.findOneAndDelete({ _id: additionalChargeId });
-      }
-    }
-
-    res.redirect('/ttreceiptall');
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
 
 
 

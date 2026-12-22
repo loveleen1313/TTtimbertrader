@@ -11,14 +11,14 @@
   const palette = ['#695cfe', '#0ea5e9', '#f97316', '#10b981', '#e11d48', '#8b5cf6', '#0d9488', '#ca8a04'];
   const colorOf = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return palette[h % palette.length]; };
   const initials = n => { const p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + ((p[1] || '')[0] || '')).toUpperCase(); };
-  const payLine = w => w.payType === 'daily' ? inr(w.dailyWage) + ' a day' : inr(w.salary) + ' a month';
+  const payLine = w => w.payType === 'work' ? 'Paid day by day' + (w.dailyWage ? ' · usually ' + inr(w.dailyWage) : '') : w.payType === 'daily' ? inr(w.dailyWage) + ' a day' : inr(w.salary) + ' a month';
   const balPill = b => b > 0 ? '<span class="lab-bal pay" title="Earned but not yet paid">To pay ' + inr(b) + '</span>'
                     : b < 0 ? '<span class="lab-bal adv" title="Paid more than earned so far (advance)">Advance ' + inr(-b) + '</span>'
                     : '<span class="lab-bal ok">Settled</span>';
   const marked = active.filter(r => r.entry).length;
   const present = active.filter(r => r.entry && (r.entry.status === 'P' || r.entry.status === 'H')).length;
-  const earnedM = active.reduce((s, r) => s + r.month.earned, 0);
-  const paidM = rows.reduce((s, r) => s + r.month.paid, 0);
+  const earnedM = active.reduce((s, r) => s + (r.given === undefined ? r.month.earned : r.given), 0);
+  const paidM = rows.reduce((s, r) => s + (r.given === undefined ? r.month.paid : r.given), 0);
   const owe = rows.reduce((s, r) => s + Math.max(0, r.balance), 0);
   const adv = rows.reduce((s, r) => s + Math.max(0, -r.balance), 0);
   const isToday = date === today;
@@ -57,7 +57,7 @@
       <div class="lab-stat">
         <span class="lb"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>Paid in <%= monthName %></span>
         <b class="lab-num"><%= inr(paidM) %></b>
-        <small>Advances, salary and bonus</small>
+        <small>Salary, advances and day pay</small>
       </div>
       <div class="lab-stat owe">
         <span class="lb"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>You owe now</span>
@@ -85,7 +85,7 @@
         <div class="lab-empty">
           <i class="fa-solid fa-people-group" aria-hidden="true"></i>
           <b>No workers yet</b>
-          <span>Add the people who work for you, with their salary or daily wage. Then mark attendance here every day.</span>
+          <span>Add the people who work for you, with their salary, daily wage or “day by day”. Then mark attendance here every day.</span>
           <a class="lab-btn" href="/newlabour"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Add your first worker</a>
         </div>
       <% } else { %>
@@ -124,8 +124,12 @@
                 </details>
               </div>
               <div class="lab-month">
+                <% if (r.given !== undefined) { %>
+                <div><span class="m-days"><b><%= days(r.month.workedDays) %></b> days</span> · <b><%= inr(r.given) %></b> given in <%= monthName %></div>
+                <% } else { %>
                 <div><span class="m-days"><b><%= days(r.month.workedDays) %></b> days</span> · <b class="m-earned"><%= inr(r.month.earned) %></b> earned · <b><%= inr(r.month.paid) %></b> paid</div>
                 <div class="lab-bal-wrap"><%- balPill(r.balance) %></div>
+                <% } %>
               </div>
             </li>
           <% }) %>
@@ -133,7 +137,7 @@
         <div class="lab-foot">
           <span><%= isToday ? 'Tap a letter to mark. Tap it again to clear.' : 'Changing ' + niceDate(date) + '.' %> Monthly staff: days not marked count as worked.</span>
           <% if (canRest) { %>
-            <form method="POST" action="/labour/attendance/rest-present" onsubmit="return confirm('Mark everyone not marked yet as Present for <%= niceDate(date) %>? (Weekly off people get Off.)');">
+            <form method="POST" action="/labour/attendance/rest-present" onsubmit="return confirm('Mark everyone not marked yet as Present for <%= niceDate(date) %>? (Weekly off people get Off. Workers paid day by day are left out.)');">
               <input type="hidden" name="day" value="<%= date %>">
               <button type="submit" class="lab-btn small ghost"><i class="fa-solid fa-check-double" aria-hidden="true"></i>Mark the rest present</button>
             </form>
@@ -204,9 +208,11 @@
       .then(res => {
         group.classList.remove('busy');
         row.querySelector('.m-days b').textContent = days(res.month.worked || 0);
-        row.querySelector('.m-earned').textContent = inr(res.month.earned);
         const wrap = row.querySelector('.lab-bal-wrap');
-        wrap.textContent = ''; wrap.appendChild(pill(res.balance));
+        if (wrap) {   // not on workers paid day by day
+          row.querySelector('.m-earned').textContent = inr(res.month.earned);
+          wrap.textContent = ''; wrap.appendChild(pill(res.balance));
+        }
         refreshStats();
       })
       .catch(err => {

@@ -108,6 +108,11 @@ const scaffoldinginSchema = new mongoose.Schema({
     type: Number,
   },
 
+  // true: all its parts were put back in the item list's stock (see stockBack.js)
+  stockBack: {
+    type: Boolean,
+  },
+
   parentOut: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'scaffoldingout'

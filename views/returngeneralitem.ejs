@@ -190,7 +190,7 @@ margin: 10px;
 <main class="table">
   <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
   <section class="table__header">
-      <h1>Receipt No: #TT/1313</h1>       
+      <h1>Receipt No: <%= receiptEdit.receiptChallannumber %></h1>       
   </section>
   
   <section class="table__body">
@@ -282,7 +282,7 @@ margin: 10px;
                 <input type="text" name="Comment[]"placeholder="Enter comment if any" >
           </td>
        <td>
-        <input type="text" name="quantity[]" placeholder="Quantity">
+        <input type="number" inputmode="numeric" min="0" step="1" name="quantity[]" placeholder="Quantity" data-out="<%= Math.max(0, a) %>" data-item="<%= item.itemoutname %>">
          </td>
          
          <td>
@@ -328,6 +328,16 @@ margin: 10px;
         document.getElementById('datetimeshow').value = formattedDateTime;
     }
     updateDateTime();
+
+    (function () {
+        const form = document.querySelector('form[action^="/savereturngeneralitem/"]');
+        form.addEventListener('submit', e => {
+            const more = [...form.querySelectorAll('[data-out]')].filter(i => Number(i.value) > Number(i.dataset.out)).map(i => i.dataset.item + ': ' + i.value + ' (only ' + i.dataset.out + ' out)');
+            if (more.length && !confirm('More is coming back than is out:\n' + more.join('\n') + '\n\nSave anyway?')) return e.preventDefault();
+            const b = form.querySelector('input[type="submit"]'); b.disabled = true; b.value = 'Saving…';
+        });
+        window.addEventListener('pageshow', () => { form.querySelector('input[type="submit"]').disabled = false; });
+    })();
 
    
 </script>

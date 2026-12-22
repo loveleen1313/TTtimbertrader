@@ -81,6 +81,7 @@
       #securitySection.print-visible { display: inline-block !important; }
     }
   </style>
+<link rel="stylesheet" href="/stylesheets/bill-phone.css">
 </head>
 <body>
   <div class="toolbar no-print">
@@ -1290,9 +1291,9 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
   });
   (function () {
     const title = document.getElementById('billToggle'), sw = document.getElementById('runningBill');
-    const set = running => { title.textContent = running ? 'Running Bill' : 'Final Bill'; sw.checked = running; };
+    const set = running => { title.textContent = running ? 'Running Bill' : 'Final Bill'; sw.checked = running; document.dispatchEvent(new Event('bill-changed')); };
     sw.addEventListener('change', () => set(sw.checked));
-    title.addEventListener('click', () => set(title.textContent === 'Final Bill'));
+    title.addEventListener('click', () => set(!sw.checked));
   })();
 </script>
 
@@ -1327,8 +1328,10 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
         
         document.addEventListener('DOMContentLoaded', function () {
         var totalAmount = <%= final %> ;
-        document.getElementById('result').textContent = 'Rupees ' + (inWords(Math.abs(totalAmount)) || 'Zero') + ' Only';
+        var words = document.getElementById('result');
+        if (words) { words.dataset.amount = totalAmount; words.textContent = 'Rupees ' + (inWords(Math.abs(totalAmount)) || 'Zero') + ' Only'; document.dispatchEvent(new Event('bill-changed')); }
     });
     </script>
+<script src="/javascripts/hindi.js"></script>
 </body>
 </html>

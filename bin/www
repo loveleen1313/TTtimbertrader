@@ -30,11 +30,12 @@ app.set('port', port);
  */
 
 var server = http.createServer(app);
-const io = require('socket.io')(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
-  }
+const io = require('socket.io')(server);
+io.engine.use(app.get('sessionParser'));
+// Live messages carry customer names: only for people who are logged in
+io.use((socket, next) => {
+  const p = socket.request.session && socket.request.session.passport;
+  next(p && p.user ? undefined : new Error('Please log in'));
 });
 app.set('io', io); 
 /**

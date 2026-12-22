@@ -4,7 +4,8 @@
 //   absent day and half a day's pay for each half day. Days not marked count as worked, so
 //   you only need to mark absences. Before joining and after leaving is not paid.
 // Daily wage: paid for each day marked Present or Leave, half for a half day. Unmarked = not paid.
-// Both: overtime hours x overtime rate. A bonus counts as earned and as paid.
+// Work (no salary, paid day by day): what they were given is what they earned, so nothing is ever owed.
+// Monthly and daily: overtime hours x overtime rate. A bonus counts as earned and as paid.
 // Balance: everything earned minus everything paid, carried from month to month.
 //   Positive = you owe them. Negative = they have taken more advance than they've earned.
 
@@ -46,8 +47,12 @@ function computeMonth(w, ym, days, pays, today) {
     });
   }
 
+  const byWork = w.payType === 'work';
   let paidDays, perDay;
-  if (w.payType === 'daily') {
+  if (byWork) {
+    perDay = 0;
+    paidDays = counts.P + counts.H / 2;
+  } else if (w.payType === 'daily') {
     perDay = Number(w.dailyWage) || 0;
     paidDays = counts.P + counts.L + counts.H / 2;
   } else {
@@ -55,18 +60,18 @@ function computeMonth(w, ym, days, pays, today) {
     paidDays = Math.max(0, periodDays - counts.A - counts.H / 2);
   }
   const base = perDay * paidDays;
-  const overtimePay = overtime * (Number(w.overtimeRate) || 0);
+  const overtimePay = byWork ? 0 : overtime * (Number(w.overtimeRate) || 0);
   const byKind = { advance: 0, salary: 0, bonus: 0 };
   (pays || []).forEach(p => { byKind[KINDS[p.kind] ? p.kind : 'salary'] += Number(p.amount) || 0; });
-  const earned = round(base + overtimePay + byKind.bonus);
   const paid = round(byKind.advance + byKind.salary + byKind.bonus);
+  const earned = byWork ? paid : round(base + overtimePay + byKind.bonus);
 
   return {
     ym, start, end, periodDays, counts, overtime,
     perDay: Math.round(perDay * 100) / 100,
     paidDays, base: round(base), overtimePay: round(overtimePay), bonus: round(byKind.bonus),
     earned, paid, byKind,
-    workedDays: counts.P + counts.H / 2 + (w.payType === 'daily' ? 0 : counts.unmarked)
+    workedDays: counts.P + counts.H / 2 + (w.payType === 'daily' || byWork ? 0 : counts.unmarked)
   };
 }
 

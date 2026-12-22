@@ -17,6 +17,10 @@ const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && moment.tz(v, '
 const isMonth = v => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || ''));
 const today = () => moment.tz(TZ).format('YYYY-MM-DD');
 const ymd = d => (d ? moment(d).tz(TZ).format('YYYY-MM-DD') : '');
+// Cash-book times are India clock time stored as if it were UTC (4:15 pm is saved as 16:15Z),
+// so they are read back as UTC. A real time would show 5½ hours early in Money in/out.
+const moneyDay = d => (d ? moment.utc(d).format('YYYY-MM-DD') : '');
+const moneyNow = () => new Date(moment.tz(TZ).format('YYYY-MM-DDTHH:mm:ss') + 'Z');
 const wantsJson = req => (req.get('accept') || '').includes('application/json');
 const money = v => { const n = Math.round(Number(String(v || '').replace(/[,₹\s]/g, '')) * 100) / 100; return Number.isFinite(n) && n >= 0 ? n : 0; };
 const text = (v, max) => String(v || '').trim().slice(0, max);
@@ -37,7 +41,7 @@ async function paymentsFor(workers) {
     .map(m => ({
       id: String(m._id),
       labour: String(m.labour || owner.get(String(m._id)) || ''),
-      day: ymd(m.Dateandtimeinandout),
+      day: moneyDay(m.Dateandtimeinandout),
       at: m.Dateandtimeinandout,
       amount: Number(m.amount) || 0,
       kind: m.labourKind || (m.inandout == 1 ? 'bonus' : 'salary'),
@@ -47,6 +51,56 @@ async function paymentsFor(workers) {
     }))
     .sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
 }
+
+// Everything given to one worker, day by day: payments made on the labour page plus the ones
+// typed in Money in/out with the worker's name in the comment ("MADAN", "nanku adv").
+// Only read: nothing is changed, and typed ones do not enter the salary sum.
+const escRx = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Words that mean this worker in a comment: the first name (the full name if two workers share it)
+// and the other spellings written on the worker's page.
+function namesOf(w, workers) {
+  const clean = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const full = clean(w.name), first = full.split(' ')[0];
+  const same = workers.some(o => String(o._id) !== String(w._id) && clean(o.name).split(' ')[0] === first);
+  return [first.length < 3 || same ? full : first, ...String(w.aka || '').split(',').map(clean)].filter(n => n.length > 1);
+}
+const nameRx = names => new RegExp('(^|[^a-z])(' + names.map(n => n.split(' ').map(escRx).join('\\s+')).join('|') + ')([^a-z]|$)', 'i');
+// Map: worker id -> payments, oldest first
+async function givenFor(list, fromYm, toYm) {
+  const workers = await Labour.find({}).select('name').lean();
+  const who = list.map(w => ({ id: String(w._id), rx: nameRx(namesOf(w, workers)), linked: new Set((w.advances || []).map(String)) }));
+  const out = new Map(who.map(x => [x.id, []]));
+  if (!who.length) return out;
+  const rows = await moneyinandout.find({
+    Dateandtimeinandout: { $gte: new Date(fromYm + '-01T00:00:00Z'), $lt: new Date(Pay.addMonths(toYm, 1) + '-01T00:00:00Z') },
+    inandout: 0,
+    $or: [
+      { labour: { $in: list.map(w => w._id) } }, { _id: { $in: list.flatMap(w => w.advances || []) } },
+      { labour: null, receipt: null, comment: nameRx(list.flatMap(w => namesOf(w, workers))) }
+    ]
+  }).select('Dateandtimeinandout amount modeofpayment comment labour transactionType').sort({ Dateandtimeinandout: 1, _id: 1 }).lean();
+  const anyLinked = new Set(who.flatMap(x => [...x.linked]));
+  rows.forEach(m => {
+    const id = String(m._id), paidOnPage = !!m.labour || anyLinked.has(id);
+    // "recipt clear TT/…", sales and purchases are money of a customer, not of the worker
+    const typed = !paidOnPage && !/\bTT\//i.test(m.comment || '') && !['Rent', 'Business Sale', 'Material Buy'].includes(m.transactionType);
+    who.forEach(x => {
+      const onPage = String(m.labour || '') === x.id || x.linked.has(id);
+      if (!onPage && !(typed && x.rx.test(m.comment || ''))) return;
+      out.get(x.id).push({
+        id, onPage, day: moneyDay(m.Dateandtimeinandout), time: moment.utc(m.Dateandtimeinandout).format('h:mm a'),
+        amount: Number(m.amount) || 0, mode: m.modeofpayment || 'cash', text: String(m.comment || '').replace(/ *\(E\)$/i, '').trim()
+      });
+    });
+  });
+  return out;
+}
+// This month's total given to each worker who has no salary (list and register pages)
+async function givenTotals(workers, ym) {
+  const m = await givenFor(workers.filter(w => w.payType === 'work'), ym, ym);
+  return new Map([...m].map(([id, l]) => [id, l.reduce((a, g) => a + g.amount, 0)]));
+}
+const kindsFor = w => (w.payType === 'work' ? { salary: 'Day pay', advance: 'Advance', bonus: 'Bonus' } : Pay.KINDS);
 
 async function daysFor(workers, from, to) {
   const q = { labour: { $in: workers.map(w => w._id) } };
@@ -68,19 +122,20 @@ async function sheetFor(workers, untilYm) {
 }
 
 function workerFromForm(body) {
-  const payType = body.payType === 'daily' ? 'daily' : 'monthly';
+  const payType = ['daily', 'work'].includes(body.payType) ? body.payType : 'monthly';
   const off = parseInt(body.weeklyOff, 10);
   return {
     name: text(body.name || body.labourname || body.clientName, 100),
     phoneno: text(body.phoneno || body.phno, 20).replace(/[^\d+\s-]/g, ''),
+    aka: text(body.aka, 200),
     role: text(body.role, 60),
     address: text(body.address, 300),
     details: text(body.details || body.labourdetails, 1000),
     payType,
     salary: money(body.salary),
-    dailyWage: money(body.dailyWage),
+    dailyWage: money(payType === 'work' ? body.usualPay : body.dailyWage),
     overtimeRate: money(body.overtimeRate),
-    weeklyOff: off >= -1 && off <= 6 ? off : 0,
+    weeklyOff: payType === 'work' ? -1 : off >= -1 && off <= 6 ? off : 0,
     joinedOn: isDay(body.joinedOn) ? moment.tz(body.joinedOn, TZ).startOf('day').toDate() : undefined
   };
 }
@@ -95,13 +150,14 @@ router.get('/labouraccount', isLoggedIn, async (req, res) => {
     const t = today();
     const date = isDay(req.query.date) ? req.query.date : t;
     const workers = await Labour.find({}).sort({ active: -1, name: 1 }).lean();
-    const sheet = await sheetFor(workers);
     const month = Pay.ymOf(t);
+    const [sheet, given] = await Promise.all([sheetFor(workers), givenTotals(workers, month)]);
     const rows = sheet.map(s => ({
       w: s.w,
       entry: s.days.find(d => d.day === date) || null,
       month: s.all.months.find(m => m.ym === month) || Pay.computeMonth(terms(s.w), month, {}, [], t),
       balance: s.all.balance,
+      given: given.get(String(s.w._id)),      // only workers paid day by day
       offToday: s.w.weeklyOff === moment.tz(date, TZ).day()
     }));
     const active = rows.filter(r => r.w.active !== false);
@@ -165,7 +221,8 @@ router.post('/labour/attendance/rest-present', isLoggedIn, async (req, res) => {
   try {
     const day = isDay(req.body.day) ? req.body.day : today();
     if (day > today()) { res.locals.skipDaybook = true; req.flash('labour', 'You can only mark everyone present for today or earlier.'); return res.redirect('/labouraccount?date=' + day); }
-    const workers = await Labour.find({ active: { $ne: false } }).lean();
+    // Not the ones paid day by day: they come only on some days
+    const workers = await Labour.find({ active: { $ne: false }, payType: { $ne: 'work' } }).lean();
     const done = new Set((await LabourDay.find({ day, labour: { $in: workers.map(w => w._id) } }).select('labour').lean()).map(d => String(d.labour)));
     const wd = moment.tz(day, TZ).day();
     const todo = workers.filter(w => !done.has(String(w._id)) && (!w.joinedOn || ymd(w.joinedOn) <= day));
@@ -195,11 +252,12 @@ router.get('/labour/register', isLoggedIn, async (req, res) => {
     // Workers who were around that month
     const workers = (await Labour.find({}).sort({ active: -1, name: 1 }).lean())
       .filter(w => ymd(w.joinedOn || w.createdAt) <= last && (w.active !== false || !w.leftOn || ymd(w.leftOn) >= first));
-    const sheet = await sheetFor(workers, month > Pay.ymOf(t) ? month : undefined);
+    const [sheet, given] = await Promise.all([sheetFor(workers, month > Pay.ymOf(t) ? month : undefined), givenTotals(workers, month)]);
     const rows = sheet.map(s => ({
       w: s.w,
       days: new Map(s.days.filter(d => d.day >= first && d.day <= last).map(d => [d.day, d])),
       m: s.all.months.find(x => x.ym === month) || Pay.computeMonth(terms(s.w), month, {}, [], t),
+      given: given.get(String(s.w._id)),
       joined: terms(s.w).joined, left: terms(s.w).left
     }));
     res.render('labourregister', {
@@ -294,7 +352,19 @@ router.get('/detailemployee/:id', isLoggedIn, async (req, res) => {
     const [s] = await sheetFor([w], month > Pay.ymOf(t) ? month : undefined);
     const m = s.all.months.find(x => x.ym === month) || Object.assign(Pay.computeMonth(terms(w), month, {}, [], t), { open: s.all.balance, close: s.all.balance });
     const first = month + '-01', last = month + '-' + String(Pay.daysIn(month)).padStart(2, '0');
+    // What was given, day by day this month, and the totals of the last 6 months
+    const givenAll = (await givenFor([w], Pay.addMonths(month, -5), month)).get(String(w._id));
+    const given = givenAll.filter(g => Pay.ymOf(g.day) === month);
+    const givenDays = [...new Set(given.map(g => g.day))].map(day => {
+      const list = given.filter(g => g.day === day);
+      return { day, list, total: list.reduce((a, g) => a + g.amount, 0), twice: new Set(list.map(g => g.amount)).size < list.length };
+    });
+    const givenMonths = Array.from({ length: 6 }, (_, i) => Pay.addMonths(month, i - 5))
+      .map(ym => ({ ym, total: givenAll.filter(g => Pay.ymOf(g.day) === ym).reduce((a, g) => a + g.amount, 0) }));
     res.render('detailemployee', {
+      givenDays, givenMonths,
+      givenTotal: given.reduce((a, g) => a + g.amount, 0),
+      givenTyped: given.filter(g => !g.onPage).reduce((a, g) => a + g.amount, 0),
       w, m, month, today: t,
       t: terms(w),
       balance: s.all.balance,
@@ -307,7 +377,7 @@ router.get('/detailemployee/:id', isLoggedIn, async (req, res) => {
       monthLabel: ym => moment.tz(ym + '-01', TZ).format('MMM YYYY'),
       prev: Pay.addMonths(month, -1), next: Pay.addMonths(month, 1),
       niceDay: d => moment.tz(d, TZ).format('ddd, D MMM'),
-      STATUS: Pay.STATUS, KINDS: Pay.KINDS, DAY_NAMES,
+      STATUS: Pay.STATUS, KINDS: kindsFor(w), DAY_NAMES,
       message: req.flash('labour')[0] || ''
     });
   } catch (e) {
@@ -322,19 +392,20 @@ router.post('/addtransactionlabour/:moneytransaction', isLoggedIn, async (req, r
     const w = isId(req.params.moneytransaction) && await Labour.findById(req.params.moneytransaction);
     if (!w) { res.locals.skipDaybook = true; return res.status(404).send('Worker not found'); }
     const amount = money(req.body.amount || req.body.amounttr);
-    const kind = Pay.KINDS[req.body.kind] ? req.body.kind : 'advance';
+    const KINDS = kindsFor(w);
+    const kind = KINDS[req.body.kind] ? req.body.kind : w.payType === 'work' ? 'salary' : 'advance';
     const day = isDay(req.body.day) ? req.body.day : today();
     const back = '/detailemployee/' + w._id + '?month=' + Pay.ymOf(day) + '#pay';
     if (!(amount > 0)) { res.locals.skipDaybook = true; req.flash('labour', 'Enter an amount more than ₹0.'); return res.redirect(back); }
     const note = text(req.body.note || req.body.comment, 200);
     const modes = ['cash', 'upi', 'bank', 'cheque', 'paytm', 'other'];
     // Today: the time now. Another day: midday that day, so it sorts sensibly in the cash book.
-    const at = day === today() ? new Date() : moment.tz(day, TZ).hour(12).toDate();
+    const at = day === today() ? moneyNow() : new Date(day + 'T12:00:00Z');
     const entry = await moneyinandout.create({
       inandout: 0,
       amount,
       Dateandtimeinandout: at,
-      comment: w.name + ' · ' + Pay.KINDS[kind] + (note ? ' · ' + note : ''),
+      comment: w.name + ' · ' + KINDS[kind] + (note ? ' · ' + note : ''),
       modeofpayment: modes.includes(req.body.mode) ? req.body.mode : 'cash',
       transactionType: 'Staff & Labour Payments',
       labour: w._id,
@@ -343,7 +414,7 @@ router.post('/addtransactionlabour/:moneytransaction', isLoggedIn, async (req, r
     await Labour.updateOne({ _id: w._id }, { $push: { advances: entry._id } });
     const io = req.app.get('io');
     if (io) io.emit('moneyUpdated', { id: String(entry._id) });
-    req.flash('labour', Pay.KINDS[kind] + ' of ₹' + amount.toLocaleString('en-IN') + ' saved.');
+    req.flash('labour', KINDS[kind] + ' of ₹' + amount.toLocaleString('en-IN') + ' saved.');
     res.redirect(back);
   } catch (e) {
     console.error('Labour payment failed:', e);
@@ -359,7 +430,7 @@ router.post('/labour/pay/:payId/delete', isLoggedIn, async (req, res) => {
     await m.deleteOne();
     await Labour.updateOne({ _id: owner._id }, { $pull: { advances: m._id } });
     req.flash('labour', 'Payment deleted (also removed from the cash book).');
-    res.redirect('/detailemployee/' + owner._id + '?month=' + Pay.ymOf(ymd(m.Dateandtimeinandout) || today()) + '#pay');
+    res.redirect('/detailemployee/' + owner._id + '?month=' + Pay.ymOf(moneyDay(m.Dateandtimeinandout) || today()) + '#pay');
   } catch (e) {
     console.error(e);
     res.status(500).send('Internal Server Error');

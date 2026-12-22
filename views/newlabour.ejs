@@ -3,7 +3,7 @@
   const editing = !!(worker && worker._id);
   const v = worker || {};
   const day = typeof ymd === 'function' ? ymd : (d => (d ? new Date(d).toISOString().slice(0, 10) : ''));
-  const payType = v.payType === 'daily' ? 'daily' : 'monthly';
+  const payType = ['daily', 'work'].includes(v.payType) ? v.payType : 'monthly';
   const off = v.weeklyOff === undefined || v.weeklyOff === null ? 0 : Number(v.weeklyOff);
 %>
 <%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
@@ -46,16 +46,18 @@
         <div class="lab-seg" role="radiogroup" aria-label="Pay type">
           <label><input type="radio" name="payType" value="monthly" <%= payType === 'monthly' ? 'checked' : '' %>><span><i class="fa-regular fa-calendar" aria-hidden="true"></i>Monthly salary</span></label>
           <label><input type="radio" name="payType" value="daily" <%= payType === 'daily' ? 'checked' : '' %>><span><i class="fa-solid fa-sun" aria-hidden="true"></i>Daily wage</span></label>
+          <label><input type="radio" name="payType" value="work" <%= payType === 'work' ? 'checked' : '' %>><span><i class="fa-solid fa-person-digging" aria-hidden="true"></i>Day by day, no salary</span></label>
         </div>
         <p class="lab-muted" id="payHint" style="margin: 8px 0 0"></p>
       </div>
       <div class="lab-form-row">
         <div class="lab-field" id="salaryField"><label for="salary">Salary a month (₹)</label><input id="salary" name="salary" type="number" min="0" step="1" inputmode="numeric" value="<%= v.salary || '' %>" placeholder="15000"></div>
         <div class="lab-field" id="wageField"><label for="dailyWage">Wage a day (₹)</label><input id="dailyWage" name="dailyWage" type="number" min="0" step="1" inputmode="numeric" value="<%= v.dailyWage || '' %>" placeholder="600"></div>
-        <div class="lab-field"><label for="overtimeRate">Overtime per hour (₹) <span class="lab-hint">(optional)</span></label><input id="overtimeRate" name="overtimeRate" type="number" min="0" step="1" inputmode="numeric" value="<%= v.overtimeRate || '' %>" placeholder="0"></div>
+        <div class="lab-field" id="usualField"><label for="usualPay">Usual amount a day (₹) <span class="lab-hint">(optional)</span></label><input id="usualPay" name="usualPay" type="number" min="0" step="1" inputmode="numeric" value="<%= v.dailyWage || '' %>" placeholder="700"></div>
+        <div class="lab-field" id="otField"><label for="overtimeRate">Overtime per hour (₹) <span class="lab-hint">(optional)</span></label><input id="overtimeRate" name="overtimeRate" type="number" min="0" step="1" inputmode="numeric" value="<%= v.overtimeRate || '' %>" placeholder="0"></div>
       </div>
       <div class="lab-form-row">
-        <div class="lab-field">
+        <div class="lab-field" id="offField">
           <label for="weeklyOff">Weekly off</label>
           <select id="weeklyOff" name="weeklyOff">
             <% DAY_NAMES.forEach((d, i) => { %><option value="<%= i %>" <%= off === i ? 'selected' : '' %>><%= d %></option><% }) %>
@@ -64,6 +66,7 @@
         </div>
         <div class="lab-field"><label for="address">Address <span class="lab-hint">(optional)</span></label><input id="address" name="address" value="<%= v.address || '' %>" maxlength="300"></div>
       </div>
+      <div class="lab-field"><label for="aka">Other spellings of the name in Money in/out <span class="lab-hint">(optional, put a comma between)</span></label><input id="aka" name="aka" value="<%= v.aka || '' %>" maxlength="200" placeholder="e.g. gulsan, gulshn"></div>
       <div class="lab-field"><label for="details">Notes <span class="lab-hint">(optional)</span></label><textarea id="details" name="details" maxlength="1000" placeholder="Aadhaar no., bank account, emergency contact…"><%= v.details || '' %></textarea></div>
 
       <% if (editing) { %>
@@ -95,10 +98,14 @@
 <script>
 (() => {
   const sync = () => {
-    const daily = document.querySelector('input[name="payType"]:checked').value === 'daily';
-    document.getElementById('salaryField').hidden = daily;
+    const type = document.querySelector('input[name="payType"]:checked').value, daily = type === 'daily', work = type === 'work';
+    document.getElementById('salaryField').hidden = daily || work;
+    document.getElementById('usualField').hidden = !work;
+    document.getElementById('otField').hidden = document.getElementById('offField').hidden = work;
     document.getElementById('wageField').hidden = !daily;
-    document.getElementById('payHint').textContent = daily
+    document.getElementById('payHint').textContent = work
+      ? 'No salary. Each day you give the usual amount, or as much as that day\'s work comes to. Their page shows what you gave each day and the month\'s total.'
+      : daily
       ? 'Paid for each day marked Present or Leave (half for a half day). Days not marked are not paid.'
       : 'Full salary each month, less a day\'s pay for each absent day. You only need to mark absences.';
     const act = document.querySelector('input[name="active"]:checked');

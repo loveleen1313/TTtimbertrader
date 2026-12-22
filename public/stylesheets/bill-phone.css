@@ -1,0 +1,21 @@
+/* Receipts and bills on a phone: fit the screen. The printed paper does not change. */
+@media screen and (max-width: 768px) {
+  body { margin: 0 !important; padding: 10px !important; }
+  .receipt { padding: 12px !important; overflow-x: auto; box-sizing: border-box; max-width: 100% !important; }
+  .info { flex-wrap: wrap; font-size: 16px !important; gap: 4px 20px; }
+  .info p { margin: 6px 0; }
+  .serialinfo { margin-left: 0 !important; text-align: left !important; }
+  .receipt th, .receipt td { padding: 6px !important; font-size: 14px !important; }
+  .receipt .header { font-size: 20px !important; }
+  .flex { flex-wrap: wrap; gap: 16px; }
+  .checc { margin-left: 0 !important; }
+  .watermark { font-size: 32px !important; }
+}
+@media screen and (max-width: 768px) {
+  .header1 { flex-wrap: wrap; gap: 8px; }
+  .header1 span[style*="transparent"] { display: none; }   /* the invisible spacer in front of the title */
+}
+@media screen and (max-width: 768px) {
+  body div[style*="display: flex"] { flex-wrap: wrap; }              /* rows of buttons */
+  body table { display: block; max-width: 100%; overflow-x: auto; }  /* a wide table scrolls by itself */
+}

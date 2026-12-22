@@ -13,6 +13,10 @@
   const colorOf = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return palette[h % palette.length]; };
   const initials = n => { const p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + ((p[1] || '')[0] || '')).toUpperCase(); };
   const daily = w.payType === 'daily';
+  const byWork = w.payType === 'work';
+  const noRate = byWork || !(daily ? w.dailyWage : w.salary);      // no salary (or not written yet): show what was given, not earned / owed
+  const givenOn = new Map(givenDays.map(g => [g.day, g]));
+  const came = m.counts.P + m.counts.H / 2;
   const gone = w.active === false;
   const isNow = month === today.slice(0, 7);
   const balText = b => b > 0 ? 'To pay ' + inr(b) : b < 0 ? 'Advance ' + inr(-b) : 'Settled';
@@ -33,7 +37,7 @@
           <h1 class="lab-title"><%= w.name %></h1>
           <div class="lab-tags">
             <% if (w.role) { %><span class="lab-tag"><i class="fa-solid fa-helmet-safety" aria-hidden="true"></i><%= w.role %></span><% } %>
-            <span class="lab-tag"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i><%= daily ? inr(w.dailyWage) + ' a day' : inr(w.salary) + ' a month' %><%= w.overtimeRate ? ' · OT ' + inr(w.overtimeRate) + '/hr' : '' %></span>
+            <span class="lab-tag"><i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i><%= byWork ? 'Paid day by day' + (w.dailyWage ? ' · usually ' + inr(w.dailyWage) : '') : noRate ? 'Salary not written' : daily ? inr(w.dailyWage) + ' a day' : inr(w.salary) + ' a month' %><%= w.overtimeRate && !byWork ? ' · OT ' + inr(w.overtimeRate) + '/hr' : '' %></span>
             <% if (w.phoneno) { %><a class="lab-tag" href="tel:<%= String(w.phoneno).replace(/[^\d+]/g, '') %>"><i class="fa-solid fa-phone" aria-hidden="true"></i><%= w.phoneno %></a><% } %>
             <% if (w.weeklyOff >= 0) { %><span class="lab-tag"><i class="fa-regular fa-calendar" aria-hidden="true"></i><%= DAY_NAMES[w.weeklyOff] %> off</span><% } %>
             <% if (t.joined) { %><span class="lab-tag">Joined <%= niceDay(t.joined).slice(5) %> <%= t.joined.slice(0, 4) %></span><% } %>
@@ -42,12 +46,12 @@
         </div>
       </div>
       <div class="lab-actions">
-        <button type="button" class="lab-btn ghost" onclick="window.print()"><i class="fa-solid fa-print" aria-hidden="true"></i>Salary slip</button>
+        <button type="button" class="lab-btn ghost" onclick="window.print()"><i class="fa-solid fa-print" aria-hidden="true"></i><%= noRate ? 'Print month' : 'Salary slip' %></button>
         <a class="lab-btn ghost" href="/editemployee/<%= w._id %>"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit</a>
       </div>
     </header>
 
-    <p class="lab-print-only"><b>Salary slip · <%= monthName %></b> · TT Timber Trader</p>
+    <p class="lab-print-only"><b><%= noRate ? 'Payments' : 'Salary slip' %> · <%= monthName %></b> · TT Timber Trader</p>
     <% if (message) { %><div class="lab-alert" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><%= message %></div><% } %>
 
     <nav class="lab-monthnav" aria-label="Month">
@@ -57,6 +61,30 @@
       <% if (!isNow) { %><a class="now" href="?">This month</a><% } %>
     </nav>
 
+    <% if (noRate) { %>
+    <section class="lab-stats" aria-label="This month">
+      <div class="lab-stat">
+        <span class="lb"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>Given in <%= monthName.split(' ')[0] %></span>
+        <b class="lab-num"><%= inr(givenTotal) %></b>
+        <small><%= isNow ? 'So far this month' : 'For the month' %></small>
+      </div>
+      <div class="lab-stat">
+        <span class="lb"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i>Days you paid</span>
+        <b class="lab-num"><%= givenDays.length %></b>
+        <small><%= givenDays.length ? 'About ' + inr(givenTotal / givenDays.length) + ' each time' : 'Nothing given yet' %></small>
+      </div>
+      <div class="lab-stat">
+        <span class="lb"><i class="fa-solid fa-user-check" aria-hidden="true"></i>Days marked present</span>
+        <b class="lab-num"><%= half(came) %></b>
+        <small><%= m.counts.unmarked ? m.counts.unmarked + ' days not marked' : 'All days marked' %></small>
+      </div>
+      <div class="lab-stat">
+        <span class="lb"><i class="fa-solid fa-clock" aria-hidden="true"></i>Last paid</span>
+        <b class="lab-num"><%= givenDays.length ? inr(givenDays[givenDays.length - 1].total) : '–' %></b>
+        <small><%= givenDays.length ? niceDay(givenDays[givenDays.length - 1].day) : 'Not this month' %></small>
+      </div>
+    </section>
+    <% } else { %>
     <section class="lab-stats" aria-label="This month">
       <div class="lab-stat">
         <span class="lb"><i class="fa-solid fa-user-check" aria-hidden="true"></i>Days worked</span>
@@ -79,6 +107,7 @@
         <small><%= (isNow ? balance : m.close) > 0 ? 'Earned but not paid' : (isNow ? balance : m.close) < 0 ? 'Paid ahead of earnings' : 'Nothing due' %></small>
       </div>
     </section>
+    <% } %>
 
     <div class="lab-grid2">
       <div>
@@ -90,7 +119,7 @@
           <div class="lab-card-body">
             <div class="lab-counts">
               <% order.forEach(s => { if (!m.counts[s]) return; %><span><span class="lab-chip s-<%= s %>"><%= STATUS[s].short %></span><%= STATUS[s].label %> <b><%= m.counts[s] %></b></span><% }) %>
-              <% if (m.counts.unmarked) { %><span><%= daily ? 'Not marked (not paid)' : 'Not marked (counted as worked)' %> <b><%= m.counts.unmarked %></b></span><% } %>
+              <% if (m.counts.unmarked) { %><span><%= noRate ? 'Not marked' : daily ? 'Not marked (not paid)' : 'Not marked (counted as worked)' %> <b><%= m.counts.unmarked %></b></span><% } %>
             </div>
             <div class="lab-cal" role="grid" aria-label="<%= monthName %>">
               <% ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(d => { %><div class="wd" aria-hidden="true"><%= d %></div><% }) %>
@@ -103,10 +132,11 @@
               %>
                 <button type="button" class="<%= cls %>" data-day="<%= d %>" data-label="<%= niceDay(d) %>"
                         data-s="<%= e ? e.status : '' %>" data-ot="<%= e && e.overtime || '' %>" data-site="<%= e && e.site || '' %>" data-work="<%= e && e.work || '' %>"
-                        <%= out ? 'disabled' : '' %> aria-label="<%= niceDay(d) %>: <%= e ? STATUS[e.status].label : 'not marked' %>">
+                        <%= out ? 'disabled' : '' %> aria-label="<%= niceDay(d) %>: <%= e ? STATUS[e.status].label : 'not marked' %><%= givenOn.has(d) ? ', given ' + inr(givenOn.get(d).total) : '' %>">
                   <span class="n"><%= Number(d.slice(8)) %></span>
                   <% if (e) { %><span class="lab-chip s-<%= e.status %>"><%= STATUS[e.status].short %></span><% } else if (wd === w.weeklyOff && !out) { %><span class="hint">off</span><% } %>
                   <% if (e && e.overtime) { %><span class="ot">+<%= e.overtime %>h</span><% } %>
+                  <% if (givenOn.has(d)) { %><span class="gv"><%= inr(givenOn.get(d).total) %></span><% } %>
                   <% if (e && (e.site || e.work)) { %><span class="dot" title="Work noted"></span><% } %>
                 </button>
               <% }) %>
@@ -134,6 +164,33 @@
       </div>
 
       <div>
+        <section class="lab-card" id="given" aria-labelledby="givenTitle">
+          <div class="lab-card-head"><h2 id="givenTitle"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i>Given day by day</h2><span class="lab-muted"><%= monthName %></span></div>
+          <div class="lab-card-body">
+            <% if (givenDays.length) { %>
+              <ul class="lab-list lab-given">
+                <% givenDays.forEach(g => { %>
+                  <li>
+                    <span class="what"><b><%= niceDay(g.day) %></b>
+                      <% g.list.forEach(x => { %><small><%= x.time %> · <%= x.text || 'No note' %> · <%= x.mode %><%= g.list.length > 1 ? ' · ' + inr(x.amount) : '' %></small><% }) %>
+                      <% if (g.twice) { %><small class="twice"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Same amount twice. Is one a double entry?</small><% } %>
+                    </span>
+                    <span class="amt lab-num"><%= inr(g.total) %></span>
+                  </li>
+                <% }) %>
+              </ul>
+              <div class="lab-sum"><div class="total"><span>Total given in <%= monthName %></span><b class="lab-num"><%= inr(givenTotal) %></b></div></div>
+            <% } else { %>
+              <p class="lab-muted" style="margin: 0">Nothing given in <%= monthName %>.</p>
+            <% } %>
+            <div class="lab-6m lab-noprint">
+              <% givenMonths.forEach(g => { %><a href="?month=<%= g.ym %>" class="<%= g.ym === month ? 'cur' : '' %>"><small><%= monthLabel(g.ym) %></small><b class="lab-num"><%= inr(g.total) %></b></a><% }) %>
+            </div>
+            <p class="lab-muted lab-noprint" style="margin: 10px 0 0">Includes payments typed in Money in/out with “<%= w.name.split(' ')[0] %>” in the comment<%= w.aka ? ' (or ' + w.aka + ')' : '' %>.<% if (!noRate && givenTyped) { %> <%= inr(givenTyped) %> of this was typed there and is not in the salary sum below.<% } %></p>
+          </div>
+        </section>
+
+        <% if (!noRate) { %>
         <section class="lab-card" aria-labelledby="salTitle">
           <div class="lab-card-head"><h2 id="salTitle"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i>Salary for <%= monthName %></h2></div>
           <div class="lab-card-body lab-sum">
@@ -151,18 +208,19 @@
             <div class="total"><span><%= m.close >= 0 ? (isNow ? 'To pay now' : 'To pay at month end') : 'Advance (they owe you)' %></span><b><%= inr(Math.abs(m.close)) %></b></div>
           </div>
         </section>
+        <% } %>
 
-        <section class="lab-card" id="pay" aria-labelledby="payTitle">
-          <div class="lab-card-head"><h2 id="payTitle"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>Payments</h2></div>
+        <section class="lab-card<%= noRate ? ' lab-noprint' : '' %>" id="pay" aria-labelledby="payTitle">
+          <div class="lab-card-head"><h2 id="payTitle"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>Pay <%= w.name.split(' ')[0] %></h2></div>
           <div class="lab-card-body">
             <form class="lab-form lab-noprint" method="POST" action="/addtransactionlabour/<%= w._id %>" id="payForm">
               <div class="lab-seg lab-kinds" role="radiogroup" aria-label="Kind of payment">
                 <% Object.entries(KINDS).forEach(([k, l]) => { %>
-                  <label><input type="radio" name="kind" value="<%= k %>" <%= k === 'advance' ? 'checked' : '' %>><span class="k-<%= k %>"><%= l %></span></label>
+                  <label><input type="radio" name="kind" value="<%= k %>" <%= k === (byWork ? 'salary' : 'advance') ? 'checked' : '' %>><span class="k-<%= k %>"><%= l %></span></label>
                 <% }) %>
               </div>
               <div class="lab-form-row">
-                <div class="lab-field"><label for="payAmount">Amount (₹)</label><input id="payAmount" name="amount" type="number" min="1" step="0.01" inputmode="decimal" required placeholder="0"></div>
+                <div class="lab-field"><label for="payAmount">Amount (₹)</label><input id="payAmount" name="amount" type="number" min="1" step="0.01" inputmode="decimal" required placeholder="0" value="<%= byWork && w.dailyWage ? w.dailyWage : '' %>"></div>
                 <div class="lab-field"><label for="payDay">Date</label><input id="payDay" name="day" type="date" value="<%= isNow ? today : dates[dates.length - 1] %>" max="<%= today %>" required></div>
               </div>
               <div class="lab-form-row">
@@ -173,11 +231,11 @@
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
                 <button type="submit" class="lab-btn"><i class="fa-solid fa-check" aria-hidden="true"></i>Save payment</button>
-                <% if (isNow && balance > 0) { %>
+                <% if (isNow && balance > 0 && !noRate) { %>
                   <button type="button" class="lab-btn ghost" id="payAll" data-amount="<%= Math.round(balance) %>">Pay full balance <%= inr(balance) %></button>
                 <% } %>
               </div>
-              <p class="lab-muted" style="margin:0">Saved in the cash book too, as money out (Staff &amp; Labour Payments).</p>
+              <p class="lab-muted" style="margin:0">Saved in Money in/out too, so don't type the same payment there again.</p>
             </form>
 
             <% if (pays.length) { %>
@@ -196,14 +254,14 @@
                 <% }) %>
               </ul>
             <% } else { %>
-              <p class="lab-muted" style="margin: 12px 0 0">No payments in <%= monthName %>.</p>
+              <p class="lab-muted" style="margin: 12px 0 0">Nothing paid from this page in <%= monthName %>.</p>
             <% } %>
           </div>
         </section>
       </div>
     </div>
 
-    <% if (history.length > 1) { %>
+    <% if (history.length > 1 && !noRate) { %>
       <section class="lab-card lab-noprint" aria-labelledby="histTitle">
         <div class="lab-card-head"><h2 id="histTitle"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Month by month</h2></div>
         <div class="lab-table-wrap">

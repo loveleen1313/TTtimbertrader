@@ -719,7 +719,7 @@ else {
                                 <td><span style="background-color: rgba(255, 0, 0, 0.4); padding: 5px;"><strong><%= amtremaining %></strong></span></td>
                                <% } %>
 <td>  <a href="/returngeneralitem/<%= receiptEdit._id %>"><i class="fa-solid fa-pen-to-square"></i></a>
-  <a href="/deletegeneralitem/<%= ongoingItemId._id %>"><i class="fa-solid fa-trash-can"></i></a>
+  <a href="/deletegeneralitem/<%= ongoingItemId._id %>" title="Delete this return" onclick="return confirm('Delete this return? The item will show as still with the customer.')"><i class="fa-solid fa-trash-can"></i></a>
 
 
 </td>
@@ -871,7 +871,7 @@ else {
                                         <td><span style="background-color: rgba(255, 0, 0, 0.4); padding: 5px;"><strong><%= amtremaining %></strong></span></td>
                                        <% } %>
         <td>  <a href="/returnfarmaitem/<%= receiptEdit._id %>"><i class="fa-solid fa-pen-to-square"></i></a>
-          <a href="/deletefarmaitem/<%= ongoingItemId._id %>"><i class="fa-solid fa-trash-can"></i></a>
+          <a href="/deletefarmaitem/<%= ongoingItemId._id %>" title="Delete this return" onclick="return confirm('Delete this return? The farma will show as still with the customer.')"><i class="fa-solid fa-trash-can"></i></a>
         
         
         </td>
@@ -1045,8 +1045,8 @@ else {
               <div>Ledger 3ft: <%= returnItem.ledger3ftno %></div>
             <% } %>
 
-            <% if (returnItem.ledger6ft5inchno) { %>
-              <div>Ledger 6ft 5in: <%= returnItem.ledger6ft5inchno %></div>
+            <% if (returnItem.currentLedger6ft5in) { %>
+              <div>Ledger 6ft 5in: <%= returnItem.currentLedger6ft5in %></div>
             <% } %>
 
             <% if (returnItem.pinscaffoldingno) { %>
@@ -1099,7 +1099,7 @@ else {
             <i class="fa-solid fa-pen-to-square"></i>
           </a>
 
-          <a href="/scaffolding/delete/<%= returnItem._id %>">
+          <a href="/scaffolding/delete/<%= returnItem._id %>" title="Delete this return" onclick="return confirm('Delete this return? Its parts will show as still with the customer.')">
             <i class="fa-solid fa-trash-can"></i>
           </a>
         </td>

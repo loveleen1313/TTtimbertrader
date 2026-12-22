@@ -597,7 +597,7 @@
           </li>
           <li class="nav-link">
             <a href="/ourcosts" class="tooltip" data-also="/receipt/">
-              <i class='bx bx-hard-hat icon'></i>
+              <i class='bx bx-money-withdraw icon'></i>
               <span class="text nav-text">Our costs</span>
               <span class="tooltiptext">Costs we pay on jobs, not billed: subcontractor, transport…</span>
             </a>
@@ -609,6 +609,7 @@
               <span class="tooltiptext">Other names of an item, so it counts as one item</span>
             </a>
           </li>
+          <% if (typeof canMoneyChart !== 'undefined' && canMoneyChart) { %>
           <li class="nav-link">
             <a href="/totalmoneychart" class="tooltip" data-also="/totalmoneydate">
               <i class='bx bx-line-chart icon'></i>
@@ -616,6 +617,7 @@
               <span class="tooltiptext">Money in and out, by type, client and month</span>
             </a>
           </li>
+          <% } %>
           <li class="nav-link">
             <a href="/cash" class="tooltip">
               <i class='bx bx-wallet icon'></i>
@@ -1006,6 +1008,7 @@ document.addEventListener('focusin', function (e) {
         if (el.hasAttribute('data-no-item-map')) return false;
         if (!el.hasAttribute('data-item-name') && !/^(item|itemname|itemoutname)(\[\])?$/i.test(el.name || '')) return false;
         const f = el.form, act = f ? (f.getAttribute('action') || '') : '';
+        if (el.closest('.hw')) return false;   // TT Hardware has its own item list
         return !/^\/(ttproduct|edit\/|poojaproduct|editpoojaitem|itemnames)/i.test(act);
     };
     const keyOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');

@@ -12,7 +12,7 @@
   const wdShort = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const order = ['P', 'H', 'A', 'L', 'O'];
   const isNow = month === today.slice(0, 7);
-  const tot = rows.reduce((a, r) => ({ earned: a.earned + r.m.earned, paid: a.paid + r.m.paid, days: a.days + r.m.workedDays }), { earned: 0, paid: 0, days: 0 });
+  const tot = rows.reduce((a, r) => ({ earned: a.earned + (r.given === undefined ? r.m.earned : r.given), paid: a.paid + (r.given === undefined ? r.m.paid : r.given), days: a.days + r.m.workedDays }), { earned: 0, paid: 0, days: 0 });
 %>
 
 <main class="table lab">
@@ -58,7 +58,7 @@
           <tbody>
             <% rows.forEach(r => { %>
               <tr data-id="<%= r.w._id %>">
-                <th class="name" scope="row"><a href="/detailemployee/<%= r.w._id %>?month=<%= month %>"><%= r.w.name %></a><small><%= r.w.payType === 'daily' ? inr(r.w.dailyWage) + '/day' : inr(r.w.salary) + '/month' %></small></th>
+                <th class="name" scope="row"><a href="/detailemployee/<%= r.w._id %>?month=<%= month %>"><%= r.w.name %></a><small><%= r.w.payType === 'work' ? 'day by day' : r.w.payType === 'daily' ? inr(r.w.dailyWage) + '/day' : inr(r.w.salary) + '/month' %></small></th>
                 <% dates.forEach(d => {
                      const e = r.days.get(d);
                      const wd = new Date(d + 'T00:00:00Z').getUTCDay();
@@ -71,8 +71,8 @@
                   </td>
                 <% }) %>
                 <td class="tot lab-num m-days"><%= half(r.m.workedDays) %></td>
-                <td class="tot lab-num m-earned"><%= inr(r.m.earned) %></td>
-                <td class="tot lab-num"><%= inr(r.m.paid) %></td>
+                <td class="tot lab-num<%= r.given === undefined ? ' m-earned' : '' %>"><%= inr(r.given === undefined ? r.m.earned : r.given) %></td>
+                <td class="tot lab-num"><%= inr(r.given === undefined ? r.m.paid : r.given) %></td>
               </tr>
             <% }) %>
           </tbody>
@@ -87,7 +87,7 @@
           </tfoot>
         </table>
       </div>
-      <div class="lab-foot"><span>Monthly staff: blank days count as worked. Daily-wage workers: only marked days are paid.</span></div>
+      <div class="lab-foot"><span>Monthly staff: blank days count as worked. Daily-wage workers: only marked days are paid. Day by day: what was given that month.</span></div>
       <% } %>
     </section>
   </div>
@@ -124,7 +124,8 @@
         btn.disabled = false;
         btn.title = btn.dataset.day + (next ? ': ' + LABEL[next] : '');
         row.querySelector('.m-days').textContent = half(res.month.worked || 0);
-        row.querySelector('.m-earned').textContent = inr(res.month.earned);
+        const earned = row.querySelector('.m-earned');   // not on workers paid day by day
+        if (earned) earned.textContent = inr(res.month.earned);
       })
       .catch(err => { btn.disabled = false; show(btn, was); alert(err.message); });
   });

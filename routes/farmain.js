@@ -59,13 +59,13 @@ const farmainSchema = new mongoose.Schema({
   type : mongoose.Schema.Types.ObjectId,
   ref: 'ttreceipt',
 },
+  // true: its plates were put back in the item list's stock (see stockBack.js)
+  stockBack: { type: Boolean },
   ongoing: {
      type : mongoose.Schema.Types.ObjectId,
      ref: 'farmaout',
    },
-   mtTick :{
-    type: 'string',
-},
+
 });
 
 const farmain = mongoose.model('farmain', farmainSchema);
