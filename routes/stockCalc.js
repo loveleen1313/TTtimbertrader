@@ -6,9 +6,27 @@
 // Item names are typed in many ways ("BALLI10-FT", "Balli 10 ft"), so items are matched by a
 // cleaned-up key: capitals, letters and digits only.
 
+// One item can also be written under other names ("Vibrator Petrol" = "Petrol Vibrator"). Those are
+// linked on the Item names page (itemNameRoutes.js), which fills ALIAS: other name's key → item's key.
+// keyOf gives the item's key for any of its names, so every page counts them as one item.
+
 const S = v => String(v == null ? '' : v);
 const num = v => Number(v) || 0;
-const keyOf = name => S(name).toUpperCase().replace(/[^A-Z0-9]/g, '');
+const rawKey = name => S(name).toUpperCase().replace(/[^A-Z0-9]/g, '');
+let ALIAS = new Map();
+let NAMES = new Map();                                // item key → name in the item list
+const canon = key => ALIAS.get(key) || key;           // for keys already saved (stock entries)
+const keyOf = name => canon(rawKey(name));
+const setAliases = (map, names) => { ALIAS = map instanceof Map ? map : new Map(); if (names instanceof Map) NAMES = names; };
+const aliasMap = () => ALIAS;
+const nameMap = () => NAMES;
+// The item list's name for any way of writing an item: "Vibrator Petrol", "petrol-vibrator" → "Petrol Vibrator".
+// A name that is not an item (and not linked to one) is returned unchanged.
+const listName = name => {
+  if (typeof name !== 'string') return name;
+  const k = rawKey(name);
+  return (k && NAMES.get(canon(k))) || name;
+};
 
 const PLATES = [9, 12, 15, 18, 21, 24, 27];
 // Scaffolding parts: field on the issue / return line → item name (same names the stock code uses)
@@ -147,4 +165,4 @@ function grid({ godowns, items, moves, receipts }) {
   return { rows, unlisted, where };
 }
 
-module.exports = { keyOf, receiptLines, onRent, owned, grid, PLATES, SCAFF_PARTS };
+module.exports = { keyOf, rawKey, canon, setAliases, aliasMap, nameMap, listName, receiptLines, onRent, owned, grid, PLATES, SCAFF_PARTS };

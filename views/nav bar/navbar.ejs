@@ -340,7 +340,8 @@
 
     /* ===== Pending tasks in the top strip + sidebar badge ===== */
     .homee .textt { position: relative; }
-    .tt-tasks { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); z-index: 150; }
+    .tt-tasks { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); z-index: 150; display: flex; align-items: center; gap: 8px; }
+    a.tt-enq-btn { text-decoration: none; }
     .tt-tasks-btn {
       display: inline-flex; align-items: center; gap: 8px;
       height: 40px; padding: 0 14px;
@@ -581,6 +582,34 @@
             </a>
           </li>
           <li class="nav-link">
+            <a href="/enquiries" class="tooltip">
+              <i class='bx bx-user-x icon'></i>
+              <span class="text nav-text">Missed enquiries</span>
+              <span class="tooltiptext">Customers who asked but didn't take it: not in stock, too costly…</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/tobuy" class="tooltip">
+              <i class='bx bx-cart icon'></i>
+              <span class="text nav-text">To buy</span>
+              <span class="tooltiptext">Material we need to buy</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/ourcosts" class="tooltip" data-also="/receipt/">
+              <i class='bx bx-hard-hat icon'></i>
+              <span class="text nav-text">Our costs</span>
+              <span class="tooltiptext">Costs we pay on jobs, not billed: subcontractor, transport…</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/itemnames" class="tooltip">
+              <i class='bx bx-purchase-tag-alt icon'></i>
+              <span class="text nav-text">Item names</span>
+              <span class="tooltiptext">Other names of an item, so it counts as one item</span>
+            </a>
+          </li>
+          <li class="nav-link">
             <a href="/totalmoneychart" class="tooltip" data-also="/totalmoneydate">
               <i class='bx bx-line-chart icon'></i>
               <span class="text nav-text">Money chart</span>
@@ -664,6 +693,10 @@
         <a href="/ttdashboard" class="m-nav-brand"><img src="/images/TT-remove.png" alt=""><span>TT Timber Trader</span></a>
         <!-- Pending tasks: count + quick list (filled in by the script below) -->
         <div class="tt-tasks" id="ttTasks">
+          <a href="/enquiries" class="tt-tasks-btn tt-enq-btn" title="Missed enquiries: note a customer who asked but didn't take it" aria-label="Missed enquiries">
+            <i class="fa-solid fa-user-xmark" aria-hidden="true"></i>
+            <span class="tt-tasks-label">Missed enquiry</span>
+          </a>
           <button type="button" class="tt-tasks-btn" id="ttTasksBtn" aria-haspopup="true" aria-expanded="false" aria-controls="ttTasksPanel" title="Your pending tasks">
             <i class="fa-solid fa-list-check" aria-hidden="true"></i>
             <span class="tt-tasks-label">Tasks</span>
@@ -957,6 +990,41 @@ document.addEventListener('focusin', function (e) {
         }
     }
 });
+
+// Item boxes (receipts, returns, sales, purchases, enquiries, to buy): when another name of an
+// item is picked or typed ("Vibrator Petrol"), the box changes to the item list's name
+// ("Petrol Vibrator"). The names are linked on the Item names page. The item list's own forms
+// (add / edit item) are left alone. The server saves the list name too, so this is only so
+// everyone sees the right name straight away.
+(function () {
+    let map = null, loading = null;
+    const load = () => loading || (loading = fetch('/itemnames/map.json', { credentials: 'same-origin' })
+        .then(r => (r.ok ? r.json() : {})).then(m => { map = m || {}; return map; }).catch(() => { map = {}; return map; }));
+    const isItemBox = el => {
+        if (!el || el.tagName !== 'INPUT' || el.readOnly || el.disabled) return false;
+        if (!/^(text|search|)$/.test(el.getAttribute('type') || '')) return false;
+        if (el.hasAttribute('data-no-item-map')) return false;
+        if (!el.hasAttribute('data-item-name') && !/^(item|itemname|itemoutname)(\[\])?$/i.test(el.name || '')) return false;
+        const f = el.form, act = f ? (f.getAttribute('action') || '') : '';
+        return !/^\/(ttproduct|edit\/|poojaproduct|editpoojaitem|itemnames)/i.test(act);
+    };
+    const keyOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    function fix(el) {
+        const v = el.value;
+        const m = v.match(/^(.*?)(\s*\(\s*\d+(\.\d+)?\s*in\s*stock\s*\))?\s*$/i);   // keep "(12 in stock)" if the page adds it
+        const name = m ? m[1] : v, tail = (m && m[2]) || '';
+        const to = map && map[keyOf(name)];
+        if (to && to !== name.trim()) {
+            el.value = to + tail;   // set while the change event is on its way, so the page's own handlers see the list name
+            el.title = '“' + name.trim() + '” is written as “' + to + '” in the item list';
+        }
+    }
+    const run = el => { if (map) fix(el); else load().then(() => fix(el)); };
+    document.addEventListener('focusin', e => { if (isItemBox(e.target)) load(); });
+    document.addEventListener('change', e => { if (isItemBox(e.target)) run(e.target); }, true);
+    // picking from a list fills the box without typing
+    document.addEventListener('input', e => { if (e.inputType === 'insertReplacementText' && isItemBox(e.target)) run(e.target); }, true);
+})();
 
 
 

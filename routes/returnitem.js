@@ -3,7 +3,7 @@ const nameCase = require('./nameCase');
 const returnSchema = new mongoose.Schema({
     Itemname :{
         type: 'string',
-        set: nameCase,
+        set: nameCase.itemNameCase,
     },
     comment :{
         type: 'string',

@@ -207,6 +207,25 @@ const A = {
   'POST /bills/save/:receiptId': { text: 'GST bill finalised & saved' },
   'POST /bills/:id/delete': { text: 'Saved bill deleted' },
 
+  // Missed enquiries; the route fills in who, what and why
+  'POST /enquiries': { text: 'Missed enquiry noted' },
+  'POST /enquiries/:id': { text: 'Missed enquiry edited' },
+  'POST /enquiries/:id/status': { text: 'Missed enquiry status changed' },
+  'POST /enquiries/:id/delete': { text: 'Missed enquiry deleted' },
+
+  // To buy list and item names; the routes fill in the detail
+  'POST /tobuy': { text: 'Added to buy list' },
+  'POST /tobuy/:id': { text: 'Buy list line edited' },
+  'POST /tobuy/:id/done': { text: 'Buy list' },
+  'POST /tobuy/:id/delete': { text: 'Removed from buy list' },
+  'POST /itemnames': { text: 'Item name linked' },
+  'POST /itemnames/:id/delete': { text: 'Item name unlinked' },
+
+  // Our own costs on a receipt (not billed); the routes fill in the detail
+  'POST /receipt/:id/costs': { text: 'Our cost added' },
+  'POST /receiptcost/:id/pay': { text: 'Our cost paid' },
+  'POST /receiptcost/:id/delete': { text: 'Our cost deleted' },
+
   // Accounts
   'POST /register': { text: 'New user registered', ctx: async req => req.body.username || '' },
   'POST /upload': { text: 'File uploaded', ctx: async req => req.body.filecaption || '' }

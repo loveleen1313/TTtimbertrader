@@ -1,0 +1,143 @@
+<%- include('nav bar/navbar.ejs') %>
+    <title>Item names | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+<style>
+  .in-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .in-how div { display: flex; gap: 10px; font-size: 13px; color: var(--ink-2); }
+  .in-how b { color: var(--ink); display: block; }
+  .in-how .n { flex: 0 0 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 600; font-size: 12px; }
+  .in-link { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) auto; gap: 10px; align-items: end; }
+  .in-link label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 500; color: var(--ink-2); min-width: 0; }
+  .eq table.tbl td form { display: flex; gap: 6px; margin: 0; align-items: center; }
+  .eq table.tbl td form select { height: 32px; min-width: 180px; max-width: 260px; }
+  .alias { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border-radius: 999px; background: var(--surface-3); font-size: 12.5px; margin: 2px 4px 2px 0; }
+  .alias form { display: inline; margin: 0; }
+  .alias button { border: 0; background: transparent; cursor: pointer; width: 20px; height: 20px; border-radius: 50%; color: var(--ink-3); display: grid; place-items: center; font-size: 11px; }
+  .alias button:hover { background: var(--bad-soft); color: var(--bad); }
+  .score { font-size: 11px; color: var(--ink-3); }
+  .in-search { width: 260px; height: 34px; }
+  @media (max-width: 900px) { .in-how { grid-template-columns: 1fr; } .in-link { grid-template-columns: 1fr; } }
+  @media (max-width: 768px) {
+    .in-search { width: 100%; }
+    .eq table.tbl td form { flex-wrap: wrap; }
+    .eq table.tbl td form select { min-width: 0; width: 100%; max-width: none; }
+  }
+</style>
+
+<main class="table eq-frame">
+<div class="eq" id="eq">
+  <header class="eq-head">
+    <div>
+      <p class="eyebrow">Items</p>
+      <h1>Item names</h1>
+      <p class="sub">The same item gets written in different ways. Link each other name to one item from the item list, and the item summary, stock, missed enquiries and to-buy list will count it as that one item. Old receipts are not changed.</p>
+    </div>
+  </header>
+
+  <% if (saved) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>Linked. Pages now count it as that item (the item summary updates within a minute).</div><% } %>
+  <% if (message) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><%= message %></div><% } %>
+
+  <section class="card">
+    <div class="card-head"><h2><i class="fa-solid fa-link"></i>Link another name to an item</h2></div>
+    <form method="post" action="/itemnames" class="in-link" autocomplete="off">
+      <input type="hidden" name="back" value="/itemnames">
+      <label class="f">Item from the item list
+        <select class="field" name="item" required>
+          <option value="">Choose the item…</option>
+          <% items.forEach(i => { %><option value="<%= i.id %>"><%= i.name %></option><% }) %>
+        </select>
+      </label>
+      <label class="f">Other name(s) it is written as <input class="field" name="name" maxlength="300" required placeholder="e.g. Vibrator Petrol, Patrol Vibretor"></label>
+      <button class="btn btn-primary" style="height:38px"><i class="fa-solid fa-link"></i>Link</button>
+    </form>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">Spaces, dashes, dots and capitals don't matter: "Balli 10 ft", "BALLI-10FT" and "balli10ft" are already the same.</p>
+  </section>
+
+  <h3 class="sec-title" id="unknown">Names on receipts that are not in the item list · <%= unknownRows.length %></h3>
+  <section class="card">
+    <% if (unknownRows.length) { %>
+      <div class="list-tools">
+        <span class="muted" style="font-size:12.5px">Most used first. A likely item is already picked when the name looks similar; check it and press Link.</span>
+        <input class="field in-search" type="search" data-filter="#unkTable" placeholder="Search names…" aria-label="Search names" style="margin-left:auto">
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl" id="unkTable">
+          <thead><tr><th>Written as</th><th class="r">Receipt lines</th><th>Last used</th><th>Counts as</th></tr></thead>
+          <tbody>
+            <% unknownRows.slice(0, showAll ? unknownRows.length : 60).forEach(u => { %>
+              <tr data-text="<%= u.name.toLowerCase() %>">
+                <td><b><%= u.name %></b><% if (u.spellings > 1) { %> <span class="muted">+<%= u.spellings - 1 %> spelling<%= u.spellings > 2 ? 's' : '' %></span><% } %></td>
+                <td class="r num"><%= u.n %></td>
+                <td class="muted"><%= u.last ? new Date(u.last).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '' %></td>
+                <td>
+                  <form method="post" action="/itemnames">
+                    <input type="hidden" name="back" value="/itemnames<%= showAll ? '?all=1' : '' %>#unknown">
+                    <input type="hidden" name="name" value="<%= u.name %>">
+                    <select class="field" name="item" required aria-label="Item for <%= u.name %>">
+                      <option value="">Choose the item…</option>
+                      <% items.forEach(i => { %><option value="<%= i.id %>" <%= u.suggest === i.id ? 'selected' : '' %>><%= i.name %></option><% }) %>
+                    </select>
+                    <button class="btn btn-sm"><i class="fa-solid fa-link"></i>Link</button>
+                    <% if (u.suggest) { %><span class="score" title="How alike the names are">looks <%= Math.round(u.score * 100) %>% alike</span><% } %>
+                  </form>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <% if (!showAll && unknownRows.length > 60) { %><p style="margin:12px 0 0"><a class="btn btn-sm" href="/itemnames?all=1#unknown">Show all <%= unknownRows.length %></a></p><% } %>
+    <% } else { %>
+      <div class="empty"><i class="fa-solid fa-circle-check"></i>Every name on the receipts is an item or is linked to one.</div>
+    <% } %>
+  </section>
+
+  <h3 class="sec-title" id="items">Items and their other names · <%= linkedCount %> linked</h3>
+  <section class="card">
+    <div class="list-tools">
+      <input class="field in-search" type="search" data-filter="#itemTable" placeholder="Search items…" aria-label="Search items">
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl" id="itemTable">
+        <thead><tr><th>Item</th><th>Also written as</th><th class="r">Receipt lines</th><th class="r">Own</th></tr></thead>
+        <tbody>
+          <% items.forEach(i => { %>
+            <tr data-text="<%= [i.name].concat(i.aliases.map(a => a.name)).join(' ').toLowerCase() %>">
+              <td><b><%= i.name %></b></td>
+              <td>
+                <% i.aliases.forEach(a => { %>
+                  <span class="alias"><%= a.name %>
+                    <form method="post" action="/itemnames/<%= a.id %>/delete" data-confirm="Stop counting “<%= a.name %>” as <%= i.name %>?"><input type="hidden" name="back" value="/itemnames#items">
+                      <button title="Unlink" aria-label="Unlink <%= a.name %>"><i class="fa-solid fa-xmark"></i></button></form>
+                  </span>
+                <% }) %>
+                <% if (!i.aliases.length) { %><span class="muted">–</span><% } %>
+              </td>
+              <td class="r num"><%= i.lines || '–' %></td>
+              <td class="r num"><%= i.owned || '–' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+</main>
+
+<script>
+(function () {
+  const root = document.getElementById('eq');
+  root.querySelectorAll('[data-filter]').forEach(inp => inp.addEventListener('input', () => {
+    const q = inp.value.trim().toLowerCase();
+    document.querySelectorAll(inp.dataset.filter + ' tbody tr').forEach(tr => { tr.hidden = q && !tr.dataset.text.includes(q); });
+  }));
+  root.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
+})();
+</script>
+
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

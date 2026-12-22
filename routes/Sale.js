@@ -8,7 +8,7 @@ const saleSchema = new mongoose.Schema({
   date: { type: Date, default: Date.now }, 
   gstNumber: { type: String, default: "" },
   items: [{
-    itemName: { type: String, set: nameCase },
+    itemName: { type: String, set: nameCase.itemNameCase },
     quantity: { type: Number },
     price: { type: Number }
   }],

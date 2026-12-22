@@ -8,6 +8,10 @@ router.use(require('./labourRoutes'));
 router.use(require('./cashRoutes'));    // /cash: cash with each person at the counter
 router.use(require('./stockRoutes'));   // /stock: what is in each godown and out on rent
 router.use(require('./savedBillRoutes'));   // /bills: finalised GST bills kept exactly as saved
+router.use(require('./enquiryRoutes'));     // /enquiries: customers who asked but did not take it (not in stock, costly…)
+router.use(require('./buyListRoutes'));     // /tobuy: material to buy, noted when remembered
+router.use(require('./itemNameRoutes'));    // /itemnames: other names of an item count as that item everywhere
+router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: our own costs on a job (subcontractor…), not billed
 const userModel = require('./users');
 const postModel = require('./post');
 const productModel = require('./product');
@@ -2568,7 +2572,8 @@ router.get('/return/:id', async (req, res) => {
       // Rent till date, advance left and how many days it still covers (same rules as the bill)
       const rentSummary = require('./receiptRent').summarise(receiptEdit);
       const godowns = (await require('./stockModels').Godown.find({}).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
-      res.render('receiptedit', { receiptEdit, rentSummary, godowns, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
+      const ourCosts = await require('./receiptCostRoutes').costsFor(receiptEdit._id).catch(() => null);
+      res.render('receiptedit', { receiptEdit, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
@@ -2605,47 +2610,48 @@ router.post('/receipt/:id/site', isLoggedIn, async (req, res) => {
   }
 });
 
-router.get('/seebill/:id', async (req, res) => {
-  try {
-    const receiptId = req.params.id;
-
-    // Use the correct field to query for the existing product
-    const receiptEdit = await ttreceipt.findOne({ _id: receiptId })
+// One receipt with everything the bill needs (print3 and the clear page use the same)
+function loadBillReceipt(id) {
+  return ttreceipt.findById(id)
     .populate('receiptclientname')
-    .populate('receiptclientsitename')
     .populate('additionalcharges')
-    .populate({
-      path: 'scaffoldingitemreceipt',
-      populate: {
-          path: 'onngoing',
-          model: 'returnitem',  // Assuming the model name for returnitem
-      }
-  })
-
-    .populate({
-        path: 'generalitemreceipt',
-        populate: {
-            path: 'onngoing',
-            model: 'returnitem',  // Assuming the model name for returnitem
-        }
-    })
-
+    .populate('receiptclientsitename')
+    .populate({ path: 'scaffoldingitemreceipt', populate: [{ path: 'onngoing', model: 'returnitem' }, { path: 'returnscaffolding', model: 'scaffoldingin' }] })
+    .populate({ path: 'generalitemreceipt', populate: { path: 'onngoing', model: 'returnitem' } })
     .populate('moneyreceipt')
     .populate('generalinreceipt')
-    .populate('farmaitemreceipt');
+    .populate({ path: 'farmaitemreceipt', populate: { path: 'onngoing', model: 'farmain' } });
+}
 
+// Clear receipt (close the account). The rent shown and the amount to settle come from the
+// bill itself (print3 is rendered and its item table and total are reused), so this page can
+// never show a different amount from the bill the customer gets.
+router.get('/seebill/:id', isLoggedIn, async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(String(req.params.id))) return res.status(404).send('Receipt not found');
+    const receiptEdit = await loadBillReceipt(req.params.id);
+    if (!receiptEdit) return res.status(404).send('Receipt not found');
 
+    const billHtml = await new Promise((ok, fail) => res.render('print3', { receiptEdit }, (e, html) => (e ? fail(e) : ok(html))));
+    const t0 = billHtml.indexOf('<!--bill-table-->'), t1 = billHtml.indexOf('<!--/bill-table-->');
+    const table = t0 >= 0 && t1 > t0 ? billHtml.slice(t0 + 17, t1).replace(/<script[\s\S]*?<\/script>/gi, '') : '';
+    const fm = billHtml.match(/<!--bill-final:(-?[\d.]+)-->/);
+    const rent = fm ? Number(fm[1]) : null;
 
-    if (receiptEdit) {
-      res.render('seebill', { receiptEdit }); // Pass the product information as an object
-    } else {
-      // Handle the case where the product with the given ID is not found
-      res.status(404).send('Product not found');
-    }
+    // Security / advance held = money in minus money out on this receipt (same as the bill)
+    let advance = 0;
+    (receiptEdit.moneyreceipt || []).forEach(m => { if (!m) return; if (Number(m.inandout) === 1) advance += Number(m.amount) || 0; else if (Number(m.inandout) === 0) advance -= Number(m.amount) || 0; });
+
+    // What is still with the customer
+    const lines = require('./stockCalc').receiptLines(receiptEdit).filter(l => l.pending > 0);
+    const generalOut = new Set((receiptEdit.generalitemreceipt || []).filter(Boolean).map(g => String(g.itemoutname || '').trim()));
+    const stillOut = lines.map(l => ({ name: l.name, qty: l.pending, general: generalOut.has(l.name) }));
+
+    const ourCosts = await require('./receiptCostRoutes').costsFor(receiptEdit._id).catch(() => null);
+    res.render('seebill', { receiptEdit, table, rent, advance: Math.round(advance * 100) / 100, stillOut, ourCosts });
   } catch (error) {
-    // Handle any potential errors (e.g., database errors)
     console.error(error);
-    res.status(500).send('Internal Server Error');
+    res.status(500).send('Could not open the clear page');
   }
 });
 
@@ -2688,7 +2694,8 @@ res.send(receiptEdit)
       // Rent till date, advance left and how many days it still covers (same rules as the bill)
       const rentSummary = require('./receiptRent').summarise(receiptEdit);
       const godowns = (await require('./stockModels').Godown.find({}).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
-      res.render('receiptedit', { receiptEdit, rentSummary, godowns, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
+      const ourCosts = await require('./receiptCostRoutes').costsFor(receiptEdit._id).catch(() => null);
+      res.render('receiptedit', { receiptEdit, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
@@ -2953,50 +2960,7 @@ router.get('/print2/:id', async (req, res) => {
 });
 router.get('/print3/:id', async (req, res) => {
   try {
-
-    const receiptId = req.params.id;
-
-    const receiptEdit = await ttreceipt.findById(receiptId)
-
-      .populate('receiptclientname')
-
-      .populate('additionalcharges')
-
-      .populate('receiptclientsitename')
-
-      .populate({
-        path: 'scaffoldingitemreceipt',
-        populate: [
-          {
-            path: 'onngoing',
-            model: 'returnitem'
-          },
-          {
-            path: 'returnscaffolding',
-            model: 'scaffoldingin'
-          }
-        ]
-      })
-
-      .populate({
-        path: 'generalitemreceipt',
-        populate: {
-          path: 'onngoing',
-          model: 'returnitem'
-        }
-      })
-
-      .populate('moneyreceipt')
-
-      .populate('generalinreceipt')
-
-      .populate({
-        path: 'farmaitemreceipt',
-        populate: {
-          path: 'onngoing',
-          model: 'farmain'
-        }
-      });
+    const receiptEdit = await loadBillReceipt(req.params.id);
 
     if (!receiptEdit) {
       return res.status(404).send('Product not found');
@@ -7252,17 +7216,20 @@ router.post('/Attachorderno/:id', async (req, res) => {
   const productId = req.params.id;
 
   try {
-      const updatedProduct = await ttreceipt.findByIdAndUpdate(
+      // new: false gives the receipt as it was, so the old order no can be swapped in the advance notes
+      const before = await ttreceipt.findByIdAndUpdate(
           productId,
           updateData,
-          { new: true } 
+          { new: false }
       );
 
-      if (!updatedProduct) {
+      if (!before) {
           return res.status(404).send('Product not found');
       }
-      
-    
+      try {
+        await require('./advanceNote').updateAdvanceNotes(productId, before.Attachorderno, req.body.Attachorderno);
+      } catch (e) { console.error('Advance notes not updated for order no change', e.message); }
+
       res.redirect( `/return/${productId}`);
   } catch (error) {
       console.error(error);
@@ -8524,7 +8491,7 @@ try {
   amount: amount,
   Dateandtimeinandout: req.body.datetimereceipt + 'Z',
   modeofpayment: mode,
-  comment: 'Receipt advance ' + req.body.serialNumber + ' ' + req.body.Name,
+  comment: require('./advanceNote').withOrderNo('Receipt advance ' + req.body.serialNumber + ' ' + req.body.Name, '', req.body.Attachorderno),   // ends with the Attach Order No
   transactionType: 'Rent',
   receipt: receipttt._id
 });

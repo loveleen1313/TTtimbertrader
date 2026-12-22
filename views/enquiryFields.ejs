@@ -1,0 +1,47 @@
+<%# Fields of one missed enquiry, used by the add form and the edit dialog (idp keeps ids apart) %>
+<div class="row">
+  <label class="f">Customer name <input class="field" name="name" maxlength="80" placeholder="Optional"></label>
+  <label class="f">Phone <input class="field" name="phone" type="tel" inputmode="tel" maxlength="15" placeholder="Optional, to call back"></label>
+  <label class="f">Area / site <input class="field" name="site" maxlength="120" placeholder="Optional"></label>
+  <label class="f">When they asked <input class="field" name="at" type="datetime-local" value="<%= nowInput %>"></label>
+</div>
+
+<div class="block">
+  <div class="lbl">What they asked for <small>Pick from the item list or write any name. Rates are optional.</small></div>
+  <div class="items" data-items>
+    <div class="item-row head"><span>Item</span><span>Qty</span><span>Our rate ₹</span><span>Rate they wanted ₹</span><span></span></div>
+  </div>
+  <template data-item-tpl>
+    <div class="item-row">
+      <input class="field it-name" name="itemName[]" list="eqItems" maxlength="80" placeholder="Item, e.g. Petrol Vibrator" aria-label="Item">
+      <input class="field" name="itemQty[]" type="number" min="0" step="any" inputmode="decimal" placeholder="Qty" aria-label="Quantity">
+      <input class="field" name="itemOurRate[]" type="number" min="0" step="any" inputmode="decimal" placeholder="Our rate" aria-label="Our rate">
+      <input class="field" name="itemWantedRate[]" type="number" min="0" step="any" inputmode="decimal" placeholder="They wanted" aria-label="Rate they wanted">
+      <button type="button" class="icon-btn" data-del-item aria-label="Remove this item"><i class="fa-solid fa-trash-can"></i></button>
+    </div>
+  </template>
+  <button type="button" class="btn btn-sm add-item" data-add-item><i class="fa-solid fa-plus"></i>Add another item</button>
+</div>
+
+<div class="block">
+  <div class="lbl">Why they didn't take it <small>Tick all that apply</small></div>
+  <div class="chips">
+    <% REASONS.forEach(r => { %>
+      <label class="chip"><input type="checkbox" name="reasons[]" value="<%= r.key %>"><span><i class="fa-solid <%= r.icon %>"></i><%= r.label %></span></label>
+    <% }) %>
+  </div>
+</div>
+
+<div class="row block" style="grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr);">
+  <label class="f">Note <textarea class="field" name="note" maxlength="500" rows="2" placeholder="What they said, rate another shop gave, when they need it…"></textarea></label>
+  <div class="f" style="display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:500;color:var(--ink-2)">
+    <span id="<%= idp %>-fu">Call back on</span>
+    <div class="follow">
+      <input class="field" type="date" name="followUpOn" aria-labelledby="<%= idp %>-fu">
+      <button type="button" class="quick" data-days="1">Tomorrow</button>
+      <button type="button" class="quick" data-days="3">3 days</button>
+      <button type="button" class="quick" data-days="7">1 week</button>
+      <button type="button" class="quick" data-days="">No call</button>
+    </div>
+  </div>
+</div>

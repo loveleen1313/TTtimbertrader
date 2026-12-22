@@ -1,0 +1,428 @@
+<%- include('nav bar/navbar.ejs') %>
+    <title>Missed enquiries | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+
+<%
+  const inr = n => n == null || !isFinite(n) ? '–' : '₹' + (Math.round(Number(n) * 100) / 100).toLocaleString('en-IN');
+  const qsWith = (o) => { const u = new URLSearchParams(back.split('?')[1] || ''); Object.entries(o).forEach(([k, v]) => v ? u.set(k, v) : u.delete(k)); const s = u.toString(); return '/enquiries' + (s ? '?' + s : ''); };
+  const maxReason = byReason.length ? byReason[0].count : 0;
+  const lostShare = total ? Math.round(counts.lost / total * 100) : 0;
+  const wonShare = total ? Math.round(counts.won / total * 100) : 0;
+  const changeText = (prevCount == null) ? '' : prevCount === 0 ? (total ? 'none in the period before' : '') : (total === prevCount ? 'same as the period before' : (total > prevCount ? '▲ ' : '▼ ') + Math.abs(total - prevCount) + ' vs the period before (' + prevCount + ')');
+  const waLink = p => { const d = String(p || '').replace(/\D/g, ''); const n = d.length === 10 ? '91' + d : d.length === 12 && d.startsWith('91') ? d : ''; return n ? 'https://wa.me/' + n : ''; };
+%>
+
+<link rel="stylesheet" href="/stylesheets/eq-page.css">
+
+<main class="table eq-frame">
+<div class="eq" id="eq">
+
+  <header class="eq-head">
+    <div>
+      <p class="eyebrow">Sales</p>
+      <h1>Missed enquiries</h1>
+      <p class="sub">Customers who asked but didn't take it: item not in stock, price too high, deposit, transport… Note them here in a few seconds, call them back, and see what you're losing and why.</p>
+    </div>
+    <button type="button" class="btn btn-primary" id="jumpAdd"><i class="fa-solid fa-plus"></i>Note a missed enquiry</button>
+  </header>
+
+  <% if (saved) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>Saved.</div><% } %>
+  <% if (typeof addedToBuy !== 'undefined' && addedToBuy) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-cart-plus"></i>Added to the <a href="/tobuy" style="text-decoration:underline">to-buy list</a>.</div><% } %>
+  <% if (message) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><%= message %></div><% } %>
+
+  <!-- ===== Quick add ===== -->
+  <section class="card" id="addCard">
+    <div class="card-head">
+      <h2><i class="fa-solid fa-user-clock"></i>Note a missed enquiry</h2>
+      <span class="hint">Only what they asked for and why are needed. Name and phone help you call back.</span>
+    </div>
+    <form method="post" action="/enquiries" class="eq-form" autocomplete="off" data-enq-form>
+      <input type="hidden" name="back" value="<%= back %>">
+      <%- include('enquiryFields', { idp: 'a', REASONS, todayStr, nowInput }) %>
+      <div class="form-foot">
+        <span class="form-err" data-err role="alert"></span>
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i>Save enquiry</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ===== Follow-ups due ===== -->
+  <% if (due.length) { %>
+    <h3 class="sec-title">Call back today</h3>
+    <section class="card">
+      <div class="card-head">
+        <h2><i class="fa-solid fa-phone"></i><%= due.length %> follow-up<%= due.length === 1 ? '' : 's' %> due</h2>
+        <span class="hint">Open enquiries with a call-back date of today or earlier</span>
+      </div>
+      <div class="due-list">
+        <% due.forEach(d => { const wa = waLink(d.phone); %>
+          <div class="due">
+            <div class="who">
+              <b><%= d.name || d.phone || 'Walk-in customer' %></b>
+              <% if (d.followLate > 0) { %> <span class="tag late"><%= d.followLate %> day<%= d.followLate === 1 ? '' : 's' %> late</span><% } else { %> <span class="tag open">today</span><% } %>
+              <small><%= d.items.map(i => i.name + (i.qty ? ' ×' + i.qty : '')).join(', ') || d.note %> · <%= d.reasons.map(k => reasonLabel[k]).join(', ') %></small>
+            </div>
+            <div class="acts">
+              <% if (d.phone) { %><a class="btn btn-sm" href="tel:<%= d.phone %>"><i class="fa-solid fa-phone"></i><%= d.phone %></a><% } %>
+              <% if (wa) { %><a class="btn btn-sm" href="<%= wa %>" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i>WhatsApp</a><% } %>
+              <form method="post" action="/enquiries/<%= d.id %>/status"><input type="hidden" name="back" value="<%= back %>"><input type="hidden" name="status" value="won"><button class="btn btn-sm btn-good"><i class="fa-solid fa-check"></i>Came back</button></form>
+              <form method="post" action="/enquiries/<%= d.id %>/status"><input type="hidden" name="back" value="<%= back %>"><input type="hidden" name="status" value="lost"><button class="btn btn-sm btn-bad"><i class="fa-solid fa-xmark"></i>Lost</button></form>
+              <button type="button" class="btn btn-sm" data-edit='<%= JSON.stringify(d) %>'><i class="fa-solid fa-pen"></i>Edit</button>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    </section>
+  <% } %>
+
+  <!-- ===== Period ===== -->
+  <h3 class="sec-title">What we're losing</h3>
+  <div class="eq-filters">
+    <nav class="seg" aria-label="Period">
+      <% P.presets.forEach(p => { %>
+        <a href="<%= qsWith({ range: p.key, start: '', end: '' }) %>" class="<%= P.key === p.key ? 'on' : '' %>"><%= p.label %></a>
+      <% }) %>
+    </nav>
+    <form method="get" action="/enquiries">
+      <% if (statusF) { %><input type="hidden" name="status" value="<%= statusF %>"><% } %>
+      <% if (reasonF) { %><input type="hidden" name="reason" value="<%= reasonF %>"><% } %>
+      <input class="field" type="date" name="start" value="<%= P.startStr %>" aria-label="From">
+      <input class="field" type="date" name="end" value="<%= P.endStr %>" aria-label="To">
+      <button class="btn btn-sm">Show</button>
+    </form>
+  </div>
+
+  <div class="grid">
+    <div class="card stat s3">
+      <span class="lb"><i class="fa-solid fa-user-xmark"></i>Missed enquiries</span>
+      <div class="val num"><%= total %></div>
+      <small><%= P.label %><%= changeText ? ' · ' + changeText : '' %></small>
+    </div>
+    <div class="card stat s3">
+      <span class="lb"><i class="fa-solid fa-hourglass-half"></i>Still open</span>
+      <div class="val num"><%= counts.open %></div>
+      <small>can still be won with a call</small>
+    </div>
+    <div class="card stat s3">
+      <span class="lb"><i class="fa-solid fa-rotate-left"></i>Came back later</span>
+      <div class="val num"><%= counts.won %></div>
+      <small><%= total ? wonShare + '% of the enquiries' : 'none yet' %></small>
+    </div>
+    <div class="card stat s3">
+      <span class="lb"><i class="fa-solid fa-door-open"></i>Lost for good</span>
+      <div class="val num"><%= counts.lost %></div>
+      <small><%= total ? lostShare + '% of the enquiries' : 'none yet' %></small>
+    </div>
+
+    <!-- Reasons -->
+    <section class="card s5">
+      <div class="card-head">
+        <h2><i class="fa-solid fa-chart-bar"></i>Why customers didn't take it</h2>
+        <span class="hint">One enquiry can have more than one reason. Click to see them.</span>
+      </div>
+      <% if (byReason.length) { %>
+        <div class="bars">
+          <% byReason.forEach(r => { %>
+            <a class="bar-row <%= reasonF === r.key ? 'on' : '' %>" href="<%= qsWith({ reason: reasonF === r.key ? '' : r.key }) %>#list" title="<%= r.label %>: <%= r.count %> of <%= total %>">
+              <span class="name"><i class="fa-solid <%= r.icon %>"></i><%= r.label %></span>
+              <span class="bar-track"><span class="bar-fill" style="display:block;width:<%= Math.max(2, r.count / maxReason * 100) %>%"></span></span>
+              <span class="cnt num"><b><%= r.count %></b> · <%= Math.round(r.count / total * 100) %>%</span>
+            </a>
+          <% }) %>
+        </div>
+      <% } else { %>
+        <div class="empty"><i class="fa-regular fa-face-smile"></i>No missed enquiries in this period.</div>
+      <% } %>
+    </section>
+
+    <!-- Items we didn't have -->
+    <section class="card s7">
+      <div class="card-head">
+        <h2><i class="fa-solid fa-box-open"></i>Asked for, but we didn't have enough</h2>
+        <span class="hint">From "Item not available" and "Not enough quantity". Worth buying more?</span>
+      </div>
+      <% if (shortItems.length) { %>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Item</th><th class="r">Times asked</th><th class="r">Qty asked (total)</th><th class="r">We own</th><th>Last asked</th><th></th></tr></thead>
+            <tbody>
+              <% shortItems.forEach(s => { %>
+                <tr>
+                  <td><b><%= s.name %></b><% if (!s.inList) { %> <span class="tag">not in item list</span><% } %></td>
+                  <td class="r num"><%= s.times %></td>
+                  <td class="r num"><%= s.qty || '–' %></td>
+                  <td class="r num"><%= s.inList ? s.owned : '–' %><% if (s.inList && s.working !== s.owned) { %> <span class="muted">(<%= s.working %> working)</span><% } %></td>
+                  <td class="muted"><%= s.last ? new Date(s.last).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) : '' %></td>
+                  <td class="r">
+                    <% if (s.onBuyList) { %>
+                      <a class="tag won" href="/tobuy" title="Already on the to-buy list"><i class="fa-solid fa-cart-shopping"></i>On buy list</a>
+                    <% } else { %>
+                      <form method="post" action="/tobuy" style="margin:0">
+                        <input type="hidden" name="back" value="<%= back %>">
+                        <input type="hidden" name="name" value="<%= s.name %>">
+                        <input type="hidden" name="note" value="Customers asked <%= s.times %> time<%= s.times === 1 ? '' : 's' %> (missed enquiries)">
+                        <button class="btn btn-sm" title="Add to the to-buy list"><i class="fa-solid fa-cart-plus"></i>Add to buy list</button>
+                      </form>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <div class="empty"><i class="fa-solid fa-boxes-stacked"></i>No one was turned away for stock in this period.</div>
+      <% } %>
+    </section>
+
+    <!-- Costly -->
+    <section class="card s12">
+      <div class="card-head">
+        <h2><i class="fa-solid fa-indian-rupee-sign"></i>Customers found these costly</h2>
+        <span class="hint">From "Price too high". Our rate is what we told them (or the item list rate when not written).</span>
+      </div>
+      <% if (costlyItems.length) { %>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Item</th><th class="r">Times</th><th class="r">Our rate</th><th class="r">They wanted</th><th class="r">Difference</th></tr></thead>
+            <tbody>
+              <% costlyItems.forEach(c => { %>
+                <tr>
+                  <td><b><%= c.name %></b></td>
+                  <td class="r num"><%= c.times %></td>
+                  <td class="r num"><%= inr(c.our) %><% if (c.ourFromList) { %> <span class="muted" title="From the item list">(list)</span><% } %></td>
+                  <td class="r num"><%= inr(c.wanted) %></td>
+                  <td class="r num"><%= c.gap == null ? '–' : (c.gap > 0 ? Math.round(c.gap) + '% lower' : c.gap < 0 ? Math.round(-c.gap) + '% higher' : 'same') %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <div class="empty"><i class="fa-solid fa-tags"></i>No one said "too costly" in this period.</div>
+      <% } %>
+    </section>
+  </div>
+
+  <!-- ===== The list ===== -->
+  <h3 class="sec-title" id="list">All enquiries</h3>
+  <section class="card">
+    <div class="list-tools">
+      <nav class="seg" aria-label="Status">
+        <a href="<%= qsWith({ status: '' }) %>#list" class="<%= !statusF ? 'on' : '' %>">All <span class="muted num"><%= total %></span></a>
+        <% STATUSES.forEach(s => { %>
+          <a href="<%= qsWith({ status: s.key }) %>#list" class="<%= statusF === s.key ? 'on' : '' %>"><%= s.label %> <span class="muted num"><%= counts[s.key] %></span></a>
+        <% }) %>
+      </nav>
+      <% if (reasonF) { %>
+        <a class="tag open" href="<%= qsWith({ reason: '' }) %>#list" title="Remove this filter"><%= reasonLabel[reasonF] %> <i class="fa-solid fa-xmark"></i></a>
+      <% } %>
+      <input class="field" type="search" id="listSearch" placeholder="Search name, phone, item, note…" aria-label="Search the list" style="margin-left:auto">
+    </div>
+
+    <% if (rows.length) { %>
+      <div id="enqList">
+        <% rows.forEach(r => { const wa = waLink(r.phone); %>
+          <article class="enq" data-text="<%= [r.name, r.phone, r.site, r.note, r.items.map(i => i.name).join(' '), r.reasons.map(k => reasonLabel[k]).join(' ')].join(' ').toLowerCase() %>">
+            <div class="when"><%= r.atText.split(', ')[0] %><small><%= r.atText.split(', ')[1] %></small></div>
+            <div class="cust">
+              <b><%= r.name || (r.phone ? 'No name' : 'Walk-in customer') %></b>
+              <span class="ph">
+                <% if (r.phone) { %><a href="tel:<%= r.phone %>"><i class="fa-solid fa-phone" style="font-size:11px"></i> <%= r.phone %></a><% } %>
+                <% if (wa) { %><a href="<%= wa %>" target="_blank" rel="noopener" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a><% } %>
+                <% if (r.known) { %><span class="tag known" title="This phone is already on a client">old customer</span><% } %>
+              </span>
+              <% if (r.site) { %><small><i class="fa-solid fa-location-dot"></i> <%= r.site %></small><% } %>
+            </div>
+            <div class="its">
+              <% if (r.items.length) { r.items.forEach(i => { %>
+                <span><%= i.name %><%= i.qty ? ' × ' + i.qty : '' %><% if (i.ourRate || i.wantedRate) { %> <span class="rate">· ours <%= inr(i.ourRate) %><%= i.wantedRate ? ', wants ' + inr(i.wantedRate) : '' %></span><% } %></span>
+              <% }) } else { %><span class="muted">No item written</span><% } %>
+            </div>
+            <div class="why">
+              <div class="tags"><% r.reasons.forEach(k => { %><span class="tag"><%= reasonLabel[k] %></span><% }) %></div>
+              <% if (r.note) { %><div class="note"><%= r.note %></div><% } %>
+            </div>
+            <div class="side">
+              <div class="meta">
+                <span class="tag <%= r.status %>"><%= statusLabel[r.status] %></span>
+                <% if (r.status === 'open' && r.followText) { %><span class="tag <%= r.followLate > 0 ? 'late' : '' %>"><i class="fa-regular fa-bell"></i><%= r.followText %></span><% } %>
+              </div>
+              <% if (r.by) { %><span class="by">by <%= r.by %></span><% } %>
+              <div class="acts">
+                <% STATUSES.filter(s => s.key !== r.status).forEach(s => { %>
+                  <form method="post" action="/enquiries/<%= r.id %>/status"><input type="hidden" name="back" value="<%= back %>#list"><input type="hidden" name="status" value="<%= s.key %>">
+                    <button class="btn btn-sm <%= s.key === 'won' ? 'btn-good' : s.key === 'lost' ? 'btn-bad' : '' %>" title="Mark as <%= s.label %>"><i class="fa-solid <%= s.key === 'won' ? 'fa-check' : s.key === 'lost' ? 'fa-xmark' : 'fa-rotate-left' %>"></i><%= s.key === 'open' ? 'Reopen' : s.label %></button></form>
+                <% }) %>
+                <button type="button" class="btn btn-sm" data-edit='<%= JSON.stringify(r) %>' title="Edit"><i class="fa-solid fa-pen"></i><span class="sr">Edit</span></button>
+                <% if (r.mine) { %>
+                  <form method="post" action="/enquiries/<%= r.id %>/delete" data-confirm="Delete this enquiry?"><input type="hidden" name="back" value="<%= back %>#list">
+                    <button class="btn btn-sm btn-bad" title="Delete"><i class="fa-solid fa-trash"></i></button></form>
+                <% } %>
+              </div>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+      <div class="empty" id="noMatch" hidden><i class="fa-solid fa-magnifying-glass"></i>Nothing matches your search.</div>
+    <% } else { %>
+      <div class="empty"><i class="fa-regular fa-clipboard"></i><%= total ? 'No enquiries match these filters.' : 'Nothing noted in this period yet. When a customer leaves without renting, note it above.' %></div>
+    <% } %>
+  </section>
+
+  <!-- ===== Edit dialog ===== -->
+  <dialog class="eq-dlg" id="editDlg">
+    <div class="card">
+      <div class="card-head">
+        <h2><i class="fa-solid fa-pen"></i>Edit enquiry</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form method="post" class="eq-form" autocomplete="off" data-enq-form id="editForm">
+        <input type="hidden" name="back" value="<%= back %>#list">
+        <%- include('enquiryFields', { idp: 'e', REASONS, todayStr, nowInput }) %>
+        <div class="form-foot">
+          <span class="form-err" data-err role="alert"></span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i>Save changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <datalist id="eqItems">
+    <% products.forEach(p => { %><option value="<%= p.name %>"><% }) %>
+  </datalist>
+</div>
+</main>
+
+
+<script>
+(function () {
+  const root = document.getElementById('eq');
+  const RATES = <%- JSON.stringify(Object.fromEntries(products.map(p => [p.name.toLowerCase(), p.rate]))).replace(/</g, '\\u003c') %>;
+  const pad = n => String(n).padStart(2, '0');
+  const dayStr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+
+  // ---- item rows ----
+  function wireRow(row) {
+    const name = row.querySelector('[name="itemName[]"]');
+    const our = row.querySelector('[name="itemOurRate[]"]');
+    name.addEventListener('change', () => {
+      const r = RATES[name.value.trim().toLowerCase()];
+      if (r && !our.value) our.value = r;          // fill our list rate when empty
+    });
+    row.querySelector('[data-del-item]').addEventListener('click', () => {
+      const box = row.parentElement;
+      if (box.querySelectorAll('.item-row:not(.head)').length > 1) row.remove();
+      else row.querySelectorAll('input').forEach(i => { i.value = ''; });
+    });
+  }
+  function addRow(form, data) {
+    const box = form.querySelector('[data-items]');
+    const tpl = form.querySelector('template[data-item-tpl]');
+    const row = tpl.content.firstElementChild.cloneNode(true);
+    if (data) {
+      row.querySelector('[name="itemName[]"]').value = data.name || '';
+      row.querySelector('[name="itemQty[]"]').value = data.qty == null ? '' : data.qty;
+      row.querySelector('[name="itemOurRate[]"]').value = data.ourRate == null ? '' : data.ourRate;
+      row.querySelector('[name="itemWantedRate[]"]').value = data.wantedRate == null ? '' : data.wantedRate;
+    }
+    box.appendChild(row);
+    wireRow(row);
+    return row;
+  }
+
+  // ---- follow-up quick chips ----
+  function wireFollow(form) {
+    const input = form.querySelector('[name=followUpOn]');
+    const chips = form.querySelectorAll('[data-days]');
+    const mark = () => chips.forEach(c => {
+      const d = c.dataset.days;
+      const want = d === '' ? '' : (() => { const x = new Date(); x.setDate(x.getDate() + Number(d)); return dayStr(x); })();
+      c.classList.toggle('on', input.value === want);
+    });
+    chips.forEach(c => c.addEventListener('click', () => {
+      if (c.dataset.days === '') input.value = '';
+      else { const x = new Date(); x.setDate(x.getDate() + Number(c.dataset.days)); input.value = dayStr(x); }
+      mark();
+    }));
+    input.addEventListener('change', mark);
+    mark();
+    return mark;
+  }
+
+  // ---- check before sending ----
+  function wireCheck(form) {
+    const err = form.querySelector('[data-err]');
+    form.addEventListener('submit', e => {
+      const v = n => (form.querySelector('[name="' + n + '"]') || {}).value || '';
+      const items = [...form.querySelectorAll('[name="itemName[]"]')].some(i => i.value.trim());
+      const reasons = form.querySelectorAll('[name="reasons[]"]:checked').length;
+      let msg = '';
+      if (!items && !v('note').trim()) msg = 'Write what they asked for.';
+      else if (!reasons) msg = 'Tick why they didn’t take it.';
+      if (msg) { e.preventDefault(); err.textContent = msg; return; }
+      err.textContent = '';
+      const b = form.querySelector('[type=submit]'); b.disabled = true;
+    });
+  }
+
+  const forms = root.querySelectorAll('[data-enq-form]');
+  const marks = new Map();
+  forms.forEach(form => {
+    addRow(form);
+    form.querySelector('[data-add-item]').addEventListener('click', () => addRow(form).querySelector('input').focus());
+    marks.set(form, wireFollow(form));
+    wireCheck(form);
+  });
+
+  // ---- jump to the add form ----
+  document.getElementById('jumpAdd').addEventListener('click', () => {
+    const c = document.getElementById('addCard');
+    c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => c.querySelector('[name=name]').focus(), 300);
+  });
+
+  // ---- edit ----
+  const dlg = document.getElementById('editDlg');
+  const ef = document.getElementById('editForm');
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-edit]');
+    if (!b) return;
+    let d; try { d = JSON.parse(b.dataset.edit); } catch (x) { return; }
+    ef.action = '/enquiries/' + d.id;
+    ['name', 'phone', 'site', 'note', 'followUpOn'].forEach(k => { ef.querySelector('[name=' + k + ']').value = d[k] || ''; });
+    ef.querySelector('[name=at]').value = d.atInput || '';
+    ef.querySelectorAll('[name="reasons[]"]').forEach(c => { c.checked = (d.reasons || []).includes(c.value); });
+    ef.querySelector('[data-items]').querySelectorAll('.item-row:not(.head)').forEach(r => r.remove());
+    (d.items && d.items.length ? d.items : [null]).forEach(it => addRow(ef, it));
+    ef.querySelector('[data-err]').textContent = '';
+    ef.querySelector('[type=submit]').disabled = false;
+    marks.get(ef)();
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  });
+  dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => dlg.close()));
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+
+  // ---- confirm delete ----
+  root.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
+
+  // ---- search the list ----
+  const s = document.getElementById('listSearch');
+  const none = document.getElementById('noMatch');
+  if (s) s.addEventListener('input', () => {
+    const q = s.value.trim().toLowerCase();
+    let shown = 0;
+    root.querySelectorAll('#enqList .enq').forEach(a => { const ok = !q || a.dataset.text.includes(q); a.hidden = !ok; if (ok) shown++; });
+    if (none) none.hidden = shown > 0;
+  });
+})();
+</script>
+
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

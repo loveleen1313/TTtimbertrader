@@ -83,6 +83,7 @@ async function openReceipts(extra) {
 
 async function loadGrid() {
   const [godowns, items, moves, receipts] = await Promise.all([godownList(), Item.find({}).select('itemName alertQuantity unit').lean(), StockMove.find({}).lean(), openReceipts()]);
+  moves.forEach(m => { m.key = Calc.canon(m.key); });   // entries saved under another name of the item count for the item
   return { godowns, items, moves, receipts, ...Calc.grid({ godowns, items, moves, receipts }) };
 }
 

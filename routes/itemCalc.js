@@ -361,6 +361,9 @@ function load() {
   if (cache) { pending.catch(e => console.error('itemCalc refresh failed:', e.message)); return Promise.resolve(cache); }
   return pending;
 }
+// Item names were linked or unlinked: work it out again on the next visit (the old result is
+// still shown while the new one is being built)
+function forget() { if (cache) cache.builtAt = 0; }
 // Get it ready shortly after the server starts, so the first visitor does not wait
 function warm(delayMs) {
   setTimeout(() => load().catch(e => console.error('itemCalc warm-up failed:', e.message)), delayMs || 5000).unref();
@@ -401,4 +404,4 @@ function rentReceivedByMonth(D, months) {
   return { got, back, net: got.map((g, i) => g - back[i]) };
 }
 
-module.exports = { load, warm, build, summary, history, rentReceivedByMonth, rentBetween, futureDaily, dayOf, strDay, dayStr };
+module.exports = { load, warm, forget, build, summary, history, rentReceivedByMonth, rentBetween, futureDaily, dayOf, strDay, dayStr };

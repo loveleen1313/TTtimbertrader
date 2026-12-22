@@ -4715,8 +4715,9 @@ function scrollTobuy() {
                                         <tr>
                                             <td><%= serialNumberr++ %></td>
                                             <td class="date-column">
-                                              <%= new Date(item.Dateandtimedaybook).toLocaleString('en-GB', { 
-                                                    weekday: 'short', 
+                                              <%= new Date(item.Dateandtimedaybook).toLocaleString('en-GB', {
+                                                    timeZone: 'Asia/Kolkata',   /* saved as real time; the server runs on UTC */
+                                                    weekday: 'short',
                                                     year: 'numeric', 
                                                     month: 'short', 
                                                     day: '2-digit', 

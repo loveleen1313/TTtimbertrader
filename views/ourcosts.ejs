@@ -1,0 +1,99 @@
+<%- include('nav bar/navbar.ejs') %>
+    <title>Our costs | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+<% const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); %>
+<style>
+  .oc-month { display: flex; align-items: center; gap: 8px; }
+  .oc-month b { min-width: 130px; text-align: center; }
+  .eq table.tbl td form { display: flex; gap: 6px; margin: 0; justify-content: flex-end; }
+  .eq table.tbl td form select { height: 30px; width: auto; }
+  .chips-sum { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+</style>
+
+<main class="table eq-frame">
+<div class="eq" id="eq">
+  <header class="eq-head">
+    <div>
+      <p class="eyebrow">Receipts</p>
+      <h1>Our costs</h1>
+      <p class="sub">Money we spend on jobs that customers don't pay: subcontractors, transport, our labour. Add them from each receipt's page (Order information → Our costs).</p>
+    </div>
+  </header>
+  <% if (message) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><%= message %></div><% } %>
+
+  <h3 class="sec-title">Still to pay · <%= inr(dueTotal) %></h3>
+  <section class="card">
+    <% if (due.length) { %>
+      <div class="chips-sum"><% byPerson.forEach(([n, a]) => { %><span class="tag late"><%= n %> · <%= inr(a) %></span><% }) %></div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Day</th><th>Receipt</th><th>For</th><th>Paid to</th><th class="r">Amount</th><th></th></tr></thead>
+          <tbody>
+            <% due.forEach(c => { %>
+              <tr>
+                <td class="muted"><%= c.dayText %></td>
+                <td><% if (c.receiptId) { %><a href="/receipt/<%= c.receiptId %>/costs" style="text-decoration:underline"><%= c.label %></a><% } %></td>
+                <td><%= (kindOf[c.kind] || kindOf.other).label %><% if (c.note) { %><br><small class="muted"><%= c.note %></small><% } %></td>
+                <td><%= c.paidTo || '–' %></td>
+                <td class="r num"><b><%= inr(c.amount) %></b></td>
+                <td class="r">
+                  <form method="post" action="/receiptcost/<%= c.id %>/pay" data-confirm="Pay <%= inr(c.amount) %><%= c.paidTo ? ' to ' + c.paidTo : '' %> now? A money-out entry will be added.">
+                    <input type="hidden" name="back" value="/ourcosts">
+                    <select class="field" name="mode" aria-label="Paid by"><option value="cash">Cash</option><option value="paytm">Paytm</option></select>
+                    <button class="btn btn-sm btn-good"><i class="fa-solid fa-check"></i>Paid</button>
+                  </form>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <div class="empty"><i class="fa-solid fa-circle-check"></i>Nothing to pay.</div>
+    <% } %>
+  </section>
+
+  <h3 class="sec-title">Costs by month</h3>
+  <section class="card">
+    <div class="card-head">
+      <div class="oc-month">
+        <a class="btn btn-sm" href="/ourcosts?month=<%= prev %>" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></a>
+        <b><%= monthText %></b>
+        <% if (!isThisMonth) { %><a class="btn btn-sm" href="/ourcosts?month=<%= next %>" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></a><% } %>
+      </div>
+      <span class="hint">Total <b class="num" style="color:var(--ink)"><%= inr(monthTotal) %></b></span>
+    </div>
+    <% if (byKind.length) { %><div class="chips-sum"><% byKind.forEach(k => { %><span class="tag"><i class="fa-solid <%= k.icon %>"></i><%= k.label %> · <%= inr(k.amount) %></span><% }) %></div><% } %>
+    <% if (rows.length) { %>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Day</th><th>Receipt</th><th>For</th><th>Paid to</th><th class="r">Amount</th><th>Status</th></tr></thead>
+          <tbody>
+            <% rows.forEach(c => { %>
+              <tr>
+                <td class="muted"><%= c.dayText %></td>
+                <td><% if (c.receiptId) { %><a href="/receipt/<%= c.receiptId %>/costs" style="text-decoration:underline"><%= c.label %></a><% } %></td>
+                <td><%= (kindOf[c.kind] || kindOf.other).label %><% if (c.note) { %><br><small class="muted"><%= c.note %></small><% } %></td>
+                <td><%= c.paidTo || '–' %></td>
+                <td class="r num"><%= inr(c.amount) %></td>
+                <td><span class="tag <%= c.status === 'due' ? 'late' : c.status === 'paid' ? 'won' : '' %>"><%= c.status === 'due' ? 'To pay' : c.status === 'paid' ? 'Paid' : 'In money entries' %></span></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <div class="empty"><i class="fa-solid fa-helmet-safety"></i>No costs in <%= monthText %>.</div>
+    <% } %>
+  </section>
+</div>
+</main>
+<script>
+document.querySelectorAll('form[data-confirm]').forEach(x => x.addEventListener('submit', e => { if (!confirm(x.dataset.confirm)) e.preventDefault(); }));
+</script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

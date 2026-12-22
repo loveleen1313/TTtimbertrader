@@ -1,0 +1,165 @@
+<%- include('nav bar/navbar.ejs') %>
+    <title>Our costs <%= receipt.receiptChallannumber %> | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+<%
+  const inr = n => (n < 0 ? '−' : '') + '₹' + Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-IN');
+  const billed = rent ? rent.due : 0;
+  const earned = billed - costs.total;
+  const back = '/receipt/' + receipt._id + '/costs';
+%>
+<style>
+  .rc-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .rc-sum .stat .val { font-size: 26px; }
+  .rc-form { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, .8fr); gap: 12px; align-items: end; }
+  .rc-form label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 500; color: var(--ink-2); min-width: 0; }
+  .rc-form .wide { grid-column: 1 / -1; }
+  .pick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pick label { position: relative; }
+  .pick input { position: absolute; opacity: 0; pointer-events: none; }
+  .pick span { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--surface); font-size: 13px; }
+  .pick span small { color: var(--ink-3); }
+  .pick input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .rc-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 110px auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--border); }
+  .rc-row:first-child { border-top: 0; }
+  .rc-row .what b { font-weight: 600; }
+  .rc-row .what small { display: block; color: var(--ink-3); font-size: 12px; }
+  .rc-row .amt { text-align: right; font-weight: 600; font-size: 15px; }
+  .rc-row .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .rc-row .acts form { display: flex; gap: 6px; margin: 0; }
+  .rc-row .acts select { height: 30px; width: auto; }
+  @media (max-width: 900px) { .rc-form { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 768px) {
+    .rc-sum { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .rc-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .rc-row .day { grid-column: 1 / -1; font-size: 12px; }
+    .rc-row .acts { grid-column: 1 / -1; justify-content: flex-start; }
+  }
+</style>
+
+<main class="table eq-frame">
+<div class="eq" id="eq">
+  <header class="eq-head">
+    <div>
+      <p class="eyebrow">Our costs · not on the bill</p>
+      <h1><%= label %></h1>
+      <p class="sub">Money we spend on this job that the customer doesn't pay, like a subcontractor who fits the scaffolding or transport we bear. The customer's bill and security are not changed.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn" href="/return/<%= receipt._id %>"><i class="fa-solid fa-arrow-left"></i>Back to receipt</a>
+      <a class="btn" href="/ourcosts"><i class="fa-solid fa-list"></i>All our costs</a>
+    </div>
+  </header>
+
+  <% if (saved) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>Saved.</div><% } %>
+  <% if (message) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><%= message %></div><% } %>
+
+  <div class="rc-sum">
+    <div class="card stat">
+      <span class="lb"><i class="fa-solid fa-receipt"></i>Customer pays (rent + charges till today)</span>
+      <div class="val num"><%= inr(billed) %></div>
+      <small>same as the bill</small>
+    </div>
+    <div class="card stat">
+      <span class="lb"><i class="fa-solid fa-helmet-safety"></i>Our costs</span>
+      <div class="val num"><%= inr(costs.total) %></div>
+      <small><%= costs.due ? inr(costs.due) + ' still to pay' : (costs.list.length ? 'all paid' : 'none yet') %></small>
+    </div>
+    <div class="card stat">
+      <span class="lb"><i class="fa-solid fa-scale-balanced"></i>Earned after our costs</span>
+      <div class="val num" style="color:<%= earned < 0 ? 'var(--bad)' : 'var(--good)' %>"><%= inr(earned) %></div>
+      <small>customer pays − our costs</small>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="card-head"><h2><i class="fa-solid fa-plus"></i>Add a cost</h2></div>
+    <form method="post" action="/receipt/<%= receipt._id %>/costs" class="rc-form" autocomplete="off" id="costForm">
+      <input type="hidden" name="back" value="<%= back %>">
+      <div class="wide">
+        <div style="font-size:12px;font-weight:500;color:var(--ink-2);margin-bottom:6px">What for</div>
+        <div class="pick">
+          <% KINDS.forEach((k, i) => { %>
+            <label><input type="radio" name="kind" value="<%= k.key %>" <%= i === 0 ? 'checked' : '' %>><span><i class="fa-solid <%= k.icon %>"></i><%= k.label %></span></label>
+          <% }) %>
+        </div>
+      </div>
+      <label class="f">Paid to <input class="field" name="paidTo" list="rcNames" maxlength="80" placeholder="Subcontractor / person"></label>
+      <label class="f">Note <input class="field" name="note" maxlength="300" placeholder="e.g. fitting 2 towers, 3 workers"></label>
+      <label class="f">Amount ₹ <input class="field num" name="amount" type="number" min="1" step="any" inputmode="decimal" required></label>
+      <label class="f">Day <input class="field" name="day" type="date" value="<%= todayStr %>"></label>
+      <div class="wide">
+        <div style="font-size:12px;font-weight:500;color:var(--ink-2);margin-bottom:6px">Payment</div>
+        <div class="pick">
+          <label><input type="radio" name="status" value="paid" checked><span><i class="fa-solid fa-money-bill-wave"></i>Paid now <small>adds money out</small></span></label>
+          <label><input type="radio" name="status" value="due"><span><i class="fa-regular fa-clock"></i>To pay later</span></label>
+          <label><input type="radio" name="status" value="outside"><span><i class="fa-solid fa-link-slash"></i>Already in money entries <small>no new entry</small></span></label>
+        </div>
+      </div>
+      <div class="wide" id="modeBox">
+        <div class="pick">
+          <label><input type="radio" name="mode" value="cash" checked><span>Cash</span></label>
+          <label><input type="radio" name="mode" value="paytm"><span>Paytm / UPI</span></label>
+        </div>
+      </div>
+      <div class="wide" style="display:flex;justify-content:flex-end">
+        <button class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i>Save cost</button>
+      </div>
+    </form>
+    <datalist id="rcNames"><% paidToNames.forEach(n => { %><option value="<%= n %>"><% }) %></datalist>
+  </section>
+
+  <h3 class="sec-title">Costs on this receipt · <%= rows.length %></h3>
+  <section class="card">
+    <% if (rows.length) { %>
+      <% rows.forEach(c => { %>
+        <div class="rc-row">
+          <span class="day muted"><%= c.dayText %></span>
+          <div class="what">
+            <b><%= (kindOf[c.kind] || kindOf.other).label %></b><%= c.paidTo ? ' · ' + c.paidTo : '' %>
+            <small><%= c.note %><%= c.note && c.byName ? ' · ' : '' %><%= c.byName ? 'by ' + c.byName : '' %></small>
+          </div>
+          <span class="amt num"><%= inr(c.amount) %></span>
+          <div class="acts">
+            <% if (c.status === 'paid') { %><span class="tag won">Paid<%= c.mode ? ' · ' + (c.mode === 'paytm' ? 'Paytm' : 'Cash') : '' %></span>
+            <% } else if (c.status === 'outside') { %><span class="tag">In money entries</span>
+            <% } else { %>
+              <span class="tag late">To pay</span>
+              <form method="post" action="/receiptcost/<%= c.id %>/pay" data-confirm="Pay <%= inr(c.amount) %><%= c.paidTo ? ' to ' + c.paidTo : '' %> now? A money-out entry will be added.">
+                <input type="hidden" name="back" value="<%= back %>">
+                <select class="field" name="mode" aria-label="Paid by"><option value="cash">Cash</option><option value="paytm">Paytm</option></select>
+                <button class="btn btn-sm btn-good"><i class="fa-solid fa-check"></i>Paid</button>
+              </form>
+            <% } %>
+            <% if (c.mine) { %>
+              <form method="post" action="/receiptcost/<%= c.id %>/delete" data-confirm="Delete this cost?<%= c.money ? ' Its money-out entry will be removed too.' : '' %>">
+                <input type="hidden" name="back" value="<%= back %>">
+                <button class="btn btn-sm btn-bad" title="Delete"><i class="fa-solid fa-trash"></i><span class="sr">Delete</span></button>
+              </form>
+            <% } %>
+          </div>
+        </div>
+      <% }) %>
+    <% } else { %>
+      <div class="empty"><i class="fa-solid fa-helmet-safety"></i>No costs on this receipt yet.</div>
+    <% } %>
+  </section>
+</div>
+</main>
+
+<script>
+(function () {
+  const f = document.getElementById('costForm'), box = document.getElementById('modeBox');
+  const sync = () => { box.hidden = f.querySelector('[name=status]:checked').value !== 'paid'; };
+  f.querySelectorAll('[name=status]').forEach(r => r.addEventListener('change', sync)); sync();
+  f.addEventListener('submit', () => setTimeout(() => { f.querySelector('button.btn-primary').disabled = true; }, 0));
+  document.querySelectorAll('form[data-confirm]').forEach(x => x.addEventListener('submit', e => { if (!confirm(x.dataset.confirm)) e.preventDefault(); }));
+})();
+</script>
+
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

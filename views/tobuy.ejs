@@ -1,0 +1,190 @@
+<%- include('nav bar/navbar.ejs') %>
+    <title>To buy | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+<style>
+  .tb-add { display: grid; grid-template-columns: minmax(0, 2fr) 110px minmax(0, 2fr) auto auto; gap: 10px; align-items: end; }
+  .tb-add label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 500; color: var(--ink-2); min-width: 0; }
+  .tb-urgent { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; cursor: pointer; font-size: 13px; background: var(--surface); white-space: nowrap; }
+  .tb-urgent input { accent-color: var(--bad); width: 16px; height: 16px; margin: 0; }
+  .tb-list { display: flex; flex-direction: column; }
+  .tb { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
+  .tb:first-child { border-top: 0; padding-top: 4px; }
+  .tb .tick { margin: 0; }
+  .tb .tick button { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--axis, #c2c7d0); background: var(--surface); cursor: pointer; display: grid; place-items: center; color: transparent; font-size: 13px; }
+  .tb .tick button:hover { border-color: var(--good); color: var(--good); }
+  .tb.done .tick button { background: var(--good); border-color: var(--good); color: #fff; }
+  .tb .what { min-width: 0; }
+  .tb .what b { font-weight: 600; font-size: 14.5px; }
+  .tb .what .qty { font-weight: 600; color: var(--accent); margin-left: 6px; }
+  .tb .what .facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+  .tb .what .note { margin-top: 5px; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+  .tb .what .meta { margin-top: 4px; color: var(--ink-3); font-size: 11.5px; }
+  .tb.done .what b { text-decoration: line-through; color: var(--ink-2); }
+  .tb .acts { display: flex; gap: 4px; }
+  .tb .acts form { margin: 0; }
+  .tag.urgent { background: var(--bad-soft); color: var(--bad); }
+  .sugg { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sugg form { margin: 0; }
+  .sugg button { display: inline-flex; gap: 8px; align-items: center; padding: 7px 12px; border-radius: 999px; border: 1px dashed var(--border); background: var(--surface); cursor: pointer; font-size: 13px; color: var(--ink); }
+  .sugg button:hover { border-style: solid; border-color: var(--accent); color: var(--accent); }
+  .sugg button small { color: var(--ink-3); }
+  .eq-dlg .card { padding: 20px; }
+  .dlg-grid { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; }
+  .dlg-grid label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+  @media (max-width: 900px) {
+    .tb-add { grid-template-columns: minmax(0, 1fr) 110px; }
+    .tb-add .tb-note { grid-column: 1 / -1; }
+  }
+  @media (max-width: 768px) {
+    .tb { grid-template-columns: 36px minmax(0, 1fr); }
+    .tb .acts { grid-column: 2; }
+  }
+</style>
+
+<main class="table eq-frame">
+<div class="eq" id="eq">
+  <header class="eq-head">
+    <div>
+      <p class="eyebrow">Purchase</p>
+      <h1>To buy</h1>
+      <p class="sub">Note material we need to buy as soon as you remember it. Writing the same item again adds to its line. Tick it when it's bought.</p>
+    </div>
+    <a class="btn" href="/enquiries"><i class="fa-solid fa-user-xmark"></i>Missed enquiries</a>
+  </header>
+
+  <% if (saved === '1') { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>Saved.</div><% } %>
+  <% if (saved === 'added') { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>It was already on the list, so it was added to that line.</div><% } %>
+  <% if (message) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><%= message %></div><% } %>
+
+  <section class="card">
+    <form method="post" action="/tobuy" class="tb-add" autocomplete="off">
+      <input type="hidden" name="back" value="/tobuy">
+      <label class="f">What to buy <input class="field" name="name" list="tbItems" maxlength="80" required placeholder="e.g. Petrol Vibrator" autofocus data-item-name></label>
+      <label class="f">Qty <input class="field" name="qty" type="number" min="0" step="any" inputmode="decimal" placeholder="Optional"></label>
+      <label class="f tb-note">Note <input class="field" name="note" maxlength="300" placeholder="Size, shop, price, why…"></label>
+      <label class="tb-urgent"><input type="checkbox" name="urgent">Urgent</label>
+      <button class="btn btn-primary" style="height:38px"><i class="fa-solid fa-plus"></i>Add</button>
+    </form>
+    <datalist id="tbItems"><% products.forEach(p => { %><option value="<%= p %>"><% }) %></datalist>
+  </section>
+
+  <% if (suggestions.length) { %>
+    <h3 class="sec-title">Customers asked, we didn't have (last 90 days)</h3>
+    <section class="card">
+      <div class="sugg">
+        <% suggestions.forEach(s => { %>
+          <form method="post" action="/tobuy">
+            <input type="hidden" name="back" value="/tobuy">
+            <input type="hidden" name="name" value="<%= s.name %>">
+            <input type="hidden" name="note" value="Customers asked <%= s.times %> time<%= s.times === 1 ? '' : 's' %> (missed enquiries)">
+            <button title="Add to the list"><i class="fa-solid fa-cart-plus"></i><%= s.name %> <small>asked <%= s.times %>×<%= s.qty ? ', ' + s.qty + ' pcs' : '' %><%= s.owned != null ? ' · we own ' + s.owned : '' %></small></button>
+          </form>
+        <% }) %>
+      </div>
+    </section>
+  <% } %>
+
+  <h3 class="sec-title">Need to buy · <%= open.length %></h3>
+  <section class="card">
+    <% if (open.length) { %>
+      <div class="tb-list">
+        <% open.forEach(b => { %>
+          <div class="tb">
+            <form class="tick" method="post" action="/tobuy/<%= b.id %>/done"><input type="hidden" name="back" value="/tobuy"><input type="hidden" name="done" value="1">
+              <button title="Mark as bought" aria-label="Mark <%= b.name %> as bought"><i class="fa-solid fa-check"></i></button></form>
+            <div class="what">
+              <b><%= b.name %></b><% if (b.qty) { %><span class="qty num">× <%= b.qty %></span><% } %>
+              <div class="facts">
+                <% if (b.urgent) { %><span class="tag urgent"><i class="fa-solid fa-bolt"></i>Urgent</span><% } %>
+                <% if (b.listName) { %><span class="tag" title="Counted as this item">= <%= b.listName %></span><% } %>
+                <% if (b.owned != null) { %><span class="tag">We own <%= b.owned %><%= b.working !== b.owned ? ' (' + b.working + ' working)' : '' %></span><% } else { %><span class="tag">Not in item list</span><% } %>
+                <% if (b.asked) { %><span class="tag late"><i class="fa-solid fa-user-xmark"></i>Customers asked <%= b.asked.times %>× in 90 days</span><% } %>
+              </div>
+              <% if (b.note) { %><div class="note"><%= b.note %></div><% } %>
+              <div class="meta">Added by <%= b.by || 'someone' %> · <%= b.at %></div>
+            </div>
+            <div class="acts">
+              <button type="button" class="btn btn-sm" data-edit='<%= JSON.stringify({ id: b.id, name: b.name, qty: b.qty, note: b.note, urgent: b.urgent }) %>' title="Edit"><i class="fa-solid fa-pen"></i><span class="sr">Edit</span></button>
+              <% if (b.mine) { %>
+                <form method="post" action="/tobuy/<%= b.id %>/delete" data-confirm="Delete <%= b.name %> from the list?"><input type="hidden" name="back" value="/tobuy">
+                  <button class="btn btn-sm btn-bad" title="Delete"><i class="fa-solid fa-trash"></i><span class="sr">Delete</span></button></form>
+              <% } %>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    <% } else { %>
+      <div class="empty"><i class="fa-solid fa-cart-shopping"></i>Nothing to buy right now.</div>
+    <% } %>
+  </section>
+
+  <% if (bought.length) { %>
+    <h3 class="sec-title">Bought · last 60 days</h3>
+    <section class="card">
+      <div class="tb-list">
+        <% bought.forEach(b => { %>
+          <div class="tb done">
+            <form class="tick" method="post" action="/tobuy/<%= b.id %>/done"><input type="hidden" name="back" value="/tobuy"><input type="hidden" name="done" value="0">
+              <button title="Not bought yet: put it back on the list" aria-label="Put <%= b.name %> back on the list"><i class="fa-solid fa-check"></i></button></form>
+            <div class="what">
+              <b><%= b.name %></b><% if (b.qty) { %><span class="qty num">× <%= b.qty %></span><% } %>
+              <% if (b.note) { %><div class="note"><%= b.note %></div><% } %>
+              <div class="meta">Bought<%= b.doneBy ? ' · ticked by ' + b.doneBy : '' %> · <%= b.doneAt %></div>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    </section>
+  <% } %>
+
+  <dialog class="eq-dlg" id="editDlg" style="width:min(560px, calc(100vw - 24px))">
+    <div class="card">
+      <div class="card-head">
+        <h2><i class="fa-solid fa-pen"></i>Edit</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form method="post" id="editForm" autocomplete="off">
+        <input type="hidden" name="back" value="/tobuy">
+        <div class="dlg-grid">
+          <label class="f">What to buy <input class="field" name="name" list="tbItems" maxlength="80" required data-item-name></label>
+          <label class="f">Qty <input class="field" name="qty" type="number" min="0" step="any" inputmode="decimal"></label>
+          <label class="f" style="grid-column:1/-1">Note <textarea class="field" name="note" maxlength="600" rows="3"></textarea></label>
+          <label class="tb-urgent" style="width:max-content"><input type="checkbox" name="urgent">Urgent</label>
+        </div>
+        <div class="form-foot">
+          <span></span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i>Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </dialog>
+</div>
+</main>
+
+<script>
+(function () {
+  const root = document.getElementById('eq');
+  const dlg = document.getElementById('editDlg'), f = document.getElementById('editForm');
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-edit]'); if (!b) return;
+    let d; try { d = JSON.parse(b.dataset.edit); } catch (x) { return; }
+    f.action = '/tobuy/' + d.id;
+    f.name.value = d.name || ''; f.qty.value = d.qty == null ? '' : d.qty; f.note.value = d.note || ''; f.urgent.checked = !!d.urgent;
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  });
+  dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => dlg.close()));
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  root.querySelectorAll('form[data-confirm]').forEach(x => x.addEventListener('submit', e => { if (!confirm(x.dataset.confirm)) e.preventDefault(); }));
+  root.querySelectorAll('form').forEach(x => x.addEventListener('submit', e => { if (!e.defaultPrevented) x.querySelectorAll('button').forEach(b => { if (!b.type || b.type === 'submit') setTimeout(() => { b.disabled = true; }, 0); }); }));
+})();
+</script>
+
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

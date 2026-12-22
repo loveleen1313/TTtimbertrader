@@ -529,6 +529,17 @@ else {
                                 
                               
                                 
+                                <% const OC = (typeof ourCosts !== 'undefined' && ourCosts) ? ourCosts : { total: 0, due: 0, list: [] }; %>
+                                <h2 title="Money we spend on this job that the customer does not pay (subcontractor, transport…). Not on the bill.">
+                                  Our costs (not billed) :
+                                  <% if (OC.list.length) { %>
+                                    <%= rs(OC.total) %>
+                                    <% if (OC.due) { %><span class="re-warn"><%= rs(OC.due) %> to pay</span><% } %>
+                                    <span class="re-sub">earned after costs <%= rs(S.due - OC.total) %></span>
+                                  <% } else { %><span class="re-muted">none</span><% } %>
+                                  <a href="/receipt/<%= receiptEdit._id %>/costs" title="Add or see our costs"><i class="fa-solid fa-pen-to-square"></i></a>
+                                </h2>
+
                                 <a href ="/seebill/<%= receiptEdit._id %>"> <button type="button" id="myyButton">TAKE PAYMENT AND CLEAR ORDER</button></a>
                                </div>
                         </div>

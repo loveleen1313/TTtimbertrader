@@ -32,7 +32,7 @@ const buySchema = new mongoose.Schema({
   items: [{
     itemName: {
       type: String,
-      set: nameCase
+      set: nameCase.itemNameCase
     },
 
     quantity: {

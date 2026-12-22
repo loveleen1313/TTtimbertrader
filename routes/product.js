@@ -8,7 +8,7 @@ const itemSchema = new mongoose.Schema({
     itemName: {
       type: String,
       required: true,
-      set: nameCase,
+      set: nameCase.itemListNameCase,
     },
     rentPrice: {
       type: Number,
