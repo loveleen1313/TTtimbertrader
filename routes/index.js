@@ -16,6 +16,7 @@ router.use(require('./contractorRoutes'));  // /contractors: people of the build
 router.use(require('./buyListRoutes'));     // /tobuy: material to buy, noted when remembered
 router.use(require('./itemNameRoutes'));    // /itemnames: other names of an item count as that item everywhere
 router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: our own costs on a job (subcontractor…), not billed
+router.use(require('./callRoutes'));        // /calls: whom to call today and why, what they said, when to call again
 router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)
 router.use(require('./peopleSearch'));      // /people: the search box in the top bar
 router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
@@ -1544,11 +1545,14 @@ router.delete('/delete-phone-call/:id', async (req, res) => {
 router.post('/savePhoneCall/:id', async (req, res) => {
   try {
     const receiptId = req.params.id;
-    const { phonetalk, date } = req.body;
+    const { phonetalk } = req.body;
+    const typed = String(req.body.date || '');
+    const date = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(typed) ? new Date(typed + ':00+05:30') : typed || new Date();   // India time, also when the server is not in India
 
     const phoneEntry = await phoneModel.create({
       phonetalk,
       date,
+      by: req.user && req.user._id,
       receipt: receiptId, // ✅ Now correct for non-array schema
     });
 
@@ -2630,7 +2634,8 @@ router.get('/seebill/:id', isLoggedIn, async (req, res) => {
     const stillOut = lines.map(l => ({ name: l.name, qty: l.pending, general: generalOut.has(l.name) }));
 
     const ourCosts = await require('./receiptCostRoutes').costsFor(receiptEdit._id).catch(() => null);
-    res.render('seebill', { receiptEdit, table, rent, advance: Math.round(advance * 100) / 100, stillOut, ourCosts });
+    const joint = await require('./jointBillModel').findOne({ receipts: receiptEdit._id }).lean().catch(() => null);
+    res.render('seebill', { receiptEdit, joint, table, rent, advance: Math.round(advance * 100) / 100, stillOut, ourCosts });
   } catch (error) {
     console.error(error);
     res.status(500).send('Could not open the clear page');

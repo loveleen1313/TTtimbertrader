@@ -91,6 +91,9 @@
     <div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>This receipt is already cleared. Nothing to do here.</div>
   <% } %>
 
+  <% if (typeof joint !== 'undefined' && joint && !cleared) { %>
+    <div class="eq-alert" style="background:var(--info-soft);color:var(--info);flex-wrap:wrap"><i class="fa-solid fa-link"></i>On one bill with <%= joint.numbers.filter(n => n !== String(receiptEdit.receiptChallannumber)).join(', ') %>. Here you close only this receipt. <a class="btn btn-sm" href="/joint/<%= joint._id %>/close">Close all together</a></div>
+  <% } %>
   <div class="cl-sum">
     <div class="card stat">
       <span class="lb"><i class="fa-solid fa-receipt"></i>Rent till today (as on the bill)</span>

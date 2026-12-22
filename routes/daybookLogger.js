@@ -222,6 +222,8 @@ const A = {
 
   // Joint bill; the routes fill in the detail
   'POST /joint': { text: 'Receipts put on one bill' },
+  'POST /joint/:id/close': { text: 'Joint bill closed (all its receipts)' },
+  'POST /calls': { text: 'Customer called' },
   'POST /joint/:id/unlink': { text: 'Joint bill made separate again' },
 
   // To buy list and item names; the routes fill in the detail

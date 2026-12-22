@@ -40,6 +40,7 @@
     <span class="sep"></span>
     <button type="button" onclick="window.location.href='/joint/<%= parts[0].id %>?change=1'" class="styled-button">Add or remove receipts</button>
     <form method="post" action="/joint/<%= group.id %>/unlink" onsubmit="return confirm('Make separate bills again? Nothing on the receipts is lost.')"><button class="styled-button">Make separate again</button></form>
+    <% if (anyOpen) { %><button type="button" onclick="window.location.href='/joint/<%= group.id %>/close'" class="styled-button">Take payment and close all</button><% } %>
     <button type="button" onclick="window.location.href='/ttreceiptall'" class="styled-button">All Receipt</button>
     <span class="sep"></span>
     <label class="switch" title="Click to switch the title printed on the bill"><input type="checkbox" id="runningBill"> Running bill</label>

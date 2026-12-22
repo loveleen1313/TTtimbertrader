@@ -23,6 +23,21 @@ async function addStock(find, qty, session) {
   await productModel.updateOne(find, [{ $set: { workingQuantity: { $add: [start, qty] } } }], { session });
 }
 
+// Closing an account with "return all": what is still out on each general item comes back into stock
+async function returnAllGeneral(receiptId, generalIds, when, session) {
+  for (const id of generalIds || []) {
+    const line = await generalout.findById(id).session(session || null);
+    if (!line) continue;
+    const back = await returnitem.find({ _id: { $in: line.onngoing || [] } }).select('quantity').session(session || null).lean();
+    const left = num(line.Quantity) - back.reduce((s, r) => s + num(r.quantity), 0);
+    if (!(left > 0)) continue;
+    const [ret] = await returnitem.create([{ Itemname: line.itemoutname, comment: 'account clear ', quantity: left, returndateActual: when, returndateAt: when, ongoing: id, receipt: receiptId }], { session });
+    await addStock({ itemName: line.itemoutname }, left, session);
+    await ttreceipt.updateOne({ _id: receiptId }, { $push: { generalinreceipt: ret._id } }, { session });
+    await generalout.updateOne({ _id: id }, { $push: { onngoing: ret._id } }, { session });
+  }
+}
+
 // out: field on the issued line, back: field on the return, input: name on the form,
 // item: name in the item list, label: what people read
 const SCAFF_PARTS = [
@@ -140,4 +155,4 @@ async function deleteGeneral(id, session) {
   return line;
 }
 
-module.exports = { KINDS, addStock, partsBack, returnIntoStock, deleteReturn, deleteLine, deleteGeneralReturn, deleteGeneral };
+module.exports = { KINDS, addStock, returnAllGeneral, partsBack, returnIntoStock, deleteReturn, deleteLine, deleteGeneralReturn, deleteGeneral };

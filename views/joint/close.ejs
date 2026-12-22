@@ -1,0 +1,54 @@
+<%- include('../nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Close joint bill | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/joint.css">
+<%
+  const rs = n => '₹' + Math.abs(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const day = d => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  const net = Math.round(rows.reduce((s, x) => s + x.balance, 0) * 100) / 100;
+  const back = rows.flatMap(x => x.out.filter(o => o.general).map(o => o.name + ' × ' + o.qty)), stay = rows.flatMap(x => x.out.filter(o => !o.general).map(o => x.no + ': ' + o.name + ' × ' + o.qty));
+%>
+<main class="table eq-frame">
+<div class="eq jp" id="jc">
+  <% if (!rows.length) { %>
+  <header class="eq-head"><div><h1>All receipts are closed</h1><p class="sub"><%= name %>: <%= numbers.join(', ') %></p></div></header>
+  <p class="jp-back"><a class="btn btn-primary" href="/print3/<%= id %>">Open the final bill</a> <a class="btn" href="/ttreceiptall">All receipts</a></p>
+  <% } else { %>
+  <header class="eq-head"><div><h1>Take payment and close all</h1><p class="sub"><%= name %>. One payment closes <%= rows.length === 1 ? 'this receipt' : 'these ' + rows.length + ' receipts' %>.</p></div>
+    <a class="btn" href="/print3/<%= id %>" target="_blank" rel="noopener"><i class="fa-solid fa-print"></i>Joint bill</a></header>
+  <% if (bad) { %><div class="eq-alert bad" role="alert"><%= bad %></div><% } %>
+  <form method="post" action="/joint/<%= id %>/close" class="card" id="jcForm" autocomplete="off">
+    <input type="hidden" name="stamp" value="<%= stamp %>">
+    <div class="tbl-wrap"><table class="tbl jc-tbl">
+      <thead><tr><th>Receipt</th><th class="r">Rent</th><th class="r">Advance</th><th class="r">Balance</th><th class="r">Goes to money in and out</th></tr></thead>
+      <tbody><% rows.forEach(x => { %><tr><td><a href="/print3/<%= x.id %>" target="_blank" rel="noopener"><%= x.no %></a><br><small class="muted"><%= day(x.date) %></small></td><td class="r num"><%= rs(x.rent) %></td><td class="r num"><%= x.advance < 0 ? '−' : '' %><%= rs(x.advance) %></td><td class="r num"><%= x.balance > 0 ? rs(x.balance) + ' to take' : x.balance < 0 ? rs(x.balance) + ' to give' : 'Settled' %></td><td class="r num jc-share"></td></tr><% }) %></tbody>
+      <tfoot><tr><td>Total</td><td class="r num"><%= rs(rows.reduce((s, x) => s + x.rent, 0)) %></td><td class="r num"><%= rs(rows.reduce((s, x) => s + x.advance, 0)) %></td><td class="r num"><%= net > 0 ? rs(net) + ' to take' : net < 0 ? rs(net) + ' to give' : 'Settled' %></td><td class="r num" id="jcNet"></td></tr></tfoot>
+    </table></div>
+
+    <div class="jc-form">
+      <fieldset><legend>Money</legend>
+        <label><input type="radio" name="way" value="in" <%= net > 0 ? 'checked' : '' %>> Customer pays us</label>
+        <label><input type="radio" name="way" value="out" <%= net > 0 ? '' : 'checked' %>> We give back</label></fieldset>
+      <label class="jc-f">Amount ₹<input class="field num" name="amount" id="jcAmount" inputmode="decimal" required value="<%= Math.abs(Math.round(net)) %>"></label>
+      <fieldset><legend>Paid by</legend>
+        <label><input type="radio" name="modeofpayment" value="cash" checked> Cash</label>
+        <label><input type="radio" name="modeofpayment" value="paytm"> Paytm / UPI</label></fieldset>
+      <label class="jc-f">Closed on<input class="field" type="datetime-local" name="when" id="jcWhen" required></label>
+    </div>
+    <p class="jc-diff" id="jcDiff" role="status"></p>
+    <% if (back.length) { %><label class="jc-ret"><input type="checkbox" name="returnAll" value="1" checked><span>Return all items still out into stock<small><%= back.join(', ') %></small></span></label><% } %>
+    <% if (stay.length) { %><div class="jc-warn">Still with the customer and <b>not</b> returned by closing. Enter their return first if they came back: <%= stay.join(', ') %></div><% } %>
+    <div class="jp-foot"><span></span><button class="btn btn-primary" id="jcGo">Close <%= rows.length === 1 ? 'the receipt' : 'all ' + rows.length + ' receipts' %></button></div>
+  </form>
+  <script type="application/json" id="jcData"><%- JSON.stringify({ balances: rows.map(x => x.balance), name, nos: rows.map(x => x.no) }).replace(/</g, '\\u003c') %></script>
+  <script src="/javascripts/joint-split.js"></script>
+  <script src="/javascripts/joint-close.js"></script>
+  <script src="/javascripts/once.js"></script>
+  <% } %>
+</div>
+</main>
+</body>
+</html>

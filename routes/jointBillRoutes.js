@@ -4,6 +4,7 @@
 //   GET  /joint/:receiptId    choose which receipts to put together (goes to the joint bill if already linked)
 //   GET  /joint/links.json    for the receipts list: which receipts are linked, and who has more than one open
 //   GET  /joint/find.json     one open receipt by its number (the same person with another phone number)
+//   GET/POST /joint/:id/close one payment closes all open receipts of the joint bill, each with its own exact share
 //   POST /joint               link them;  POST /joint/:id/unlink   back to separate bills
 // Every receipt's part is cut out of its own normal bill, so the amounts are always the same as there.
 const express = require('express');
@@ -13,6 +14,11 @@ const ttreceipt = require('./reciept');
 const { summarise } = require('./receiptRent');
 const { typed } = require('./receiptNumber');
 const people = require('./peopleSearch');
+const moneyinandout = require('./moneyinandout');
+const { returnAllGeneral } = require('./stockBack');
+const { receiptLines } = require('./stockCalc');
+const jointSplit = require('../public/javascripts/joint-split');
+const mongoose = require('mongoose');
 
 const router = express.Router();
 const S = v => String(v == null ? '' : v);
@@ -41,6 +47,8 @@ function inWords(n) {
   return out.join(' ');
 }
 
+const advanceOf = r => paise((r.moneyreceipt || []).reduce((s, m) => s + (m && m.inandout === 1 ? Number(m.amount) || 0 : m && m.inandout === 0 ? -(Number(m.amount) || 0) : 0), 0));
+const totalOf = (html, no) => { const t = html.match(/<!--bill-final:(-?[\d.]+)-->/); if (!t) throw new Error('No total on the bill of ' + no); return Number(t[1]); };   // never go on with a part missing
 const between = (html, a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i + a.length); return i >= 0 && j > i ? html.slice(i, j) : ''; };
 
 router.get('/print3/:id', wrap(async (req, res, next) => {
@@ -60,14 +68,12 @@ router.get('/print3/:id', wrap(async (req, res, next) => {
   for (const { r, no } of shown) {
     const html = await render(res, 'print3', { receiptEdit: r });
     const table = between(html, '<!--bill-table-->', '<!--/bill-table-->').replace('<!--bill-table-->', '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/ id="[^"]*"/g, '');
-    const total = html.match(/<!--bill-final:(-?[\d.]+)-->/);
-    if (!table || !total) throw new Error('No total on the bill of ' + no);   // never send a joint bill with a part missing
+    if (!table) throw new Error('No table on the bill of ' + no);
     style = style || between(html, '<style>', '</style>').replace('<style>', '');
     head = head || between(html, '<div class="header1">', '<div class="info">');
     const c = r.receiptclientname || {}, site = r.receiptclientsitename;
     parts.push({
-      id: S(r._id), no, date: r.receiptdate, table, rent: Number(total[1]),
-      advance: paise((r.moneyreceipt || []).reduce((s, m) => s + (m && m.inandout === 1 ? Number(m.amount) || 0 : m && m.inandout === 0 ? -(Number(m.amount) || 0) : 0), 0)),
+      id: S(r._id), no, date: r.receiptdate, table, rent: totalOf(html, no), advance: advanceOf(r),
       name: S(c.clientName).trim(), phone: S(c.phone).trim(), address: S(c.address).trim(),
       site: site ? [site.clientNamesite, site.addresssite].map(x => S(x).trim()).filter(Boolean).join(', ') : ''
     });
@@ -75,6 +81,7 @@ router.get('/print3/:id', wrap(async (req, res, next) => {
   const phone = (parts.find(p => people.mobile(p.phone)) || parts[0]).phone;
   res.render('joint/bill', {
     group: { id: S(group._id) }, parts, style, head, phone, deleted, closed,
+    anyOpen: open.length > 0,
     names: people.uniq(parts.map(p => p.name)), phones: people.uniq(parts.map(p => p.phone)), addresses: people.uniq(parts.map(p => p.address)),
     rent: parts.reduce((s, p) => s + p.rent, 0), advance: paise(parts.reduce((s, p) => s + p.advance, 0)), inWords
   });
@@ -147,6 +154,65 @@ router.post('/joint', wrap(async (req, res) => {
   catch (e) { if (e.code === 11000) return back('other'); throw e; }
   res.locals.daybookCtx = data.name + ' · ' + data.numbers.join(', ');
   res.redirect('/print3/' + group._id);
+}));
+
+// ---------- Close all receipts of a joint bill with one payment ----------
+// Every open receipt, oldest first, with the same amounts as on its bill
+async function toClose(res, group) {
+  const list = (await Promise.all(group.receipts.map(loadBill))).filter(r => r && r.final !== 1).sort((a, b) => new Date(a.receiptdate) - new Date(b.receiptdate));
+  const rows = [];
+  for (const r of list) {
+    const no = S(r.receiptChallannumber), rent = totalOf(await render(res, 'print3', { receiptEdit: r }), no), advance = advanceOf(r);
+    const general = new Set((r.generalitemreceipt || []).filter(Boolean).map(g => S(g.itemoutname).trim()));
+    const out = receiptLines(r).filter(l => l.pending > 0).map(l => ({ name: l.name, qty: l.pending, general: general.has(l.name) }));
+    rows.push({ r, id: S(r._id), no, date: r.receiptdate, rent, advance, balance: paise(rent - advance), out });
+  }
+  return rows;
+}
+const stamp = rows => rows.map(x => x.id + ':' + x.balance).join('|');   // what the page showed; if a bill changed meanwhile, ask again
+const CLOSE_BAD = { changed: 'Something on these receipts changed since you opened this page. The amounts below are the new ones. Please check and close again.', amount: 'Please write the amount as a number.', when: 'Please choose the date and time.' };
+
+router.get('/joint/:id/close', wrap(async (req, res) => {
+  const group = isId(req.params.id) && await JointBill.findById(req.params.id).lean();
+  if (!group) return res.status(404).send('This joint bill was not found. It may have been made separate.');
+  const rows = await toClose(res, group);
+  res.render('joint/close', { id: S(group._id), name: group.name, numbers: group.numbers, stamp: stamp(rows), rows: rows.map(({ r, ...x }) => x), bad: CLOSE_BAD[req.query.bad] || '' });
+}));
+
+router.post('/joint/:id/close', wrap(async (req, res) => {
+  const id = req.params.id, group = isId(id) && await JointBill.findById(id).lean();
+  const again = bad => { res.locals.skipDaybook = true; res.redirect(group ? '/joint/' + id + '/close' + (bad ? '?bad=' + bad : '') : '/ttreceiptall'); };
+  if (!group) return again();
+  const rows = await toClose(res, group);
+  if (!rows.length) return again();                                      // closed already (double click, second tab)
+  if (S(req.body.stamp) !== stamp(rows)) return again('changed');
+  const typed = S(req.body.amount).replace(/[,₹\s]/g, ''), amount = Number(typed);
+  if (!typed || !(amount >= 0) || amount > 1e8) return again('amount');
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(S(req.body.when)) || isNaN(new Date(req.body.when + 'Z'))) return again('when');
+  const when = new Date(req.body.when + 'Z'), mode = req.body.modeofpayment === 'paytm' ? 'paytm' : 'cash';   // India clock time, like all money entries
+  const shares = jointSplit(rows.map(x => x.balance), req.body.way === 'out' ? -paise(amount) : paise(amount));
+
+  // All together or nothing: a receipt is never left half closed
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const claim = await ttreceipt.updateMany({ _id: { $in: rows.map(x => x.id) }, final: { $ne: 1 } }, { $set: { final: 1 } }, { session });
+      if (claim.modifiedCount !== rows.length) throw Object.assign(new Error('closed meanwhile'), { again: true });
+      for (const [i, x] of rows.entries()) {
+        const c = x.r.receiptclientname || {};
+        const [m] = await moneyinandout.create([{ inandout: shares[i] > 0 ? 1 : 0, amount: Math.abs(shares[i]), receipt: x.id, Dateandtimeinandout: when, modeofpayment: mode, transactionType: 'Rent',
+          comment: 'recipt clear ' + x.no + ' ' + S(c.clientName).trim() + (rows.length > 1 ? ' (joint bill)' : '') }], { session });
+        await ttreceipt.updateOne({ _id: x.id }, { $push: { moneyreceipt: m._id } }, { session });
+        if (req.body.returnAll) await returnAllGeneral(x.r._id, (x.r.generalitemreceipt || []).filter(Boolean).map(g => g._id), when, session);
+      }
+    });
+  } catch (e) { if (e.again) return again('changed'); throw e; } finally { await session.endSession(); }
+
+  const nos = rows.map(x => x.no).join(', '), net = (req.body.way === 'out' ? 'given back ₹' : 'taken ₹') + amount.toLocaleString('en-IN');
+  res.locals.daybookCtx = S(group.name) + ' · ' + nos + ' · ' + net + ' ' + mode;
+  const io = req.app.get('io');
+  if (io) io.emit('receiptCleared', { receiptId: nos, clientName: group.name, amount, time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) });
+  res.redirect('/joint/' + id + '/close');
 }));
 
 router.post('/joint/:id/unlink', wrap(async (req, res) => {

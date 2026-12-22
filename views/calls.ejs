@@ -1,0 +1,65 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Call today | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/calls.css">
+<%
+  const rs = n => '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
+  const day = d => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+  const WHY = {
+    promise: w => ['late', w.day < today ? 'Was to call on ' + day(w.day) : 'Call again today'],
+    take: () => ['lost', 'Rent is more than the advance'],
+    ending: w => ['late', w.day <= today ? 'Advance finishes today' : 'Advance finishes ' + day(w.day)],
+    close: (w, r) => ['open', r.receipts.length > w.nos.length ? 'All material back on ' + w.nos.join(', ') + ', not closed' : 'All material is back, not closed'],
+    after: w => ['known', 'Call after ' + w.days + ' days: ' + day(w.day)]
+  };
+%>
+<main class="table eq-frame">
+<div class="eq cl" id="eq">
+  <header class="eq-head"><div><h1>Call today</h1>
+    <p class="sub"><b class="num" id="clCount"><%= rows.length %></b> <%= rows.length === 1 ? 'customer' : 'customers' %><% if (sum) { %>, <b class="num"><%= rs(sum) %></b> to take<% } %></p></div>
+    <label class="cl-lang">WhatsApp message in <select class="field" id="clLang"><option value="hi">हिन्दी</option><option value="en">English</option></select></label>
+  </header>
+
+  <nav class="seg cl-tabs" aria-label="Which calls">
+    <% tabs.forEach(t => { %><a href="/calls<%= t.id === 'today' ? '' : '?show=' + t.id %>" <%- t.id === tab ? 'class="on" aria-current="page"' : '' %>><%= t.name %> <span class="num"><%= t.count %></span></a><% }) %>
+  </nav>
+
+  <section class="card cl-list">
+    <% if (!rows.length) { %><div class="empty"><i class="fa-solid fa-circle-check"></i>Nobody to call here.</div><% } %>
+    <% rows.forEach((r, i) => { %>
+    <article class="cl-row" data-i="<%= i %>">
+      <div class="cl-main">
+        <h2><%= r.name || 'No name' %><% if (r.box && tab !== 'dropbox') { %> <span class="tag">In Dropbox</span><% } %></h2>
+        <p class="cl-why"><% r.why.forEach(w => { const [cls, text] = WHY[w.kind](w, r); %><span class="tag <%= cls %>"><%= text %></span> <% }) %></p>
+        <% if (r.last) { %><p class="cl-last"><%= day(r.last.day) %><%= r.last.by ? ', ' + r.last.by : '' %>: “<%= r.last.text %>”<% if (r.waiting && r.next) { %> <b>Comes back <%= day(r.next) %></b><% } %></p><% } %>
+        <ul><% r.receipts.forEach(x => { %><li><a href="/print3/<%= x.id %>"><%= x.no %></a> <%= day(x.date) %><%= x.items ? ' · ' + x.items : ' · all back' %><% if (r.receipts.length > 1 && x.take) { %> · <%= x.take > 0 ? rs(x.take) + ' to take' : rs(x.take) + ' advance left' %><% } %></li><% }) %></ul>
+        <small><%= [r.phoneText, r.address].filter(Boolean).join(' · ') %></small>
+      </div>
+      <div class="cl-money"><b class="<%= r.take > 0 ? 'take' : '' %>"><%= r.take > 0 ? rs(r.take) + ' to take' : r.take < 0 ? rs(r.take) + ' advance left' : 'Settled' %></b><small>Rent <%= rs(r.due) %> · Advance <%= rs(r.advance) %></small></div>
+      <div class="cl-acts">
+        <% if (r.phone) { %><a class="btn btn-primary" href="tel:+91<%= r.phone %>"><i class="fa-solid fa-phone"></i>Call</a>
+        <a class="btn cl-wa" target="_blank" rel="noopener" href="https://wa.me/91<%= r.phone %>"><i class="fa-brands fa-whatsapp"></i>WhatsApp</a><% } else { %><span class="tag late">No mobile number</span><% } %>
+        <a class="btn" href="<%= r.joint ? '/print3/' + r.joint : r.receipts.length > 1 ? '/joint/' + r.id : '/print3/' + r.id %>"><i class="fa-solid fa-receipt"></i><%= r.receipts.length > 1 ? 'Joint bill' : 'Bill' %></a>
+        <button type="button" class="btn cl-note" aria-expanded="false"><i class="fa-solid fa-pen"></i>What they said</button>
+      </div>
+    </article>
+    <% }) %>
+  </section>
+</div>
+</main>
+<template id="clForm"><form class="cl-form">
+  <div class="chips cl-quick">
+    <button type="button" class="quick" data-days="3">Will pay</button><button type="button" class="quick" data-days="1">Did not pick up</button><button type="button" class="quick" data-days="1">Phone is off</button><button type="button" class="quick" data-days="3">Will return material</button><button type="button" class="quick" data-days="7">Needs it longer</button>
+  </div>
+  <label>What they said<input class="field" name="text" maxlength="300" autocomplete="off" required></label>
+  <label>Call again on<input class="field" type="date" name="next" required></label>
+  <button class="btn btn-primary">Save</button>
+  <p class="form-err" role="alert" hidden></p>
+</form></template>
+<script type="application/json" id="clData"><%- JSON.stringify({ today, rows: rows.map(r => ({ id: r.id, name: r.name, phone: r.phone, due: r.due, advance: r.advance, take: r.take, nos: r.receipts.map(x => x.no), why: r.why })) }).replace(/</g, '\\u003c') %></script>
+<script src="/javascripts/calls.js"></script>
+</body>
+</html>

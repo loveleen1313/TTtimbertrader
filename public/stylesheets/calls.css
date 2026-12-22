@@ -1,0 +1,41 @@
+/* Call today */
+.cl .num { font-variant-numeric: tabular-nums; }
+.cl-lang { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; }
+.cl-lang .field { width: auto; }
+.cl-tabs { margin-bottom: 14px; }
+.cl-tabs span { color: var(--ink-3); margin-left: 3px; }
+.cl-list { padding: 4px 18px; }
+.cl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 20px; padding: 16px 0; border-top: 1px solid var(--border); }
+.cl-row:first-child { border-top: 0; }
+.cl-main h2 { margin: 0 0 5px; font-size: 16px; font-weight: 600; }
+.cl-main p, .cl-main ul { margin: 0 0 5px; }
+.cl-main ul { padding: 0; list-style: none; color: var(--ink-2); font-size: 13px; }
+.cl-main li { overflow-wrap: anywhere; }
+.cl-main li a { color: var(--accent); font-weight: 500; }
+.cl-main small { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.cl-last { color: var(--ink); overflow-wrap: anywhere; }
+.cl-money { text-align: right; font-variant-numeric: tabular-nums; }
+.cl-money b { display: block; font-size: 17px; font-weight: 650; }
+.cl-money .take { color: var(--bad); }
+.cl-money small { color: var(--ink-2); font-size: 13px; }
+.cl-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cl-form { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 170px auto; gap: 10px 12px; align-items: end; padding: 14px; border-radius: 10px; background: var(--surface-2); }
+.cl-form label { display: flex; flex-direction: column; gap: 5px; color: var(--ink-2); font-size: 13px; }
+.cl-form .cl-quick, .cl-form .form-err { grid-column: 1 / -1; margin: 0; }
+.cl-form .btn { height: 38px; }
+.cl .quick { padding: 7px 13px; font-size: 13px; color: var(--ink); }
+.cl-done { padding: 16px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--ink-2); }
+.cl-done:first-child { border-top: 0; }
+.cl-done b { color: var(--ink); }
+@media (max-width: 640px) {
+  .cl-list { padding: 2px 14px; }
+  .cl-row { grid-template-columns: minmax(0, 1fr); }
+  .cl-money { text-align: left; }
+  .cl-acts { display: grid; grid-template-columns: 1fr 1fr; }
+  .cl-acts .btn { width: 100%; height: 44px; }
+  .cl-form { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .cl-form .field { height: 44px; font-size: 16px; } .cl-form .btn-primary { height: 46px; } .cl .quick { padding: 10px 13px; }
+  .cl-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+  .cl-lang { flex-wrap: wrap; }
+}
+.cl-why .tag { white-space: normal; border-radius: 8px; }
