@@ -46,6 +46,16 @@ server.listen(port);
 server.on('error', onError);
 server.on('listening', onListening);
 
+// Restart: finish what is being saved right now, then stop (pm2 waits 1.6 seconds)
+let stopping = false;
+['SIGINT', 'SIGTERM'].forEach(sig => process.on(sig, () => {
+  if (stopping) return;
+  stopping = true;
+  setTimeout(() => process.exit(0), 1400).unref();
+  io.close(() => process.exit(0));      // no new visitors; also closes the web server
+  if (server.closeIdleConnections) server.closeIdleConnections();
+}));
+
 /**
  * Normalize a port into a number, string, or false.
  */
