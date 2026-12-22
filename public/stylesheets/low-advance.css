@@ -1,0 +1,21 @@
+/* Low advance warning on the new receipt page (public/javascripts/low-advance.js) */
+#lowAdvance { position: sticky; left: 0; box-sizing: border-box; width: 100%; max-width: 760px; margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: #f1f0f7; color: #18162b; font: 400 14px/1.45 Poppins, system-ui, sans-serif; text-align: left; }
+#lowAdvance[hidden] { display: none; }
+#lowAdvance strong { display: block; font-size: 16px; font-weight: 700; }
+#lowAdvance p { margin: 2px 0 0; } #lowAdvance b { font-weight: 700; }
+#lowAdvance a, #lowAdvanceAsk a { color: inherit; text-decoration: underline; }
+#lowAdvance.ask { background: #eceaff; }
+#lowAdvance.ok { background: #e6f5ec; } #lowAdvance.ok strong { color: #12703a; }
+#lowAdvance.near { background: #fff4d6; } #lowAdvance.near strong { color: #7a4d00; }
+#lowAdvance.low { background: #fdeae8; } #lowAdvance.low strong { color: #b42318; }
+
+#lowAdvanceAsk { box-sizing: border-box; width: min(420px, calc(100vw - 32px)); margin: auto; padding: 22px; border: 0; border-radius: 18px; background: #fff; color: #18162b; font: 400 14.5px/1.5 Poppins, system-ui, sans-serif; box-shadow: 0 24px 70px rgba(24, 22, 43, .35); }
+#lowAdvanceAsk::backdrop { background: rgba(24, 22, 43, .55); }
+#lowAdvanceAsk h2 { margin: 0 0 14px; font-size: 20px; font-weight: 700; line-height: 1.3; }
+.la-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.la-two div { padding: 10px 12px; border-radius: 12px; background: #f1f0f7; } .la-two .now { background: #fdeae8; }
+.la-two span { display: block; font-size: 12.5px; color: #5d5a72; } .la-two b { font-size: 21px; font-weight: 700; } .la-two .now b { color: #b42318; }
+.la-go { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.la-go button { flex: 1 1 140px; min-height: 46px; margin: 0; border: 1px solid #cfcbdf; border-radius: 11px; background: #fff; color: #18162b; font: 600 15px/1 Poppins, system-ui, sans-serif; cursor: pointer; }
+.la-go .main { border-color: #695cfe; background: #695cfe; color: #fff; }
+.la-go button:focus-visible { outline: 3px solid #18162b; outline-offset: 2px; }

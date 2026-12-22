@@ -1,5 +1,5 @@
 /* Search box in the top bar and its results (public/javascripts/people-search.js) */
-.tts { position: absolute; left: 28px; top: 50%; transform: translateY(-50%); width: min(460px, calc(100% - 520px)); min-width: 200px; z-index: 150; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px; border-radius: 999px; background: #fff; color: #18162b; box-shadow: 0 2px 10px rgba(10, 6, 30, .18); }
+.tts { position: absolute; left: 28px; top: 50%; transform: translateY(-50%); width: min(460px, calc(100% - 670px)); min-width: 200px; z-index: 150; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px; border-radius: 999px; background: #fff; color: #18162b; box-shadow: 0 2px 10px rgba(10, 6, 30, .18); }
 .tts > i { font-size: 15px; color: #6b6880; }
 .tts input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: inherit; font: 500 14px/1.2 Poppins, system-ui, sans-serif; box-shadow: none; padding: 0; }
 .tts input::placeholder { color: #6b6880; }
@@ -88,5 +88,7 @@ body.dark .tts-r.hit { background: #3b3420; } body.dark .tts-n em, body.dark .tt
   .tts-panel.detail .tts-back { display: inline-block; }
   .tts-body { padding: 12px 14px; } .tts-go a { padding: 8px 14px; }
 }
-@media (max-width: 400px) { body.m-nav .m-nav-brand span { font-size: 13px; } }
+@media (max-width: 480px) { body.m-nav .m-nav-brand span { display: none; } }   /* five round buttons: only the logo fits */
 @media print { .tts, .tts-open, .tts-panel { display: none !important; } }
+/* small tablet: icons only, so the search box keeps its room */
+@media (min-width: 769px) and (max-width: 900px) { body.m-nav .tt-enq-btn .tt-tasks-label { display: none; } }

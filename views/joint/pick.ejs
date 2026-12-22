@@ -1,0 +1,38 @@
+<%- include('../nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Joint bill | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/joint.css">
+<%
+  const BAD = { two: 'Please tick two or more receipts.', gone: 'One of these receipts was closed or deleted just now. Please check and try again.', other: 'One of these receipts is already on another joint bill.' };
+%>
+<main class="table eq-frame">
+<div class="eq jp" id="jp">
+  <header class="eq-head"><div><h1><%= group ? 'Change the joint bill' : 'Make one bill' %></h1><p class="sub"><%= name || 'Customer' %>: tick the receipts to put on one bill. The receipts stay as they are, and you can make them separate again any time.</p></div></header>
+  <% if (BAD[bad]) { %><div class="eq-alert bad" role="alert"><%= BAD[bad] %></div><% } %>
+  <% if (closed && !group) { %><div class="eq-alert bad">This receipt is closed. Only open receipts can go on a joint bill.</div><% } %>
+
+  <form method="post" action="/joint" class="card">
+    <input type="hidden" name="from" value="<%= receiptId %>"><input type="hidden" name="group" value="<%= group %>">
+    <button type="button" class="btn btn-sm" id="jpAll" hidden>Tick all</button>
+    <div class="jp-list" id="jpList"></div>
+    <div class="jp-add">
+      <label for="jpNo">Receipt under another phone number</label>
+      <input class="field" id="jpNo" type="text" inputmode="text" autocomplete="off" placeholder="TT number, like 7104">
+      <button type="button" class="btn" id="jpAdd">Add</button>
+      <p class="form-err" id="jpErr" role="alert" hidden></p>
+    </div>
+    <div class="jp-foot">
+      <div id="jpSum" aria-live="polite"></div>
+      <button class="btn btn-primary" id="jpGo"><%= group ? 'Save' : 'Make joint bill' %></button>
+    </div>
+  </form>
+</div>
+</main>
+<script type="application/json" id="jpData"><%- JSON.stringify({ rows }).replace(/</g, '\\u003c') %></script>
+<script src="/javascripts/joint-pick.js"></script>
+<script src="/javascripts/once.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<%- include('../nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Separate bills | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/joint.css">
+<main class="table eq-frame">
+<div class="eq jp">
+  <header class="eq-head"><div><h1>The bills are separate again</h1><p class="sub"><%= name %>. Open a bill:</p></div></header>
+  <div class="card jp-sep"><% rows.forEach(r => { %><a class="btn" href="/print3/<%= r.id %>"><%= r.no %></a><% }) %><% if (!rows.length) { %>These receipts were deleted.<% } %></div>
+  <p class="jp-back"><% if (rows.length > 1) { %><a class="btn" href="/joint/<%= rows[0].id %>">Join them again</a> <% } %><a class="btn" href="/ttreceiptall">All receipts</a></p>
+</div>
+</main>
+</body>
+</html>

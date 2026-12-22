@@ -16,7 +16,6 @@ const todo = require('./todo');
 const transport = require('./transport');
 const buyitem = require('./buyitem');
 const Sale = require('./Sale');
-const pooja = require('./pooja');
 const generalout = require('./generalout');
 const farmaout = require('./farmaout');
 const scaffoldingout = require('./scaffoldingout');
@@ -180,9 +179,6 @@ const A = {
   'POST /ttproduct': { text: 'Product added', ctx: async req => req.body.itemName || '' },
   'POST /edit/:id': { text: 'Product edited', ctx: async req => (req.body.itemName || (await nameOf(productModel, 'itemName')(req.params.id))) + (req.body.WorkingQuantity !== undefined ? ' · working qty ' + req.body.WorkingQuantity : '') },
   'GET /deleteitem/:id': { text: 'Product deleted', before: true, ctx: req => nameOf(productModel, 'itemName')(req.params.id) },
-  'POST /poojaproduct': { text: 'Pooja item added', ctx: async req => req.body.itemName || '' },
-  'POST /editpoojaitem/:id': { text: 'Pooja item edited', ctx: async req => req.body.itemName || (await nameOf(pooja, 'Itemname')(req.params.id)) },
-  'GET /deletepoojaitem/:id': { text: 'Pooja item deleted', before: true, ctx: req => nameOf(pooja, 'Itemname')(req.params.id) },
 
   // Transport list
   'POST /savetransport': { text: 'Transport added', ctx: async req => [req.body.transportName, req.body.phoneNumber, req.body.plateNumber].filter(Boolean).join(' · ') },
@@ -212,6 +208,21 @@ const A = {
   'POST /enquiries/:id': { text: 'Missed enquiry edited' },
   'POST /enquiries/:id/status': { text: 'Missed enquiry status changed' },
   'POST /enquiries/:id/delete': { text: 'Missed enquiry deleted' },
+
+  // Contractors; the routes fill in who and what
+  'POST /contractors': { text: 'Contractor added' },
+  'POST /contractors/:id': { text: 'Contractor edited' },
+  'POST /contractors/:id/rate': { text: 'Contractor rate added' },
+  'POST /contractors/:id/rate/:line/delete': { text: 'Contractor rate deleted' },
+  'POST /contractors/:id/review': { text: 'Contractor review added' },
+  'POST /contractors/:id/review/:line/delete': { text: 'Contractor review deleted' },
+  'POST /contractors/:id/best': { text: 'Best contractor marked' },
+  'POST /contractors/:id/delete': { text: 'Contractor deleted' },
+  'POST /contractors/:id/restore': { text: 'Contractor brought back' },
+
+  // Joint bill; the routes fill in the detail
+  'POST /joint': { text: 'Receipts put on one bill' },
+  'POST /joint/:id/unlink': { text: 'Joint bill made separate again' },
 
   // To buy list and item names; the routes fill in the detail
   'POST /tobuy': { text: 'Added to buy list' },

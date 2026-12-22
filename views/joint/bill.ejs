@@ -1,0 +1,123 @@
+<%
+  const money = n => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const day = d => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' });
+  const left = Math.round((rent - advance) * 100) / 100;
+  const balance = p => { const v = Math.round((p.rent - p.advance) * 100) / 100; return v < 0 ? '₹ ' + money(-v) + ' back to customer' : '₹ ' + money(v); };
+%><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Joint bill <%= parts.map(p => p.no).join(', ') %></title>
+  <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+  <style><%- style %></style>
+  <style>
+    /* what the joint bill has more than a normal bill */
+    .serialinfo { white-space: normal !important; max-width: 46%; }
+    .jb-part { margin-top: 20px; }
+    .jb-head { display: flex; flex-wrap: wrap; gap: 2px 18px; align-items: baseline; padding: 7px 10px; background: #111; color: #fff; break-after: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .jb-head strong { font-size: 16px; }
+    .jb-part table { margin-top: 0; }
+    .jb-part tfoot td:last-child, .jb-part tbody td:last-child, .jb-sum td { white-space: nowrap; }
+    .jb-sum { margin-top: 24px; break-inside: avoid; }
+    .jb-sum h3 { margin: 0; font-size: 16px; }
+    .jb-sum table { margin-top: 8px; }
+    .jb-sum :is(td, th):nth-child(n+3) { text-align: right; }
+    .jb-sum :is(td, th):nth-child(1) { text-align: left; width: auto; }
+    .jb-hide .jb-adv { display: none; }
+    .flex { break-inside: avoid; }
+    .jb-note { max-width: 860px; margin: 0 auto 12px; padding: 10px 14px; background: #fff6df; border: 1px solid #e6cf94; border-radius: 10px; font-size: 14px; }
+    .toolbar form { margin: 0; }
+    @media print { .jb-note { display: none !important; } }
+    @media screen and (max-width: 768px) { .serialinfo { max-width: none !important; } .jb-sum :is(td, th):nth-child(2) { display: none; } .jb-sum :is(td, th) { padding: 6px 5px !important; font-size: 13px !important; } .jb-sum th { white-space: normal; } }
+  </style>
+  <link rel="stylesheet" href="/stylesheets/bill-phone.css">
+</head>
+<body>
+  <div class="toolbar no-print">
+    <button onclick="window.print()" class="styled-button primary" id="print-button">Print</button>
+    <button type="button" class="styled-button" data-wa="<%= phone %>" data-no="Joint-<%= parts[0].no %>" title="Copies the PDF and opens the customer's chat">WhatsApp PDF</button>
+    <span class="sep"></span>
+    <button type="button" onclick="window.location.href='/joint/<%= parts[0].id %>?change=1'" class="styled-button">Add or remove receipts</button>
+    <form method="post" action="/joint/<%= group.id %>/unlink" onsubmit="return confirm('Make separate bills again? Nothing on the receipts is lost.')"><button class="styled-button">Make separate again</button></form>
+    <button type="button" onclick="window.location.href='/ttreceiptall'" class="styled-button">All Receipt</button>
+    <span class="sep"></span>
+    <label class="switch" title="Click to switch the title printed on the bill"><input type="checkbox" id="runningBill"> Running bill</label>
+    <label class="switch"><input type="checkbox" id="toggleSecurity" checked> Show Security/Advance on bill</label>
+  </div>
+  <script>
+    window.onload = function () { document.getElementById('print-button').click(); };   // as on the normal bill
+  </script>
+  <% if (closed.length) { %><div class="jb-note no-print">Closed already, so not on this bill: <b><%= closed.join(', ') %></b></div><% } %>
+  <% if (deleted.length) { %><div class="jb-note no-print">Deleted, so not on this bill: <b><%= deleted.join(', ') %></b></div><% } %>
+
+  <div class="receipt">
+    <%- head %>
+    <div class="info">
+      <div>
+        <p><span class="lbl">Customer's Name:</span> <%= names.join(' / ') %></p>
+        <p><span class="lbl">Phone no:</span> <%= phones.join(' / ') %></p>
+        <p><span class="lbl">Address:</span> <%= addresses.join(' / ') %></p>
+      </div>
+      <div class="serialinfo">
+        <p>Receipts: <strong><%= parts.map(p => p.no).join(', ') %></strong></p>
+        <p>Bill Date: <%= new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) %></p>
+      </div>
+    </div>
+
+    <% parts.forEach(p => { const where = [names.length > 1 ? p.name : '', addresses.length > 1 ? p.address : '', p.site].filter(Boolean).join(' · '); %>
+    <section class="jb-part">
+      <div class="jb-head"><strong class="as-is"><%= p.no %></strong><span>Receipt Date: <%= day(p.date) %></span><% if (where) { %><span class="as-is"><%= where %></span><% } %></div>
+      <%- p.table %>
+    </section>
+    <% }) %>
+    <div class="legend"><span>Red end date</span> = item is still with the customer; rent is counted till today.</div>
+
+    <section class="jb-sum" id="jbSum">
+      <h3>All receipts together</h3>
+      <table>
+        <thead><tr><th>Receipt</th><th>Receipt Date</th><th>Rent till today</th><th class="jb-adv">Advance</th><th class="jb-adv">To pay</th></tr></thead>
+        <tbody>
+          <% parts.forEach(p => { %><tr><td class="as-is"><%= p.no %></td><td><%= day(p.date) %></td><td>₹ <%= money(p.rent) %></td><td class="jb-adv">₹ <%= money(p.advance) %></td><td class="jb-adv"><%= balance(p) %></td></tr>
+          <% }) %>
+        </tbody>
+        <tfoot><tr><td>Total:</td><td></td><td>₹ <%= money(rent) %></td><td class="jb-adv">₹ <%= money(advance) %></td><td class="jb-adv"><%= balance({ rent, advance }) %></td></tr></tfoot>
+      </table>
+    </section>
+
+    <div class="flex">
+      <div class="Advance">
+        <p><strong>TOTAL Rent till date :</strong> Rs <%= money(rent) %></p>
+        <p><span id="result" data-amount="<%= rent %>">Rupees <%= inWords(rent) %> Only</span></p>
+        <div id="securitySection" class="print-visible">
+          <h3>Security/Advance: ₹ <%= money(advance) %></h3>
+          <% if (left > 0) { %><h3>Amount Payable (after Advance): ₹ <%= money(left) %></h3>
+          <% } else if (left < 0) { %><h3>Refundable Balance to Customer: ₹ <%= money(-left) %></h3>
+          <% } else { %><h3>No Pending Amount. All Settled</h3><% } %>
+        </div>
+      </div>
+      <div class="checc">
+        <div>For T.T. Timber Trader</div>
+        <div class="sign"> Auth signature</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('toggleSecurity').addEventListener('change', function () {
+      const s = document.getElementById('securitySection');
+      s.style.display = this.checked ? '' : 'none';
+      s.classList.toggle('print-visible', this.checked);
+      document.getElementById('jbSum').classList.toggle('jb-hide', !this.checked);
+    });
+    (function () {
+      const title = document.getElementById('billToggle'), sw = document.getElementById('runningBill');
+      const set = running => { title.textContent = running ? 'Running Bill' : 'Final Bill'; sw.checked = running; document.dispatchEvent(new Event('bill-changed')); };
+      sw.addEventListener('change', () => set(sw.checked));
+      title.addEventListener('click', () => set(!sw.checked));
+    })();
+  </script>
+  <script src="/javascripts/hindi.js"></script>
+  <script src="/javascripts/bill-whatsapp.js"></script>
+</body>
+</html>

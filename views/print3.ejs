@@ -75,6 +75,7 @@
       body { background: #fff; padding: 0; }
       .toolbar, .no-print, .print-hidden, button { display: none !important; }
       .receipt { max-width: none; border: 1px solid #000; padding: 14px 16px; }
+      tfoot { display: table-row-group; }   /* the total only at the end, not on every page of a long bill */
       #billToggle { cursor: default; }
       thead th, tfoot td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       #securitySection { display: none !important; }
@@ -87,6 +88,7 @@
   <div class="toolbar no-print">
     <button onclick="window.print()" class="styled-button primary" id="print-button">Print</button>
     <button onclick="window.location.href='/return/<%= receiptEdit._id %>'" class="styled-button">Edit</button>
+    <button onclick="window.location.href='/joint/<%= receiptEdit._id %>'" class="styled-button" title="One bill for all open receipts of this customer">Joint bill</button>
     <button type="button" class="styled-button" data-wa="<%= receiptEdit.receiptclientname ? receiptEdit.receiptclientname.phone : '' %>" data-no="<%= receiptEdit.receiptChallannumber %>" title="Copies the PDF and opens the customer's chat">WhatsApp PDF</button>
     <span class="sep"></span>
     <button onclick="window.location.href='/ttreceiptall'" class="styled-button">All Receipt</button>

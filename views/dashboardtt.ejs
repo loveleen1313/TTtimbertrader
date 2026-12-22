@@ -4805,15 +4805,6 @@ function scrollTobuy() {
                     })
                     .map(sorted_row => document.querySelector('tbody').appendChild(sorted_row));
                 }
-                function confirmDelete(postId) {
-                    var confirmation = confirm("Are you sure you want to delete this pooja item?");
-                    if (confirmation) {
-                        // User clicked "OK", proceed with deletion
-                        window.location.href = "/deletepoojaitem/" + postId;
-                    } else {
-                        // User clicked "Cancel", do nothing
-                    }
-                }
                     </script>
                     </div>
                     

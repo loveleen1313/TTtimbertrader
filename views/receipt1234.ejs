@@ -1478,6 +1478,9 @@ document.addEventListener("input", function (e) {
       <br><br>
   
     
+      <!-- Low advance warning: public/javascripts/low-advance.js -->
+      <link rel="stylesheet" href="/stylesheets/low-advance.css">
+      <div id="lowAdvance" aria-live="polite" hidden></div>
       <input type="submit" value="Submit" id="submitButton">
     </form>
 
@@ -1523,6 +1526,7 @@ document.addEventListener("input", function (e) {
 
 
 
+<script src="/javascripts/low-advance.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
 
 
@@ -1830,6 +1834,7 @@ document.addEventListener("input", function (e) {
       selectedUserId = null;
       selectedPhone = null;
       selectionVersion++;
+      document.dispatchEvent(new CustomEvent("client-picked", { detail: { id: null } }));
 
       if (receiptInitCountBox) receiptInitCountBox.innerText = "0";
       if (allPhoneReceiptCountBox) allPhoneReceiptCountBox.innerText = "0";
@@ -1886,6 +1891,7 @@ document.addEventListener("input", function (e) {
 
               selectedUserId = selectedClient._id;
               selectedPhone = String(selectedClient.phone || "").trim();
+              document.dispatchEvent(new CustomEvent("client-picked", { detail: { id: selectedUserId } }));   // low-advance.js
               const currentSelectionVersion = ++selectionVersion;
 
               dropdown.innerHTML = "";

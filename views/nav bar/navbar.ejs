@@ -342,6 +342,7 @@
     .homee .textt { position: relative; }
     .tt-tasks { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); z-index: 150; display: flex; align-items: center; gap: 8px; }
     a.tt-enq-btn { text-decoration: none; }
+    .m-nav-user a { color: inherit; }
     .tt-tasks-btn {
       display: inline-flex; align-items: center; gap: 8px;
       height: 40px; padding: 0 14px;
@@ -541,6 +542,13 @@
             </a>
           </li>
           <li class="nav-link">
+            <a href="/ttproduct" class="tooltip">
+              <i class='bx bx-plus-circle icon'></i>
+              <span class="text nav-text">Add item</span>
+              <span class="tooltiptext">Add a new item</span>
+            </a>
+          </li>
+          <li class="nav-link">
             <a href="/bills" class="tooltip" data-also="/gstprint">
               <i class='bx bx-receipt icon'></i>
               <span class="text nav-text">Saved bills</span>
@@ -562,13 +570,6 @@
             </a>
           </li>
           <li class="nav-link">
-            <a href="/ttproduct" class="tooltip">
-              <i class='bx bx-plus-circle icon'></i>
-              <span class="text nav-text">Add item</span>
-              <span class="tooltiptext">Add a new item</span>
-            </a>
-          </li>
-          <li class="nav-link">
             <a href="/stock" class="tooltip">
               <i class='bx bx-store icon'></i>
               <span class="text nav-text">Stock</span>
@@ -587,6 +588,13 @@
               <i class='bx bx-user-x icon'></i>
               <span class="text nav-text">Missed enquiries</span>
               <span class="tooltiptext">Customers who asked but didn't take it: not in stock, too costly…</span>
+            </a>
+          </li>
+          <li class="nav-link">
+            <a href="/contractors" class="tooltip">
+              <i class='bx bx-id-card icon'></i>
+              <span class="text nav-text">Contractors</span>
+              <span class="tooltiptext">Painters, electricians, POP workers…: numbers, rates, who is good</span>
             </a>
           </li>
           <li class="nav-link">
@@ -649,13 +657,6 @@
             </a>
           </li>
           <li class="nav-link">
-            <a href="/poojaproductall" class="tooltip">
-              <i class='bx bx-gift icon'></i>
-              <span class="text nav-text">Poojaproduct</span>
-              <span class="tooltiptext">Pooja product</span>
-            </a>
-          </li>
-          <li class="nav-link">
             <a href="/signup" class="tooltip">
               <i class='bx bx-user-plus icon'></i>
               <span class="text nav-text">Add login</span>
@@ -703,6 +704,10 @@
         </div>
         <!-- Pending tasks: count + quick list (filled in by the script below) -->
         <div class="tt-tasks" id="ttTasks">
+          <a href="/contractors" class="tt-tasks-btn tt-enq-btn" title="Contractors: numbers, rates and who is good" aria-label="Contractors">
+            <i class="fa-solid fa-helmet-safety" aria-hidden="true"></i>
+            <span class="tt-tasks-label">Contractors</span>
+          </a>
           <a href="/enquiries" class="tt-tasks-btn tt-enq-btn" title="Missed enquiries: note a customer who asked but didn't take it" aria-label="Missed enquiries">
             <i class="fa-solid fa-user-xmark" aria-hidden="true"></i>
             <span class="tt-tasks-label">Missed enquiry</span>
@@ -1018,7 +1023,7 @@ document.addEventListener('focusin', function (e) {
         if (!el.hasAttribute('data-item-name') && !/^(item|itemname|itemoutname)(\[\])?$/i.test(el.name || '')) return false;
         const f = el.form, act = f ? (f.getAttribute('action') || '') : '';
         if (el.closest('.hw')) return false;   // TT Hardware has its own item list
-        return !/^\/(ttproduct|edit\/|poojaproduct|editpoojaitem|itemnames)/i.test(act);
+        return !/^\/(ttproduct|edit\/|itemnames)/i.test(act);
     };
     const keyOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     function fix(el) {

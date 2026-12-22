@@ -1,0 +1,29 @@
+/* Joint bill: choosing the receipts */
+.jp .card { max-width: 860px; }
+.jp-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 14px 4px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.jp-row.off { cursor: default; opacity: .65; }
+.jp-row input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+.jp-row b { font-size: 15px; font-weight: 600; }
+.jp-row small { display: block; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.jp-row .m { text-align: right; font-variant-numeric: tabular-nums; }
+.jp-row .take { color: var(--bad); }
+.jp-row a { color: var(--accent); text-decoration: underline; }
+.jp-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 6px; background: var(--surface-3); color: var(--ink-2); font-size: 12px; font-weight: 500; }
+.jp-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 16px 4px; border-bottom: 1px solid var(--border); }
+.jp-add label { color: var(--ink-2); font-size: 13px; }
+.jp-add .field { width: 200px; }
+.jp-add .form-err { flex-basis: 100%; margin: 0; }
+.jp-foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 4px 0; }
+.jp-foot b { display: block; font-size: 18px; font-weight: 650; }
+.jp-foot span { color: var(--ink-2); }
+.jp-foot .btn { height: 42px; padding: 0 20px; font-size: 15px; }
+.jp .btn:disabled { opacity: .5; cursor: default; }
+.jp-sep { display: flex; flex-wrap: wrap; gap: 8px; }
+.jp-back { margin: 16px 0 0; }
+@media (max-width: 560px) {
+  .eq.jp { padding: 18px 14px 40px; }
+  .jp-row { grid-template-columns: 24px minmax(0, 1fr); }
+  .jp-row .m { grid-column: 2; text-align: left; }
+  .jp-add label { flex-basis: 100%; } .jp-add .field { flex: 1; width: auto; height: 42px; font-size: 16px; } .jp-add .btn { height: 42px; }
+  .jp-foot .btn { width: 100%; }
+}

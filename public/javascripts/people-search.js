@@ -102,7 +102,7 @@
       row.append(m);
       if (k.closedOn) left.querySelector('small').textContent += ' · closed ' + day(k.closedOn);
     }
-    const go = el('div', 'tts-go'); go.append(link('', 'Open', '/return/' + r.id), link('', 'Bill', '/print3/' + r.id)); row.append(go);
+    const go = el('div', 'tts-go'); go.append(link('', 'Open', '/return/' + r.id), link('', 'Bill', '/print3/' + r.id)); if (running && d.running.length > 1) go.append(link('', 'Joint bill', '/joint/' + r.id)); row.append(go);
     return row;
   }
 

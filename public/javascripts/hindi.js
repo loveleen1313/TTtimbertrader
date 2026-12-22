@@ -26,12 +26,13 @@
     'Clients are responsible for any damage or loss.': 'सामान टूटने या खोने की जिम्मेदारी ग्राहक की होगी।',
     'Transport of items is the client’s responsibility.': 'सामान लाने और ले जाने की जिम्मेदारी ग्राहक की है।',
     'Late returns after 10:00 AM incur full-day rent.': 'सुबह 10:00 बजे के बाद सामान वापस करने पर पूरे दिन का किराया लगेगा।',
+    'Receipt': 'रसीद', 'Receipt Date': 'रसीद की तारीख', 'Rent till today': 'आज तक का किराया', 'Advance': 'एडवांस', 'To pay': 'देना है', 'All receipts together': 'सभी रसीदों का कुल हिसाब',
     'For T.T. Timber Trader': 'टी.टी. टिम्बर ट्रेडर की ओर से', 'Auth signature': 'अधिकृत हस्ताक्षर',
   };
   // Labels at the start of a line, with a value after them that is not touched
   const LABELS = [
     [/^Customer's Name:/, 'ग्राहक का नाम:'], [/^Phone no:/, 'फोन नं:'], [/^Address:/, 'पता:'], [/^Serial no:/, 'रसीद नं:'],
-    [/^Bill Date:/, 'बिल की तारीख:'], [/^Date:/, 'तारीख:'], [/^Issued By:/, 'किसने दिया:'], [/^Mob :/, 'मोबाइल :'], [/^Office Ph\.:/, 'ऑफिस फोन:'],
+    [/^Bill Date:/, 'बिल की तारीख:'], [/^Receipt Date:/, 'रसीद की तारीख:'], [/^Receipts:/, 'रसीदें:'], [/^Date:/, 'तारीख:'], [/^Issued By:/, 'किसने दिया:'], [/^Mob :/, 'मोबाइल :'], [/^Office Ph\.:/, 'ऑफिस फोन:'],
     [/^Security\/Advance:/, 'सिक्योरिटी / एडवांस:'], [/^Amount Payable \(after Advance\):/, 'देने वाली रकम (एडवांस काटकर):'], [/^Refundable Balance to Customer:/, 'ग्राहक को वापस मिलेगा:'],
   ];
   const DATES = {
@@ -70,7 +71,7 @@
       .replace(/Rs\s*([\d.,]+) for (\d+) days then Rs\s*([\d.,]+) per day/, '₹$1 में $2 दिन, फिर ₹$3 रोज')
       .replace(/Rs\s*([\d.,]+) per day/, '₹$1 रोज')
       .replace(/\bRs\s*(?=[\d-])/g, '₹')
-      .replace(/No's/g, 'नग')
+      .replace(/ back to customer$/, ' ग्राहक को वापस').replace(/No's/g, 'नग')
       .replace(/\bWheel jack\b/i, 'व्हील जैक').replace(/\bM\/C\b/gi, 'मशीन').replace(/\bCut Off\b/i, 'कट ऑफ').replace(/\bNut bolt\b/i, 'नट-बोल्ट')
       .replace(/\bwith ([A-Za-z][A-Za-z ]*[A-Za-z]|[A-Za-z])/i, '$1 सहित'));   // "Compressor With Gun"
   }
@@ -101,7 +102,7 @@
       return pad(label[1] + (/Date/.test(label[0].source) ? rest.replace(/[A-Za-z]+/g, w => DATES[w] || w) : rest));
     }
     if (el.closest('.serialinfo')) return raw.replace(/\b[A-Z][a-z]{2,3}\b/g, w => DATES[w] || w);
-    if (el.closest('.info')) return raw;                    // customer's name, phone, address
+    if (el.closest('.info, .as-is')) return raw;                    // customer's name, phone, address
     return pad(item(t));
   }
 

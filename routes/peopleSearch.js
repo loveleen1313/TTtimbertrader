@@ -1,6 +1,7 @@
 // The search box in the top bar: type a name, phone, address or TT number and see that person's
 // receipts, the running ones first, then the closed ones. Only reads.
 //   GET /people/find?q=…            people that match (one line per phone number)
+//   GET /people/past?phone=&client= the advances they gave before, for the new receipt page (low advance warning)
 //   GET /people/:clientId           their running and closed receipts, and the advance they gave before
 // A new receipt often makes a new client record, so records with the same phone number are one person.
 const express = require('express');
@@ -9,6 +10,7 @@ const Clientsite = require('./clientsite');
 const ttreceipt = require('./reciept');
 const { summarise } = require('./receiptRent');
 const { typed } = require('./receiptNumber');
+const { keyOf: itemKey } = require('./stockCalc');
 
 const router = express.Router();
 const S = v => String(v == null ? '' : v);
@@ -23,13 +25,14 @@ function mobile(v) {
   const d = S(v).replace(/\D/g, '').slice(-10);
   return /^[6-9]\d{9}$/.test(d) && new Set(d).size > 2 ? d : '';
 }
+const phoneForms = p => [p, p + ' ', '0' + p, '+91' + p];   // the ways one number was typed
 const keyOf = c => mobile(c.phone) || S(c._id);
 const uniq = list => { const seen = new Set(); return list.map(x => S(x).replace(/\s+/g, ' ').trim()).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())); };
 
 // Every record of these people (all their sites), as Map key -> records, newest first
 async function wholePeople(clients) {
   const phones = [...new Set(clients.map(c => mobile(c.phone)).filter(Boolean))];
-  const more = phones.length ? await Client.find({ phone: { $in: phones.flatMap(p => [p, p + ' ', '0' + p, '+91' + p]) } }).select(FIELDS).lean() : [];
+  const more = phones.length ? await Client.find({ phone: { $in: phones.flatMap(phoneForms) } }).select(FIELDS).lean() : [];
   const byId = new Map([...clients, ...more].map(c => [S(c._id), c]));
   const people = new Map();
   [...byId.values()].sort((a, b) => (S(a._id) < S(b._id) ? 1 : -1)).forEach(c => { const k = keyOf(c); if (!people.has(k)) people.set(k, []); people.get(k).push(c); });
@@ -152,6 +155,35 @@ function recordOf(rows) {
   };
 }
 
+// The material of a receipt for comparing: general items by their item list name, farma in sets,
+// scaffolding by its area (its quantity is nearly always 1, whatever the size).
+const area = s => { const a = parseFloat(s.lengthoutscaffolding) * parseFloat(s.heightoutscaffolding); return a > 0 ? a : 0; };
+function materialOf(r) {
+  const m = new Map(), add = (key, name, qty, text) => { if (!(qty > 0)) return; const o = m.get(key) || { key, qty: 0, texts: [] }; o.qty += qty; o.texts.push(text); o.name = name; m.set(key, o); };
+  itemsOf(Object.assign({}, r, { farmaitemreceipt: [], scaffoldingitemreceipt: [] }), false).forEach(x => add(itemKey(x.name), x.name, x.qty, ''));
+  (r.farmaitemreceipt || []).filter(Boolean).forEach(f => add('#farma', 'Farma', num(f.noofsetsfarma), ''));
+  (r.scaffoldingitemreceipt || []).filter(Boolean).forEach(s => { const n = num(s.quantityscaffolding) || 1; add('#scaffolding', 'Scaffolding', area(s) * n, s.lengthoutscaffolding + ' × ' + s.heightoutscaffolding + (n > 1 ? ' × ' + n : '')); });
+  return [...m.values()].map(o => ({ key: o.key, qty: o.qty, text: o.key === '#scaffolding' ? 'Scaffolding ' + o.texts.join(' + ') : o.name + ' × ' + o.qty }));
+}
+
+// New receipt page: every advance this person gave, with the material. The page compares the new one with these.
+router.get('/people/past', async (req, res, next) => {
+  try {
+    const p = mobile(req.query.phone);
+    const cs = p ? await Client.find({ phone: { $in: phoneForms(p) } }).select(FIELDS).sort({ _id: -1 }).lean()
+      : isId(req.query.client) ? await Client.find({ _id: req.query.client }).select(FIELDS).lean() : [];
+    if (!cs.length) return res.json({ name: '', record: null, given: [] });
+    const recs = p ? cs : (await wholePeople(cs)).get(keyOf(cs[0]));
+    const list = await ttreceipt.find({ _id: { $in: receiptIds(recs) } }).sort({ receiptdate: -1, _id: -1 })
+      .select('receiptChallannumber receiptdate final generalitemreceipt farmaitemreceipt scaffoldingitemreceipt moneyreceipt')
+      .populate([...ITEMS.slice(1).map(({ path, options }) => ({ path, options })), MONEY[0]]).lean();
+    const rows = list.map(r => ({ r, date: r.receiptdate, no: S(r.receiptChallannumber), running: r.final !== 1, money: moneyOf(r), items: itemsOf(r, false) }));
+    const record = recordOf(rows);
+    if (record) delete record.materials;
+    res.json({ name: S(recs[0].clientName).trim(), record, given: rows.filter(x => x.money.advance > 0).map(x => ({ id: S(x.r._id), no: x.no, date: x.date, amount: x.money.advance, material: materialOf(x.r) })) });
+  } catch (e) { next(e); }
+});
+
 router.get('/people/:id', async (req, res, next) => {
   try {
     const c = isId(req.params.id) && await Client.findById(req.params.id).select(FIELDS).lean();
@@ -174,4 +206,4 @@ router.get('/people/:id', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-module.exports = router;
+module.exports = Object.assign(router, { mobile, keyOf, uniq, wholePeople, receiptIds, itemsOf, ITEMS, MONEY, FIELDS });   // also used by the joint bill

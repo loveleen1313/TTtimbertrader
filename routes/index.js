@@ -12,9 +12,11 @@ router.use(require('./cashRoutes'));    // /cash: cash with each person at the c
 router.use(require('./stockRoutes'));   // /stock: what is in each godown and out on rent
 router.use(require('./savedBillRoutes'));   // /bills: finalised GST bills kept exactly as saved
 router.use(require('./enquiryRoutes'));     // /enquiries: customers who asked but did not take it (not in stock, costly…)
+router.use(require('./contractorRoutes'));  // /contractors: people of the building trade, their rates and how good they are
 router.use(require('./buyListRoutes'));     // /tobuy: material to buy, noted when remembered
 router.use(require('./itemNameRoutes'));    // /itemnames: other names of an item count as that item everywhere
 router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: our own costs on a job (subcontractor…), not billed
+router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)
 router.use(require('./peopleSearch'));      // /people: the search box in the top bar
 router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
 const { addStock, KINDS } = require('./stockBack');
@@ -43,7 +45,6 @@ const Daybook = require('./daybook');
 const returnitem = require('./returnitem');
 const todo = require('./todo');
 const transport = require('./transport');
-const pooja = require('./pooja');
 const deliverychallan = require('./deliverychallan')
 const itembuy = require('./itembuy');
 const scaffoldingin = require('./scaffoldingin');
@@ -7034,7 +7035,7 @@ try {
   const modes = Array.isArray(modesOfPayment) ? modesOfPayment : [modesOfPayment];
 
   for (let i = 0; i < amounts.length; i++) {
-    const amount = amounts[i];
+    const amount = String(amounts[i] || '').replace(/[,\s]/g, '');   // "6,000" is 6000 (it was skipped before)
     const mode = modes[i];
 
     if (!amount || isNaN(amount) || !mode || mode.trim() === '') continue;
@@ -7094,101 +7095,5 @@ res.redirect(`/print/${receiptt.id}`);
     }
   }
 });
-
-router.get('/poojaproduct', function(req, res, next){
-  res.render('poojaproduct');
-});
-
-router.post('/poojaproduct', async function(req, res){
-  try {
-    console.log(req.body);
-     const product = await pooja.create({
-      Itemname: req.body.itemName,
-        sellingrate: req.body.sellingprice,
-        quantity:req.body.totalquantity,        
-        Buyingrate : req.body.buyingprice,
-        comment : req.body.Comment,
-   });   
-     res.redirect('/poojaproductall');
-
-  } catch (error) {
-     // Handle error, e.g., send an error response
-     res.status(500).send('Internal Server Error');
-  }
-});
-
-router.get('/poojaproductall', async function (req, res) {
-  let allproducts = await pooja.find();
-  res.render( 'poojaproductall', {allproducts} );
- 
-});
-router.get('/editpooja/:id', async (req, res) => {
-  try {
-    const userId = req.params.id;
-
-    // Use the correct field to query for the existing product
-    const productEdit = await pooja.findOne({ _id: userId });
-
-    if (productEdit) {
-      res.render('poojaproductedit', { productEdit }); // Pass the product information as an object
-    } else {
-      // Handle the case where the product with the given ID is not found
-      res.status(404).send('Product not found');
-    }
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-router.get('/deletepoojaitem/:id', async (req, res) => {
-  try {
-    const userId = req.params.id;
-    const productEdit = await pooja.findOneAndDelete({ _id: userId });
-
-    if (!productEdit) {
-      return res.status(404).send('Product not found');
-    }
-
-    res.redirect('/poojaproductall');
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-router.post('/editpoojaitem/:id', async (req, res) => {
-  const updateData = {
-
-    Itemname: req.body.itemName,
-    sellingrate: req.body.sellingprice,
-    quantity:req.body.totalquantity,        
-    Buyingrate : req.body.buyingprice, 
-    comment : req.body.Comment,  
-  };
-
-  const productId = req.params.id;
-
-  try {
-      const updatedProduct = await pooja.findByIdAndUpdate(
-          productId,
-          updateData,
-          { new: true } 
-      );
-
-      if (!updatedProduct) {
-          return res.status(404).send('Product not found');
-      }
-
-    
-      res.redirect('/poojaproductall');
-  } catch (error) {
-      console.error(error);
-      res.status(500).send('Internal Server Error');
-  }
-});
-
-
-
 
 module.exports = router;

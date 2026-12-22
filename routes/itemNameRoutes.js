@@ -45,7 +45,7 @@ setInterval(loadAliases, 5 * 60 * 1000).unref();   // in case they were changed 
 
 // The item list changed (item added, renamed, deleted): load the names again
 router.use((req, res, next) => {
-  if (req.method !== 'GET' && /^\/(ttproduct|edit\/|deleteitem\/|poojaproduct)/i.test(req.path)) res.on('finish', () => { if (res.statusCode < 400) loadAliases(); });
+  if (req.method !== 'GET' && /^\/(ttproduct|edit\/|deleteitem\/)/i.test(req.path)) res.on('finish', () => { if (res.statusCode < 400) loadAliases(); });
   if (req.method === 'GET' && /^\/deleteitem\//i.test(req.path)) res.on('finish', () => loadAliases());
   next();
 });
