@@ -12,6 +12,7 @@ const cashMoveSchema = new mongoose.Schema({
   amount: { type: Number, required: true, min: 0.01 },
   note: { type: String, trim: true, maxlength: 200 },
   by: { type: ObjectId, ref: 'User' },       // who recorded it
+  kind: { type: String, enum: ['open', 'close'] },   // opening cash of the day / all cash given back when leaving
 }, { timestamps: true });
 cashMoveSchema.index({ from: 1, createdAt: 1 });
 cashMoveSchema.index({ to: 1, createdAt: 1 });
@@ -22,6 +23,10 @@ const cashCountSchema = new mongoose.Schema({
   expected: { type: Number, required: true },
   note: { type: String, trim: true, maxlength: 200 },
   by: { type: ObjectId, ref: 'User' },
+  // Closing of the day: what the person gave back, saved together with its hand-over.
+  // Then counted = 0 and expected = what should still be left (so counted − expected = extra or short, as in any count).
+  handed: Number,
+  move: { type: ObjectId, ref: 'CashMove' },
 }, { timestamps: true });
 cashCountSchema.index({ person: 1, createdAt: -1 });
 

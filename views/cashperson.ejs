@@ -60,7 +60,7 @@
     </section>
 
     <section class="lab-card">
-      <div class="lab-card-head"><h2><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Past counts</h2></div>
+      <div class="lab-card-head"><h2><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Past counts and closings</h2></div>
       <div class="lab-card-body">
         <% if (!counts.length) { %>
           <p class="op-muted">No counts yet.</p>
@@ -68,7 +68,7 @@
           <ul class="op-list">
             <% counts.forEach(c => { %>
               <li><span class="op-ic count"><i class="fa-solid fa-calculator" aria-hidden="true"></i></span>
-                <div class="op-li-main"><b class="lab-num"><%= inr(c.counted) %></b> · expected <span class="lab-num"><%= inr(c.expected) %></span> · <%- diffText(c) %>
+                <div class="op-li-main"><% if (c.handed != null) { %><b>Day closed</b> · gave back <span class="lab-num"><%= inr(c.handed) %></span> · should be <span class="lab-num"><%= inr(c.expected + c.handed) %></span> · <%- diffText(c) %><% } else { %><b class="lab-num"><%= inr(c.counted) %></b> · expected <span class="lab-num"><%= inr(c.expected) %></span> · <%- diffText(c) %><% } %>
                   <small><%= when(c.createdAt) %><%= names.get(String(c.by)) ? ' · by ' + names.get(String(c.by)) : '' %><%= c.note ? ' · ' + c.note : '' %></small></div></li>
             <% }) %>
           </ul>

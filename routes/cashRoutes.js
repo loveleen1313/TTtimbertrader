@@ -12,6 +12,8 @@
 //  Mounted from routes/index.js (after the daybook recorder). Every page needs a login.
 // ======================================================================
 const express = require('express');
+const crypto = require('crypto');
+const mongoose = require('mongoose');
 const moment = require('moment-timezone');
 const userModel = require('./users');
 const moneyinandout = require('./moneyinandout');
@@ -28,16 +30,16 @@ const nameOf = u => (u ? (String(u.fullname || '').trim() || u.username || 'Some
 const isCash = m => String(m.modeofpayment || '').trim().toLowerCase() === 'cash';
 const when = d => (d ? moment(d).tz(TZ).format('D MMM, h:mm a') : '');
 
-// Everything that makes up one person's cash since their last count
-async function holdingFor(personId) {
+// Everything that makes up one person's cash since their last count (up to a moment, when closing the day)
+async function holdingFor(personId, until) {
   const counts = await CashCount.find({ person: personId }).lean();
   counts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const last = counts[0] || null;
   const since = last ? new Date(last.createdAt) : null;
-  const after = since ? { $gt: since } : { $exists: true };
+  const after = Object.assign(since ? { $gt: since } : { $exists: true }, until ? { $lte: until } : {});
 
   const entries = (await moneyinandout.find({ by: personId, enteredAt: after }).populate('receipt', 'receiptChallannumber').lean()).filter(isCash);
-  const moves = await CashMove.find({ $or: [{ from: personId }, { to: personId }], createdAt: since ? { $gt: since } : { $exists: true } }).lean();
+  const moves = await CashMove.find({ $or: [{ from: personId }, { to: personId }], createdAt: after }).lean();
 
   let cashIn = 0, cashOut = 0, received = 0, given = 0;
   entries.forEach(m => { const a = Number(m.amount) || 0; if (m.inandout === 1) cashIn += a; else if (m.inandout === 0) cashOut += a; });
@@ -65,6 +67,11 @@ const refuse = (res, msg, to) => { res.locals.skipDaybook = true; res.redirect((
 const safe = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { console.error('cash', req.path, e); if (!res.headersSent) refuse(res, 'bad'); });
 
 const MESSAGES = {
+  open: 'Opening cash saved.',
+  close: 'Day closed. The cash is now with the person who took it.',
+  changed: 'Not saved: this person\'s cash changed after you opened the page. Please check the new amount and save again.',
+  twice: 'Not saved: the same opening cash was saved a moment ago.',
+  clock: 'Not saved: the clock of this computer is wrong. Please correct the time first.',
   handover: 'Handover saved.',
   count: 'Cash count saved.',
   deleted: 'Entry deleted.',
@@ -73,6 +80,15 @@ const MESSAGES = {
   notyours: 'Only the person who recorded it can delete it.',
   notlast: 'Only the latest count of a person can be deleted.',
 };
+const ERRORS = ['bad', 'notyours', 'notlast', 'changed', 'twice', 'clock'];
+const rs = n => (n < 0 ? '−₹' : '₹') + (Math.round(Math.abs(n) * 100) / 100).toLocaleString('en-IN');
+const diffWords = d => (d === 0 ? 'matched' : d < 0 ? 'short ' + rs(-d) : 'extra ' + rs(d));
+// Cash is counted by time. If the newest count lies in the future, this computer's clock is behind: nothing would add up.
+const clockWrong = async () => { const c = await CashCount.findOne({}).sort({ createdAt: -1 }).select('createdAt').lean(); return !!c && new Date(c.createdAt) - Date.now() > 60000; };
+// The same press twice (two phones, slow internet) gets the same id, so the database itself refuses the second one
+const onceId = (...parts) => new mongoose.Types.ObjectId(crypto.createHash('sha256').update(parts.map(S).join('|')).digest('hex').slice(0, 24));
+const again = e => !!e && e.code === 11000;
+const inOne = async work => { const s = await mongoose.startSession(); try { await s.withTransaction(() => work(s)); } finally { await s.endSession(); } };
 
 // ---------- Main page ----------
 router.get('/cash', isLoggedIn, async (req, res) => {
@@ -82,7 +98,9 @@ router.get('/cash', isLoggedIn, async (req, res) => {
     const cards = [];
     for (const p of people) {
       const h = await holdingFor(p._id);
-      cards.push({ id: S(p._id), name: nameOf(p), ticked: !!p.cashHolder, h });
+      const lastOpen = await CashMove.findOne({ to: p._id, kind: 'open' }).sort({ createdAt: -1 }).lean();
+      const opened = h.moves.filter(m => m.kind === 'open' && S(m.to) === S(p._id)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0] || null;   // not closed yet
+      cards.push({ id: S(p._id), name: nameOf(p), ticked: !!p.cashHolder, h, opened, lastOpen: lastOpen ? { amount: lastOpen.amount, from: lastOpen.from ? S(lastOpen.from) : 'bank' } : null });
     }
     cards.sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name)));
 
@@ -95,17 +113,21 @@ router.get('/cash', isLoggedIn, async (req, res) => {
     const counts = await CashCount.find({ createdAt: { $gte: monthAgo } }).lean();
     const latestCount = new Map();
     cards.forEach(c => { if (c.h.last) latestCount.set(c.id, S(c.h.last._id)); });
+    const closing = new Map(counts.filter(c => c.move).map(c => [S(c.move), c]));      // these hand-overs are shown with their closing
+    const movesById = new Map(moves.map(m => [S(m._id), m]));
+    const givenTo = c => { const m = movesById.get(S(c.move)); return !m ? '' : m.to ? names.get(S(m.to)) || 'Someone' : 'Bank'; };
     const recent = [
-      ...moves.map(m => ({ kind: 'move', id: S(m._id), at: m.createdAt, from: m.from ? names.get(S(m.from)) || 'Someone' : 'Bank', to: m.to ? names.get(S(m.to)) || 'Someone' : 'Bank', amount: m.amount, note: m.note, by: names.get(S(m.by)) || '', mine: S(m.by) === me })),
-      ...counts.map(c => ({ kind: 'count', id: S(c._id), at: c.createdAt, person: names.get(S(c.person)) || 'Someone', counted: c.counted, expected: c.expected, note: c.note, by: names.get(S(c.by)) || '', mine: S(c.by) === me, latest: latestCount.get(S(c.person)) === S(c._id) })),
+      ...moves.filter(m => !closing.has(S(m._id))).map(m => ({ kind: 'move', open: m.kind === 'open', id: S(m._id), at: m.createdAt, from: m.from ? names.get(S(m.from)) || 'Someone' : 'Bank', to: m.to ? names.get(S(m.to)) || 'Someone' : 'Bank', amount: m.amount, note: m.note, by: names.get(S(m.by)) || '', mine: S(m.by) === me })),
+      ...counts.map(c => ({ kind: 'count', closed: c.handed != null, handed: c.handed, to: givenTo(c), id: S(c._id), at: c.createdAt, person: names.get(S(c.person)) || 'Someone', counted: c.counted, expected: c.expected, note: c.note, by: names.get(S(c.by)) || '', mine: S(c.by) === me, latest: latestCount.get(S(c.person)) === S(c._id) })),
     ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 40);
 
     res.render('cash', {
+      pageKey: new mongoose.Types.ObjectId(),
       cards, recent, allUsers, me, nameOf, when,
       total: cards.reduce((s, c) => s + c.h.expected, 0),
       holders: allUsers.filter(u => u.cashHolder || S(u._id) === me || cards.some(c => c.id === S(u._id))),
       message: MESSAGES[req.query.msg] || '',
-      isError: ['bad', 'notyours', 'notlast'].includes(req.query.msg),
+      isError: ERRORS.includes(req.query.msg),
     });
   } catch (e) {
     console.error('cash page', e);
@@ -126,7 +148,7 @@ router.get('/cash/person/:id', isLoggedIn, async (req, res) => {
     const lines = [
       ...h.entries.map(m => ({ at: m.enteredAt, what: [m.receipt && m.receipt.receiptChallannumber, m.transactionType, m.comment].filter(Boolean).join(' · ') || 'Money entry', amount: (m.inandout === 1 ? 1 : -1) * (Number(m.amount) || 0) })),
       ...h.moves.map(m => (S(m.to) === id
-        ? { at: m.createdAt, what: 'Received from ' + (m.from ? names.get(S(m.from)) || 'someone' : 'bank') + (m.note ? ' · ' + m.note : ''), amount: Number(m.amount) || 0, move: true }
+        ? { at: m.createdAt, what: (m.kind === 'open' ? 'Opening cash from ' : 'Received from ') + (m.from ? names.get(S(m.from)) || 'someone' : 'bank') + (m.note ? ' · ' + m.note : ''), amount: Number(m.amount) || 0, move: true }
         : { at: m.createdAt, what: 'Handed to ' + (m.to ? names.get(S(m.to)) || 'someone' : 'bank') + (m.note ? ' · ' + m.note : ''), amount: -(Number(m.amount) || 0), move: true })),
     ].sort((a, b) => new Date(a.at) - new Date(b.at));
     let run = h.base;
@@ -147,6 +169,7 @@ router.post('/cash/handover', isLoggedIn, async (req, res) => {
     if (!okParty(from) || !okParty(to) || from === to || (from === 'bank' && to === 'bank') || !(amount > 0)) return refuse(res, 'bad');
     const ids = [from, to].filter(isId);
     if ((await userModel.find({ _id: { $in: ids } }).select('_id').lean()).length !== ids.length) return refuse(res, 'bad');
+    if (await clockWrong()) return refuse(res, 'clock');
     await CashMove.create({ from: from === 'bank' ? undefined : from, to: to === 'bank' ? undefined : to, amount, note: text(req.body.note, 200), by: req.user._id });
     res.redirect('/cash?msg=handover');
   } catch (e) {
@@ -155,6 +178,42 @@ router.post('/cash/handover', isLoggedIn, async (req, res) => {
   }
 });
 
+// ---------- Morning: opening cash for the person at the counter ----------
+router.post('/cash/open', isLoggedIn, safe(async (req, res) => {
+  const person = S(req.body.person), from = S(req.body.from), amount = amountOf(req.body.amount);
+  if (!isId(person) || !(from === 'bank' || isId(from)) || from === person || !(amount > 0)) return refuse(res, 'bad');
+  const ids = [person, from].filter(isId), found = await userModel.find({ _id: { $in: ids } }).select('fullname username').lean();
+  if (found.length !== ids.length) return refuse(res, 'bad');
+  if (await clockWrong()) return refuse(res, 'clock');
+  if (await CashMove.findOne({ to: person, kind: 'open', amount, createdAt: { $gt: new Date(Date.now() - 2 * 60000) } }).lean()) return refuse(res, 'twice');
+  const move = { from: from === 'bank' ? undefined : from, to: person, amount, kind: 'open', by: req.user._id };
+  if (isId(req.body.key)) move._id = onceId('open', req.body.key, person, amount);   // key: new each time the page is opened
+  try { await CashMove.create(move); } catch (e) { if (again(e)) return refuse(res, 'twice'); throw e; }
+  const who = id => (id === 'bank' ? 'Bank' : nameOf(found.find(u => S(u._id) === id)));
+  res.locals.daybookCtx = who(from) + ' → ' + who(person) + ' · ' + rs(amount);
+  res.redirect('/cash?msg=open');
+}));
+
+// ---------- Evening: everything is given back. The hand-over and the count are saved together, or not at all ----------
+router.post('/cash/close', isLoggedIn, safe(async (req, res) => {
+  const person = S(req.body.person), to = S(req.body.to), got = amountOf(S(req.body.got).trim() === '' ? 'x' : req.body.got), seen = Number(req.body.seen);
+  if (!isId(person) || !(to === 'bank' || isId(to)) || to === person || !(got >= 0)) return refuse(res, 'bad');
+  const ids = [person, to].filter(isId), found = await userModel.find({ _id: { $in: ids } }).select('fullname username').lean();
+  if (found.length !== ids.length) return refuse(res, 'bad');
+  if (await clockWrong()) return refuse(res, 'clock');
+  const now = new Date(), h = await holdingFor(person, now);
+  if (!(Math.abs(seen - h.expected) < 0.01)) return refuse(res, 'changed');   // a new payment, or already closed from another phone
+  const left = Math.round((h.expected - got) * 100) / 100, note = text(req.body.note, 200);
+  try { await inOne(async session => {
+    let move;
+    if (got > 0) [move] = await CashMove.create([{ from: person, to: to === 'bank' ? undefined : to, amount: got, kind: 'close', note, by: req.user._id, createdAt: now }], { session });
+    await CashCount.create([{ _id: onceId('close', person, h.last ? h.last._id : 'first'), person, counted: 0, expected: left, handed: got, move: move && move._id, note, by: req.user._id, createdAt: now }], { session });
+  }); } catch (e) { if (again(e)) return refuse(res, 'changed'); throw e; }
+  const who = id => (id === 'bank' ? 'Bank' : nameOf(found.find(u => S(u._id) === id)));
+  res.locals.daybookCtx = who(person) + ' → ' + who(to) + ' · gave ' + rs(got) + ', should be ' + rs(h.expected) + ' · ' + diffWords(-left);
+  res.redirect('/cash?msg=close');
+}));
+
 // ---------- Count a person's cash ----------
 router.post('/cash/count', isLoggedIn, async (req, res) => {
   try {
@@ -162,10 +221,10 @@ router.post('/cash/count', isLoggedIn, async (req, res) => {
     const counted = amountOf(req.body.counted);
     if (!isId(person) || !(counted >= 0)) return refuse(res, 'bad');
     if (!(await userModel.findById(person).select('_id').lean())) return refuse(res, 'bad');
+    if (await clockWrong()) return refuse(res, 'clock');
     const h = await holdingFor(person);
     const p = await userModel.findById(person).select('fullname username').lean();
     const diff = Math.round((counted - h.expected) * 100) / 100;
-    const rs = n => '₹' + Math.round(n).toLocaleString('en-IN');
     res.locals.daybookCtx = nameOf(p) + ' · counted ' + rs(counted) + ', expected ' + rs(h.expected) + (diff === 0 ? ' · matched' : diff < 0 ? ' · short ' + rs(-diff) : ' · extra ' + rs(diff));
     await CashCount.create({ person, counted, expected: h.expected, note: text(req.body.note, 200), by: req.user._id });
     res.redirect(req.body.back === 'person' ? '/cash/person/' + person : '/cash?msg=count');
@@ -181,6 +240,7 @@ router.post('/cash/move/:id/delete', isLoggedIn, safe(async (req, res) => {
   const m = await CashMove.findById(req.params.id).lean();
   if (!m) return refuse(res, 'bad');
   if (S(m.by) !== S(req.user._id)) return refuse(res, 'notyours');
+  if (await CashCount.findOne({ move: m._id }).select('_id').lean()) return refuse(res, 'bad');   // part of a closing: that is deleted as a whole
   await CashMove.deleteOne({ _id: m._id });
   res.redirect('/cash?msg=deleted');
 }));
@@ -192,7 +252,10 @@ router.post('/cash/count/:id/delete', isLoggedIn, safe(async (req, res) => {
   if (S(c.by) !== S(req.user._id)) return refuse(res, 'notyours');
   const later = (await CashCount.find({ person: c.person }).lean()).some(x => new Date(x.createdAt) > new Date(c.createdAt));
   if (later) return refuse(res, 'notlast');
-  await CashCount.deleteOne({ _id: c._id });
+  await inOne(async session => {   // a closing takes its hand-over with it
+    await CashCount.deleteOne({ _id: c._id }, { session });
+    if (c.move) await CashMove.deleteOne({ _id: c.move }, { session });
+  });
   res.redirect('/cash?msg=deleted');
 }));
 

@@ -154,6 +154,8 @@ const A = {
 
   // Cash with people
   'POST /cash/handover': { text: 'Cash handed over', ctx: async req => ((req.body.from === 'bank' ? 'Bank' : await personName(req.body.from)) || 'Someone') + ' → ' + ((req.body.to === 'bank' ? 'Bank' : await personName(req.body.to)) || 'Someone') + ' · ' + inr(req.body.amount) + (req.body.note ? ' · "' + req.body.note + '"' : '') },
+  'POST /cash/open': { text: 'Opening cash given' },
+  'POST /cash/close': { text: 'Cash day closed' },
   'POST /cash/count': { text: 'Cash counted' },
   'POST /cash/move/:id/delete': { text: 'Cash handover deleted' },
   'POST /cash/count/:id/delete': { text: 'Cash count deleted' },
