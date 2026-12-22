@@ -56,13 +56,14 @@
         <button type="button" class="op-x" data-close aria-label="Close">&times;</button></div>
       <form class="lab-card-body op-form" method="post" action="/cash/open">
         <input type="hidden" name="person"><input type="hidden" name="key" value="<%= pageKey %>">
-        <label>Amount given (₹)
+        <label><span data-mine="Cash you brought (₹)" data-other="Amount given (₹)"></span>
           <input name="amount" type="number" inputmode="decimal" min="1" step="0.01" required placeholder="0">
         </label>
-        <label>Given by
+        <label><span data-mine="From" data-other="Given by"></span>
           <select name="from" required>
             <option value="">Choose…</option>
             <% holders.forEach(u => { %><option value="<%= u._id %>"><%= nameOf(u) %></option><% }) %>
+            <% if (owner) { %><option value="home">Home</option><% } %>
             <option value="bank">Bank (cash withdrawn)</option>
           </select>
         </label>
@@ -77,14 +78,15 @@
         <button type="button" class="op-x" data-close aria-label="Close">&times;</button></div>
       <form class="lab-card-body op-form" method="post" action="/cash/close">
         <input type="hidden" name="person"><input type="hidden" name="seen">
-        <p class="op-wide op-should">Should give back <b class="lab-num" id="closeShould"></b></p>
-        <label>Cash you got back (₹)
+        <p class="op-wide op-should"><span data-mine="You should have" data-other="Should give back"></span> <b class="lab-num" id="closeShould"></b></p>
+        <label><span data-mine="Cash in your hand now (₹)" data-other="Cash you got back (₹)"></span>
           <input name="got" type="number" inputmode="decimal" min="0" step="0.01" required placeholder="Count it, then type">
         </label>
-        <label>Given to
+        <label><span data-mine="Taken to" data-other="Given to"></span>
           <select name="to" required>
             <option value="">Choose…</option>
             <% holders.forEach(u => { %><option value="<%= u._id %>"><%= nameOf(u) %></option><% }) %>
+            <% if (owner) { %><option value="home">Home</option><% } %>
             <option value="bank">Bank (cash deposited)</option>
           </select>
         </label>
@@ -105,6 +107,7 @@
         <label>From
           <select name="from" required>
             <option value="bank">Bank (cash withdrawn)</option>
+            <% if (owner) { %><option value="home">Home</option><% } %>
             <% holders.forEach(u => { %><option value="<%= u._id %>" <%= String(u._id) === me ? 'selected' : '' %>><%= nameOf(u) %></option><% }) %>
           </select>
         </label>
@@ -112,6 +115,7 @@
           <select name="to" required>
             <option value="">Choose…</option>
             <option value="bank">Bank (cash deposited)</option>
+            <% if (owner) { %><option value="home">Home</option><% } %>
             <% holders.forEach(u => { %><option value="<%= u._id %>"><%= nameOf(u) %></option><% }) %>
           </select>
         </label>
@@ -132,7 +136,7 @@
       <form class="lab-card-body op-form" method="post" action="/cash/count">
         <label>Whose cash
           <select name="person" id="countPerson" required>
-            <% holders.forEach(u => { %><option value="<%= u._id %>" <%= String(u._id) === me ? 'selected' : '' %>><%= nameOf(u) %></option><% }) %>
+            <% countable.forEach(u => { %><option value="<%= u._id %>" <%= String(u._id) === me ? 'selected' : '' %>><%= nameOf(u) %></option><% }) %>
           </select>
         </label>
         <label>Cash counted in hand (₹)
@@ -178,10 +182,11 @@
           <% if (h.expected < 0) { %><p class="op-neg-note">Less than zero: more cash went out than came in. A cash entry or hand-over to this person is probably missing — or count the cash to start fresh.</p><% } %>
           <% if (h.last) { %><p class="op-last"><% if (h.last.handed != null) { %>Last closing: gave back <%= inr(h.last.handed) %> · <%- diffText(h.last) %><% } else { %>Last count: <%= inr(h.last.counted) %> · <%- diffText(h.last) %><% } %></p><% } %>
           <footer>
-            <% if (c.id !== me || c.opened) { %>
+            <% const mine = c.id === me, canOpen = !mine || owner;   // staff get theirs from an owner, they do not write it themselves
+               if (canOpen || c.opened) { %>
               <div class="op-day">
-                <% if (c.id !== me) { %><button type="button" class="lab-btn small <%= c.opened ? 'ghost' : '' %>" data-open="open" data-who="<%= c.id %>"><i class="fa-solid fa-sun" aria-hidden="true"></i>Give opening cash</button><% } %>
-                <button type="button" class="lab-btn small <%= c.opened ? '' : 'ghost' %>" data-open="dayclose" data-who="<%= c.id %>"><i class="fa-solid fa-moon" aria-hidden="true"></i>Close day</button>
+                <% if (canOpen) { %><button type="button" class="lab-btn small <%= c.opened ? 'ghost' : '' %>" data-open="open" data-who="<%= c.id %>"><i class="fa-solid fa-sun" aria-hidden="true"></i><%= mine ? 'My opening cash' : 'Give opening cash' %></button><% } %>
+                <button type="button" class="lab-btn small <%= c.opened ? '' : 'ghost' %>" data-open="dayclose" data-who="<%= c.id %>"><i class="fa-solid fa-moon" aria-hidden="true"></i><%= mine ? 'Close my day' : 'Close day' %></button>
               </div>
             <% } %>
             <button type="button" class="lab-btn small ghost" data-open="count" data-person="<%= c.id %>">Count</button>
@@ -243,7 +248,7 @@
 (function () {
   const expected = { <% cards.forEach(c => { %>"<%= c.id %>": <%= c.h.expected %>, <% }) %> };
   const inr = n => (n < 0 ? '−' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
-  const people = <%- JSON.stringify(Object.fromEntries(cards.map(c => [c.id, { name: c.name, expected: c.h.expected, open: c.lastOpen, opened: c.opened && { from: c.opened.from ? String(c.opened.from) : 'bank' } }]))).replace(/</g, '\\u003c') %>, me = "<%= me %>";
+  const people = <%- JSON.stringify(Object.fromEntries(cards.map(c => [c.id, { name: c.name, expected: c.h.expected, open: c.lastOpen, opened: c.opened && { from: c.opened.from ? String(c.opened.from) : c.opened.place === 'home' ? 'home' : 'bank' } }]))).replace(/</g, '\\u003c') %>, me = "<%= me %>";
   const panels = { open: document.getElementById('panel-open'), dayclose: document.getElementById('panel-dayclose'), handover: document.getElementById('panel-handover'), count: document.getElementById('panel-count') };
   const person = document.getElementById('countPerson'), counted = document.getElementById('countedInput'), hint = document.getElementById('countHint');
   function showHint() {
@@ -262,6 +267,8 @@
   function closeHint() {
     const p = people[field(closeForm, 'person').value], v = field(closeForm, 'got').value, box = document.getElementById('closeHint');
     if (!p) return;
+    const open = field(closeForm, 'person').value === me ? Object.keys(people).filter(k => k !== me && people[k].opened).map(k => people[k].name) : [];
+    if (v === '' && open.length) { box.innerHTML = '<span class="op-warn"></span>'; box.firstChild.textContent = 'Still open: ' + open.join(', ') + '. Close that day first, so the cash given back to you is counted.'; return; }
     if (v === '') { box.textContent = p.expected < 0 ? 'Less than zero: a cash entry or hand-over is missing. Better find it before closing.' : ''; return; }
     const d = Math.round((Number(v) - p.expected) * 100) / 100;
     box.innerHTML = d === 0 ? '<span class="op-ok">Matches</span>' : d < 0 ? '<span class="op-bad">Short ' + inr(-d) + '</span>: check for a missing entry before you save.' : '<span class="op-warn">Extra ' + inr(d) + '</span>: check for a missing entry before you save.';
@@ -269,16 +276,17 @@
   field(closeForm, 'got').addEventListener('input', closeHint);
   function fillDay(kind, id) {
     const p = people[id], form = kind === 'open' ? openForm : closeForm;
-    panels[kind].querySelector('[data-name]').textContent = p.name;
+    panels[kind].querySelector('[data-name]').textContent = id === me ? 'you' : p.name;
+    panels[kind].querySelectorAll('[data-mine]').forEach(x => { x.textContent = id === me ? x.dataset.mine : x.dataset.other; });
     field(form, 'person').value = id;
     if (kind === 'open') {
       field(form, 'amount').value = p.open ? p.open.amount : '';
-      pick(form, 'from', me, id);
-      document.getElementById('openHint').textContent = [p.open ? 'Same as last time: ' + inr(p.open.amount) + '. Change it if you give a different amount.' : '', p.opened ? 'Opening cash was already given. This is added to it.' : p.expected !== 0 ? p.name + ' still has ' + inr(p.expected) + ' from before. Close that day first, or this is added to it.' : ''].filter(Boolean).join(' ');
+      pick(form, 'from', id === me ? (p.open ? p.open.from : 'home') : me, id);
+      document.getElementById('openHint').textContent = [p.open ? 'Same as last time: ' + inr(p.open.amount) + '. Change it if you give a different amount.' : '', p.opened ? 'Opening cash was already given. This is added to it.' : p.expected !== 0 ? (id === me ? 'You still have ' : p.name + ' still has ') + inr(p.expected) + ' from before. Close that day first, or this is added to it.' : ''].filter(Boolean).join(' ');
     } else {
       field(form, 'seen').value = p.expected; field(form, 'got').value = '';
       document.getElementById('closeShould').textContent = inr(Math.max(0, p.expected));
-      pick(form, 'to', id === me ? (p.opened && p.opened.from) : me, id);
+      pick(form, 'to', id === me ? (p.opened ? p.opened.from : 'home') : me, id);
       closeHint();
     }
   }

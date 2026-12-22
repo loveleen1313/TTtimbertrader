@@ -1,6 +1,6 @@
 // Cash kept by people at the counter.
 //  CashMove  – cash handed from one person to another, or to / from the bank
-//              (from or to left empty = the bank). It does not change the business total.
+//              (from or to left empty = the bank, or home when place is 'home'). It does not change the business total.
 //  CashCount – a person's cash counted by hand. The counted amount becomes their new
 //              starting point; the difference from what the app expected is kept.
 const mongoose = require('mongoose');
@@ -12,6 +12,7 @@ const cashMoveSchema = new mongoose.Schema({
   amount: { type: Number, required: true, min: 0.01 },
   note: { type: String, trim: true, maxlength: 200 },
   by: { type: ObjectId, ref: 'User' },       // who recorded it
+  place: { type: String, enum: ['home'] },   // the empty side is home, not the bank
   kind: { type: String, enum: ['open', 'close'] },   // opening cash of the day / all cash given back when leaving
 }, { timestamps: true });
 cashMoveSchema.index({ from: 1, createdAt: 1 });

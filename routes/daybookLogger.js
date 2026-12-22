@@ -153,7 +153,7 @@ const A = {
   'POST /saveclient/:id': { text: 'Client edited', ctx: async req => req.body.clientName || (await nameOf(Client, 'clientName')(req.params.id)) },
 
   // Cash with people
-  'POST /cash/handover': { text: 'Cash handed over', ctx: async req => ((req.body.from === 'bank' ? 'Bank' : await personName(req.body.from)) || 'Someone') + ' → ' + ((req.body.to === 'bank' ? 'Bank' : await personName(req.body.to)) || 'Someone') + ' · ' + inr(req.body.amount) + (req.body.note ? ' · "' + req.body.note + '"' : '') },
+  'POST /cash/handover': { text: 'Cash handed over', ctx: async req => (({ bank: 'Bank', home: 'Home' })[req.body.from] || (await personName(req.body.from)) || 'Someone') + ' → ' + (({ bank: 'Bank', home: 'Home' })[req.body.to] || (await personName(req.body.to)) || 'Someone') + ' · ' + inr(req.body.amount) + (req.body.note ? ' · "' + req.body.note + '"' : '') },
   'POST /cash/open': { text: 'Opening cash given' },
   'POST /cash/close': { text: 'Cash day closed' },
   'POST /cash/count': { text: 'Cash counted' },
