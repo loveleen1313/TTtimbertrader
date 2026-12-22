@@ -18,6 +18,7 @@ router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: ou
 router.use(require('./peopleSearch'));      // /people: the search box in the top bar
 router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
 const { addStock, KINDS } = require('./stockBack');
+const receiptNumber = require('./receiptNumber');   // TT/7274 …, from 2027 TT/27/0001 …
 
 const moment = require('moment-timezone');
 const additionalcharges = require('./additionalcharges');
@@ -6326,15 +6327,9 @@ router.get('/newtransportchallan/:id', async (req, res) => {
 
  router.get('/receipt1234', isLoggedIn , async (req, res) => {
 
-  const latestSerialNumber = await ttreceipt.findOne({}, {}, { sort: { 'receiptChallannumber': -1 } });
-  let nextSerialNumber = 'TT/0001';
+  const nextSerialNumber = await receiptNumber.peek();   // only shown; the real one is given on saving
   const transportData = await transport.find();
-  if (latestSerialNumber) {
-    const currentNumber = parseInt(latestSerialNumber.receiptChallannumber.split('/')[1], 10);
-    nextSerialNumber = `TT/${(currentNumber + 1).toString().padStart(4, '0')}`;
-}
   const allproducts = await productModel.find();
-  console.log(nextSerialNumber);
   const godowns = (await require('./stockModels').Godown.find({ active: true }).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
   res.render('receipt1234', { allproducts,nextSerialNumber,transport: transportData, godowns});
  
@@ -6372,6 +6367,7 @@ router.post('/receipt1234', isLoggedIn, async (req, res) => {
    {
     const  user = await userModel.findOne({username : req.session.passport.user})
     console.log(req.body);
+    req.body.serialNumber = await receiptNumber.take();   // not the number the page showed: someone else may have saved meanwhile
     const receipttt = await ttreceipt.create({ 
   receiptChallannumber: req.body.serialNumber,
   receiptdate: new Date(req.body.datetimereceipt + 'Z'),
