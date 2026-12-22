@@ -5667,16 +5667,10 @@ router.post('/updatescaffolding/:id', isLoggedIn, async (req, res) => {
           );
         }
 
-        const currentStock =
-          Number(product.workingQuantity) || 0;
-
-        const updatedStock = currentStock + stockDifference;
-
-        if (updatedStock < 0) {
-          throw new Error(
-            `Insufficient stock for ${stockItem.name}. Available: ${currentStock}, additional required: ${Math.abs(stockDifference)}`
-          );
-        }
+        // The count in the software can be behind the real one (even below zero),
+        // so it must never stop a receipt from being corrected.
+        const updatedStock =
+          (Number(product.workingQuantity) || 0) + stockDifference;
 
         product.workingQuantity = updatedStock;
 
