@@ -1,7 +1,7 @@
 // "WhatsApp PDF" button on receipts and bills.
 // On a computer: the small helper program (tools/whatsapp-helper) makes the PDF of this paper, copies it
 // and opens the customer's chat; then only Ctrl+V and Enter are left. A website itself may not copy a PDF.
-// On a phone: opens the customer's chat, as before.
+// On a phone: makes the PDF in the browser (bill-pdf.js) and opens the phone's Share menu, or saves it and opens the chat.
 // The helper opens this same page with ?pdf=1&o=…, where o says how the paper looked (Hindi, Running Bill…).
 (function () {
   const $ = id => document.getElementById(id);
@@ -45,7 +45,12 @@
   css.textContent = '.wa-auto{display:inline-flex;align-items:center;gap:6px;font:14px Arial,sans-serif;cursor:pointer}' +
     '.wa-tip{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:9999;width:min(430px,calc(100vw - 24px));box-sizing:border-box;padding:16px 18px;border-radius:14px;background:#0b3d2a;color:#fff;font:15px/1.5 Arial,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.35)}' +
     '.wa-tip b{font-size:17px}.wa-tip p{margin:6px 0 0}.wa-tip small{display:block;margin-top:10px;color:#cfe8dc;font-size:13px}.wa-tip a{color:#fff;font-weight:bold}.wa-tip button{float:right;border:0;background:none;color:#fff;font-size:20px;line-height:1;cursor:pointer;padding:0 0 8px 12px}' +
-    '@media print{.wa-tip,.wa-auto{display:none!important}}';
+    '.wa-sheet{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5);font:16px/1.45 Arial,sans-serif}' +
+    '.wa-sheet>div{width:100%;max-width:520px;box-sizing:border-box;max-height:92vh;overflow:auto;padding:20px 18px calc(20px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:#fff;color:#111}' +
+    '.wa-sheet h2{margin:0 0 2px;font-size:20px}.wa-sheet p{margin:4px 0 14px;color:#444;font-size:15px}.wa-sheet p.bad{color:#b42318;font-weight:bold}' +
+    '.wa-sheet button{display:block;width:100%;box-sizing:border-box;min-height:52px;margin:0;padding:10px 14px;border-radius:12px;border:1px solid #c9ccd4;background:#fff;color:#111;font:bold 16px/1.3 Arial,sans-serif;text-align:center}' +
+    '.wa-sheet button.go{border-color:#0f7a4b;background:#0f7a4b;color:#fff}.wa-sheet button:disabled{opacity:.5}.wa-sheet button.no{border:0;min-height:44px;color:#444}' +
+    '@media print{.wa-tip,.wa-auto,.wa-sheet{display:none!important}}';
   document.head.append(css);
 
   function tip(phone) {
@@ -61,15 +66,52 @@
     setTimeout(() => t.remove(), 25000);
   }
 
+  // Phone: make the PDF, then share it, or save it and open the chat (for a number that is not in the contacts)
+  function sheet(phone, look, no) {
+    document.querySelectorAll('.wa-sheet').forEach(s => s.remove());
+    const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; if (tag === 'button') e.type = 'button'; return e; };
+    const back = el('div', '', 'wa-sheet'), box = el('div'), title = el('h2', 'Making the PDF…'), say = el('p', 'This takes a few seconds.');
+    const share = el('button', 'Share PDF', 'go'), chat = el('button', 'Save PDF and open the chat'), no1 = el('p'), no2 = el('p'), shut = el('button', 'Close', 'no');
+    back.setAttribute('role', 'dialog'); back.setAttribute('aria-label', 'Send the PDF on WhatsApp');
+    no1.textContent = 'Customer saved in your phone: choose WhatsApp, then the customer.';
+    no2.textContent = 'Number not saved: in the chat tap the clip, then Document, then this PDF.';
+    const close = () => back.remove(); let file = null;
+    shut.addEventListener('click', close); back.addEventListener('click', e => { if (e.target === back) close(); });
+    share.disabled = chat.disabled = true;
+    box.append(title, say, share, no1, chat, no2, shut); back.append(box); document.body.append(back);
+    const bad = m => { title.textContent = 'The PDF was not made'; say.textContent = m; say.className = 'bad'; };
+
+    (async () => {
+      if (!window.ttBillPdf) await new Promise((ok, fail) => { const s = document.createElement('script'); s.src = '/javascripts/bill-pdf.js'; s.onload = ok; s.onerror = () => fail(new Error('Please check the internet and try again.')); document.head.append(s); });
+      file = await window.ttBillPdf(look, 'TT Receipt ' + no);
+      const can = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+      title.textContent = 'PDF is ready'; say.textContent = file.name;
+      share.disabled = !can; chat.disabled = false;
+      if (!can) { share.remove(); no1.remove(); chat.className = 'go'; }
+    })().catch(e => bad(e.message || 'Please try again.'));
+
+    share.addEventListener('click', async () => {
+      try { await navigator.share({ files: [file], title: file.name }); close(); }
+      catch (e) { if (e.name !== 'AbortError') { say.textContent = 'Sharing did not open. Please use the button below.'; say.className = 'bad'; } }   // AbortError: closed by the person
+    });
+    chat.addEventListener('click', () => {
+      const a = document.createElement('a'), url = URL.createObjectURL(file);
+      a.href = url; a.download = file.name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setTimeout(() => { location.href = 'https://wa.me/91' + phone; }, 900);   // after the download has started
+    });
+  }
+
   btn.addEventListener('click', () => {
     const phone = String(btn.dataset.wa || '').replace(/\D/g, '').slice(-10);
     if (!/^[6-9]\d{9}$/.test(phone)) return alert('This customer has no proper mobile number. Please add it first.');
     const m = location.pathname.match(/^\/(print|print3|printsale)\/([0-9a-f]{24})\/?$/i);
-    if (!m || !/Windows/.test(navigator.userAgent)) return void window.open('https://wa.me/91' + phone, '_blank', 'noopener');
+    if (!m) return void window.open('https://wa.me/91' + phone, '_blank', 'noopener');
     const paper = document.querySelector('.receipt');
     const look = (paper && paper.lang === 'hi' ? 'h1' : '') + ($('runningBill') && $('runningBill').checked ? 'r1' : '') + ($('toggleSecurity') && !$('toggleSecurity').checked ? 's0' : '') +
       [1, 2, 3].filter(n => { const ad = $('ad' + n); return ad && ad.style.display === 'block'; }).map(n => 'a' + n).join('');
     const no = String(btn.dataset.no || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'receipt';
+    if (!/Windows/.test(navigator.userAgent)) return sheet(phone, look || 'x', no);
     const site = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'local' : 'live';
     tip(phone);
     location.href = 'ttbill:' + [site, m[1].toLowerCase(), m[2].toLowerCase(), phone, no, look || 'x'].join('/');
