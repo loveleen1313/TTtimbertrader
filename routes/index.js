@@ -19,6 +19,7 @@ router.use(require('./contractorRoutes'));  // /contractors: people of the build
 router.use(require('./buyListRoutes'));     // /tobuy: material to buy, noted when remembered
 router.use(require('./itemNameRoutes'));    // /itemnames: other names of an item count as that item everywhere
 router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: our own costs on a job (subcontractor…), not billed
+router.use(require('./driverRoutes'));      // /editadditionalcharges, /drivers: charges on a receipt, and what drivers have to get
 router.use(require('./hardwareRoutes'));    // /hardware: TT Hardware shop (private: see routes/access.js)
 router.use(require('./callRoutes'));        // /calls: whom to call today and why, what they said, when to call again
 router.use(require('./shopPrintRoutes'));   // /shopprint: bills from a phone come out of the shop's printer
@@ -56,6 +57,7 @@ const deliverychallan = require('./deliverychallan')
 const itembuy = require('./itembuy');
 const scaffoldingin = require('./scaffoldingin');
 const additionalcharge = require('./additionalcharges');
+const charges = require('./charges');
 const Labour = require('./Labour');
 const Sale = require('./Sale');
 const buyitem = require('./buyitem');
@@ -297,28 +299,6 @@ console.log(receiptEdit);
     res.status(500).send('Internal Server Error');
   }
 });
-
-router.post("/editCHANGEadditionalcharges/:id", async (req, res) => {
-  try {
-      const { additionalchargesName, additionalchargesCost } = req.body;
-      const updatedCharge = await additionalcharge.findByIdAndUpdate(
-          req.params.id,
-          { additionalchargesName, additionalchargesCost },
-          { new: true }
-      );
-
-      if (!updatedCharge) {
-          return res.status(404).json({ error: "Charge not found" });
-      }
-
-      res.json(updatedCharge);
-  } catch (error) {
-      console.error("Error updating charge:", error);
-      res.status(500).json({ error: "Internal Server Error" });
-  }
-});
-
-
 
 router.get('/', function(req, res, next) {
   res.redirect('/login');
@@ -3035,55 +3015,6 @@ router.get('/addmoney/:id', async (req, res) => {
 
 
 
-router.get('/editadditionalcharges/:id', async (req, res) => {
-  try {
-    const receiptId = req.params.id;
-
-    const receiptEdit = await ttreceipt.findOne({ _id: receiptId })
-    .populate('additionalcharges')
-  
-
-
-    if (receiptEdit) {
-      res.render('editadditionalcharges', { receiptEdit }); // Pass the product information as an object
-    } 
-    else {
-      // Handle the case where the product with the given ID is not found
-      res.status(404).send('Product not found');
-    }
-  } catch (error) {
-    // Handle any potential errors (e.g., database errors)
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-router.get('/deleteadditionalcharges/:id/', isLoggedIn, async (req, res) => {
-  try {
-    const userId = req.params.id;
-
-    // Find and delete the additional charge
-    const productEdit = await additionalcharge.findOneAndDelete({ _id: userId });
-
-    if (!productEdit) {
-      return res.status(404).send('Product not found');
-    }
-
-    await Daybook.create({
-  daybookinandout: `Additional charge deleted. Charge: ${productEdit.additionalchargesName}, Cost: ₹${productEdit.additionalchargesCost}.`,
-  Dateandtimedaybook: moment.utc().toDate(),
-  maker: req.user.username
-});
-
-    // Redirect to the associated receipt
-    res.redirect(`/editadditionalcharges/${productEdit.recieptt}`);
-  } catch (error) {
-    console.error(error);
-    res.status(500).send('Internal Server Error');
-  }
-});
-
-
-
 router.post("/updateprice", isLoggedIn, async (req, res) => {
   try {
 
@@ -3116,7 +3047,9 @@ router.get('/deletetransportoffice/:id/', async (req, res) => {
   try {
     const userId = req.params.id;
     
-    // Find and delete the additional charge by ID
+    // Fares and payments are kept under this driver: deleting would lose his account
+    if (await charges.used(userId)) { res.locals.skipDaybook = true; return res.redirect('/transportinfo?msg=account'); }
+
     const productEdit = await transport.findOneAndDelete({ _id: userId });
 
     // If the additional charge is not found, send a 404 response
@@ -5413,48 +5346,6 @@ router.post('/api/money/:id/undo', isLoggedIn, async (req, res) => {
 
 
   
-  router.post('/updateadditionalcharges/:id', async (req, res) => {
- 
-    try {
-      console.log(req.body);
-      const receiptId = req.params.id; 
-      
-      const Additionalchargesnames = ensureArray(req.body['Additionalchargesname[]']);
-      const AdditionalchargesAmounts = ensureArray(req.body['AdditionalchargesAmount[]']);   
-  
-      const receiptt = await ttreceipt.findById(receiptId); // Fetch the receipt document
-      
-      if (receiptt && Additionalchargesnames && AdditionalchargesAmounts) {
-        for (let i = 0; i < Additionalchargesnames.length; i++) {
-          const currentAdditionalchargesname = Additionalchargesnames[i];
-          const currentAdditionalchargesAmount = AdditionalchargesAmounts[i];
-  
-          try {
-            const product = await additionalcharge.create({
-              additionalchargesName: currentAdditionalchargesname,
-              additionalchargesCost: currentAdditionalchargesAmount,
-              recieptt: receiptId,
-            });
-            
-            receiptt.additionalcharges.push(product._id); // Push the additional charge ID
-            await receiptt.save(); // Save the changes to the receipt
-          } catch (error) {
-            console.error(`Error saving data for ${currentAdditionalchargesname}:`, error);
-          }
-        
-        }
-      } else {
-        return res.status(400).send('Bad Request');
-      }
-      res.redirect(`/editadditionalcharges/${receiptt.id}`);
-    } catch (error) {
-      console.error('Error processing additional charges:', error);
-      res.status(500).send('Internal Server Error');
-    }
-      });
-
-      
-
 router.post('/update-material-settlement/:id', async (req, res) => {
 
     try {
@@ -6399,7 +6290,7 @@ router.get('/newtransportchallan/:id', async (req, res) => {
   const transportData = await transport.find();
   const allproducts = await productModel.find();
   const godowns = (await require('./stockModels').Godown.find({ active: true }).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
-  res.render('receipt1234', { allproducts,nextSerialNumber,transport: transportData, transportKinds, godowns});
+  res.render('receipt1234', { allproducts,nextSerialNumber,transport: transportData, transportKinds, godowns, chargePage: await charges.forPage(), forScript: charges.forScript});
  
 });
 router.get('/quotation', (req, res) => {
@@ -6535,39 +6426,17 @@ if (req.body.Namesite || req.body.Phonesite || req.body.Addresssite || req.body.
   await receiptt.save();
 }
 
-const Additionalchargesnames = ensureArray(req.body['Additionalchargesname[]']);
-const AdditionalchargesAmounts = ensureArray(req.body['AdditionalchargesAmount[]']);   
-console.log(AdditionalchargesAmounts);
-console.log("Additional chargesAmounts");
-if (Additionalchargesnames && Additionalchargesnames.length > 0 && AdditionalchargesAmounts[0] !== "")  {
-  try {
-    console.log("Additional chargesAmounts");
-    // Process the data
-    for (let i = 0; i < Additionalchargesnames.length; i++) {
-      const currentAdditionalchargesname = Additionalchargesnames[i];
-      const currentAdditionalchargesAmount = AdditionalchargesAmounts[i];
-
-      try {
-        const product = await additionalcharge.create({
-          additionalchargesName: currentAdditionalchargesname,
-          additionalchargesCost: currentAdditionalchargesAmount,
-          recieptt: receiptt._id,
-        });
-        receiptt.additionalcharges.push(product.id); 
-        await receiptt.save();
-      } catch (error) {
-        console.error(`Error saving data for ${currentAdditionalchargesname}:`, error);
-      }
-    }
-  } catch (error) {
-    console.error('Error processing additional charges:', error);
+// Additional charges, with the driver's fare when it was paid at once (routes/charges.js)
+try {
+  const extra = charges.read(req.body);
+  if (extra.error) console.error('Additional charge not saved on', receiptt.receiptChallannumber, extra.error);   // the page asks before sending, so this is rare
+  if (extra.rows.length) {
+    (await charges.add(receiptt, extra.rows, req.user, { push: false })).forEach(id => receiptt.additionalcharges.push(id));
+    await receiptt.save();
   }
-} else {
-  console.log('No additional charges to process.');
+} catch (error) {
+  console.error('Error saving additional charges:', error);
 }
-
-
-
 
 const items = ensureArray(req.body['item[]']);
 const quantities = ensureArray(req.body['quantity[]']);

@@ -1252,7 +1252,7 @@ function deletefarmaRow() {
 
         <tbody id="Additionalcharges-section">
           <tr>
-            <td colspan="4">
+            <td colspan="7">
               <!-- Transport Dropdown (Only in the first row) -->
               <div id="transport-row">
                 <select name="transport" id="transport-select" style="width: 100%; padding: 5px; border: 1px solid #ccc; border-radius: 4px;">
@@ -1265,40 +1265,19 @@ function deletefarmaRow() {
                 <script>ttTransportPick(document.getElementById('transport-select'), <%- JSON.stringify(transportKinds.LIST) %>);</script>
               </div>
             </td>
-            <td><input type="text" name="Additionalchargesname[]" placeholder="Enter Additional charges name"></td>
-            <td><input type="text" name="AdditionalchargesAmount[]" placeholder="Additional charges Amount"></td>
-            <td>
-              <i class="fa-solid fa-plus" id="plus-icon" style="cursor: pointer;"></i>
+          </tr>
+          <tr>
+            <td colspan="7" class="cg-cell">
+              <p style="margin:0 0 6px;font-weight:600">Additional charges</p>
+              <div id="chargeBox"></div>
+              <link rel="stylesheet" href="/stylesheets/charge-rows.css">
+              <script src="/javascripts/charge-rows.js"></script>
+              <script>ttCharges(document.getElementById('chargeBox'), <%- forScript(chargePage) %>, { transport: () => document.getElementById('transport-select').value });</script>
             </td>
           </tr>
         </tbody>
         
-        <script>
-          document.addEventListener("DOMContentLoaded", function () {
-            var plusIcon = document.getElementById("plus-icon");
-        
-            plusIcon.addEventListener("click", function () {
-              var lastRow = document.querySelector("#Additionalcharges-section tr:last-child");
-              var newRow = lastRow.cloneNode(true);
-        
-              // Clear input values in the cloned row and remove transport dropdown if present
-              newRow.querySelectorAll("input").forEach(function (input) {
-                input.value = "";
-              });
-        
-              // Remove transport dropdown in cloned rows
-              var transportDropdown = newRow.querySelector("#transport-row");
-              if (transportDropdown) {
-                transportDropdown.remove();
-              }
-        
-              // Append the cloned row to the tbody
-              document.getElementById("Additionalcharges-section").appendChild(newRow);
-            });
-          });
-        </script>
-        
-        
+
 <style>
 #plus-icon {
   color: green;

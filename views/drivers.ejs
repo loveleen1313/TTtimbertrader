@@ -1,0 +1,71 @@
+<%- include('nav bar/navbar.ejs') %>
+    <title>Driver money | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/drivers.css">
+<main class="table eq-frame">
+<div class="eq" id="eq">
+  <header class="eq-head">
+    <div>
+      <p class="eyebrow">Transport</p>
+      <h1>Driver money</h1>
+      <p class="sub">Fares added to customers' bills, and what was given to the drivers.</p>
+    </div>
+    <div class="dr-links"><a class="btn" href="/transportinfo"><i class="fa-solid fa-truck"></i>List of transport</a></div>
+  </header>
+  <% if (ok) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i><%= ok %></div><% } %>
+  <% if (bad) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><%= bad %></div><% } %>
+
+  <% if (unnamed.length) { %>
+  <section class="card" style="margin-bottom:16px">
+    <div class="card-head"><h2>Who drove?</h2><span class="hint">Not paid, and no driver written</span></div>
+    <% unnamed.forEach(u => { %>
+      <div class="dr-row">
+        <span class="what"><b><a href="/editadditionalcharges/<%= u.receiptId %>"><%= u.receipt || 'Receipt' %></a></b><small><%= u.name %> · <%= u.at %></small></span>
+        <span class="amt num"><%= rs(u.fare) %></span>
+        <form class="dr-pay" method="post" action="/charge/<%= u.id %>/driver">
+          <select class="field" name="driver" required aria-label="Driver of <%= u.receipt %>"><option value="">Choose driver</option>
+            <% page.transports.forEach(k => { const l = page.drivers.filter(d => d.kind === k.key); if (l.length) { %><optgroup label="<%= k.label %>"><% l.forEach(d => { %><option value="<%= d.id %>"><%= d.name %></option><% }) %></optgroup><% } }) %>
+            <option value="own">Our own, nobody to pay</option></select>
+          <button class="btn">Save</button>
+        </form>
+      </div>
+    <% }) %>
+  </section>
+  <% } %>
+
+  <section class="card">
+    <div class="card-head"><h2>To give</h2><b class="num" style="font-size:20px"><%= rs(total) %></b></div>
+    <% const never = rows.filter(r => !r.last); rows.filter(r => r.last).forEach(r => { %>
+      <div class="dr-row">
+        <span class="what"><b><a href="/drivers/<%= r.id %>"><%= r.name %></a></b><small><%= r.kind.label %><%= r.ours ? ' · our vehicle' : '' %><%= r.open ? ' · ' + r.open + (r.open === 1 ? ' trip' : ' trips') + ' to pay' : '' %><%= r.lastText ? ' · last ' + r.lastText : '' %></small></span>
+        <% if (r.balance > 0) { %>
+          <span class="amt num owe"><%= rs(r.balance) %></span>
+          <form class="dr-pay" method="post" action="/drivers/<%= r.id %>/pay" data-name="<%= r.name %>">
+            <input type="hidden" name="back" value="list"><input type="hidden" name="key" value="<%= pageKey %>">
+            <input class="field num sum" name="amount" inputmode="decimal" value="<%= r.balance %>" required aria-label="Amount for <%= r.name %>">
+            <select class="field mode" name="mode" aria-label="Cash or Paytm"><option value="cash">Cash</option><option value="paytm">Paytm</option></select>
+            <button class="btn btn-primary">Give</button>
+          </form>
+        <% } else if (r.balance < 0) { %><span class="tag"><%= rs(-r.balance) %> extra with him</span>
+        <% } else { %><span class="muted">Nothing to give</span><% } %>
+        <a class="btn btn-sm" href="/drivers/<%= r.id %>">Account</a>
+      </div>
+    <% }) %>
+    <% if (never.length === rows.length) { %><div class="empty">No fares yet. They come here when a transport charge is added to a receipt.</div><% } %>
+    <% if (never.length) { %><details class="dr-rest"><summary><%= never.length %> <%= never.length === 1 ? 'driver' : 'drivers' %> with no fares yet</summary>
+      <% never.forEach(r => { %><div class="dr-row"><span class="what"><b><a href="/drivers/<%= r.id %>"><%= r.name %></a></b><small><%= r.kind.label %><%= r.ours ? ' · our vehicle' : '' %></small></span></div><% }) %></details><% } %>
+  </section>
+</div>
+</main>
+<script>
+document.querySelectorAll('.dr-pay').forEach(f => f.addEventListener('submit', e => {
+  if (f.dataset.name && !confirm('Give ₹' + f.amount.value + ' to ' + f.dataset.name + (f.mode.value === 'cash' ? ' in cash' : ' by Paytm') + '?')) return e.preventDefault();
+  setTimeout(() => { f.querySelector('button').disabled = true; }, 0);
+}));
+</script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

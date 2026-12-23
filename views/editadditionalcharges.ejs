@@ -1,304 +1,74 @@
 <%- include('nav bar/navbar.ejs') %>
-<title>ITEM Database</title>
-<link rel='stylesheet' href='/stylesheets/receipt.css' />
-<link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <title>Charges <%= receipt.receiptChallannumber %> | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/charge-rows.css">
+    <link rel="stylesheet" href="/stylesheets/drivers.css">
+<% const total = rows.reduce((s, r) => s + r.cost, 0), kindOf = Object.fromEntries(KINDS.map(k => [k.key, k])); %>
+<main class="table eq-frame">
+<div class="eq" id="eq">
+  <header class="eq-head">
+    <div>
+      <p class="eyebrow">Additional charges</p>
+      <h1><%= label %></h1>
+      <p class="sub">What the customer pays on top of the rent.</p>
+    </div>
+    <div class="dr-links">
+      <a class="btn" href="/return/<%= receipt._id %>"><i class="fa-solid fa-arrow-left"></i>Back to receipt</a>
+      <a class="btn" href="/drivers"><i class="fa-solid fa-truck"></i>Driver money</a>
+    </div>
+  </header>
+  <% if (ok) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i><%= ok %></div><% } %>
+  <% if (bad) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><%= bad %></div><% } %>
 
-<main class="table">
-  <div class="form-conntainer" style="height: 650px; overflow-y: auto;">
-    <section class="table__header">
-      <a href="/return/<%= receiptEdit._id %>">
-        <h1>Receipt No: #<%= receiptEdit.receiptChallannumber %></h1>
-       
-      </a>
-    </section>
-  
-    <section class="table__body">
-      <div class="header-container">
-        <h1>Additional Charges</h1>
-      </div>
-      
-      <form action="/updateadditionalcharges/<%= receiptEdit._id %>" method="POST">
-        <table>
-          <thead>
-            <tr>
-              <th class="table-headerr">#</th>
-              <th>Item Name</th>
-              <th>Amount</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="form-rows">
-            <% var rowCounter = 1; %>
-            <% receiptEdit.additionalcharges.forEach(item => { %>
-              <tr id="row-<%= item._id %>">
-                <td><%= rowCounter++ %></td> 
-                <td class="charge-name"><%= item.additionalchargesName %></td>
-                <td class="charge-cost"><%= item.additionalchargesCost %></td>
-                <td>
-                  <a href="javascript:void(0)" onclick="openEditChargeModal('<%= item._id %>', '<%= item.additionalchargesName %>', '<%= item.additionalchargesCost %>')">
-                    <i class="fa-solid fa-pen-to-square"></i>
-                  </a>
-                  <a href="#" onclick="showDeleteWarning('<%= item._id %>')">
-                    <button type="button" class="delete-button"><i class="fa-solid fa-trash-can"></i></button>
-                  </a>
-                </td>
-              </tr>
-            <% }); %>
-          </tbody>
-          
-          <!-- Modal for Editing Additional Charges -->
-          <div id="editChargeModal" class="modal">
-            <div class="modal-content">
-              <span class="close">&times;</span>
-              <form id="editChargeForm">
-                <input type="hidden" id="editChargeId">
-                <label for="editChargeName">Charge Name:</label>
-                <input type="text" id="editChargeName" name="additionalchargesName">
-                <label for="editChargeCost">Charge Cost:</label>
-                <input type="number" id="editChargeCost" name="additionalchargesCost" step="0.01">
-                <button type="button" onclick="submitEditChargeForm()">Save</button>
-              </form>
-            </div>
-          </div>
-          
-          <style>
-            .modal { display: none; position: fixed; z-index: 1; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.4); }
-            .modal-content { background-color: #fff; margin: 15% auto; padding: 20px; border: 1px solid #888; width: 80%; }
-            .close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
-            .close:hover { color: black; }
-            #editChargeForm { display: flex; flex-direction: column; }
-            #editChargeForm input { padding: 8px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 4px; }
-            #editChargeForm button { padding: 10px; background-color: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; }
-          </style>
-          
-          <script>
-            var chargeModal = document.getElementById("editChargeModal");
-            var closeChargeModal = chargeModal.getElementsByClassName("close")[0];
-          
-            closeChargeModal.onclick = function() { chargeModal.style.display = "none"; }
-            window.onclick = function(event) { if (event.target == chargeModal) chargeModal.style.display = "none"; }
-          
-            function openEditChargeModal(id, name, cost) {
-              document.getElementById("editChargeId").value = id;
-              document.getElementById("editChargeName").value = name;
-              document.getElementById("editChargeCost").value = cost;
-              chargeModal.style.display = "block";
-            }
-          
-            function submitEditChargeForm() {
-              var id = document.getElementById("editChargeId").value;
-              var name = document.getElementById("editChargeName").value;
-              var cost = document.getElementById("editChargeCost").value;
-          
-              fetch("/editCHANGEadditionalcharges/" + id, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ additionalchargesName: name, additionalchargesCost: cost })
-              })
-              .then(response => response.json())
-              .then(response => {
-                var row = document.getElementById("row-" + id);
-                row.querySelector(".charge-name").innerText = response.additionalchargesName;
-                row.querySelector(".charge-cost").innerText = response.additionalchargesCost;
-                chargeModal.style.display = "none";
-              })
-              .catch(error => alert("Error: " + error));
-            }
-          </script>
-          
-          <% 
-          const today = new Date();
-          const dd = String(today.getDate()).padStart(2, '0');
-          const mm = String(today.getMonth() + 1).padStart(2, '0'); 
-          const formattedDate = `${dd}/${mm}`;
-        %>
-        
-        <tr class="form-row">
-          <td class="serial-number"><%= rowCounter %></td>
-          <td>
-            <input type="text" name="Additionalchargesname[]" placeholder="SELECT ITEM" list="suggestions">
-            <datalist id="suggestions">
-              <option value="Auto due <%= formattedDate %>">
-              <option value="Tractor due <%= formattedDate %>">
-              <option value="Ricshaw due <%= formattedDate %>">
-            </datalist>
-          </td>
-          <td><input type="text" name="AdditionalchargesAmount[]" placeholder="Amount"></td>
-          <td>
-            <button type="button" class="delete-button" onclick="deleteRow(this)">
-              <i class="fa-solid fa-trash-can"></i>
-            </button>
-          </td>
-        </tr>
-        
-          </tbody>
-        </table>
-        <input type="submit" value="Submit">
-      </form>
-    </section>
-  </div>
+  <section class="card">
+    <div class="card-head"><h2><i class="fa-solid fa-plus"></i>Add a charge</h2></div>
+    <form method="post" action="/updateadditionalcharges/<%= receipt._id %>" id="cgForm" autocomplete="off">
+      <input type="hidden" name="key" value="<%= pageKey %>"><input type="hidden" name="receipt" value="<%= receipt._id %>">
+      <div id="cgBox"></div>
+      <div class="dr-save" id="cgSave" hidden><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i>Save</button></div>
+    </form>
+  </section>
+
+  <h3 class="sec-title">On this receipt · <%= rs(total) %></h3>
+  <section class="card">
+    <% rows.forEach(r => { %>
+      <details class="dr-line" name="charge">
+        <summary>
+          <span class="what"><b><%= r.name || 'No name' %></b><small><%= kindOf[r.kind].label %><%= r.qty ? ' · ' + r.qty + ' pcs' + (r.stock ? ', taken out of stock' : '') : '' %><%= r.own ? ' · our own vehicle' : r.driverName ? ' · ' + r.driverName : '' %> · <%= r.at %><%= r.by ? ' · ' + r.by : '' %></small></span>
+          <% if (r.fare > 0) { %>
+            <% if (r.due > 0) { %><span class="tag late"><%= rs(r.due) %> to give<%= r.driverName ? '' : ', no driver' %></span>
+            <% } else { %><span class="tag won"><%= rs(r.fare) %> given<%= r.mode ? ', ' + r.mode : '' %></span><% } %>
+          <% } %>
+          <span class="amt num"><%= rs(r.cost) %></span>
+          <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i><span class="sr">Change</span>
+        </summary>
+        <form method="post" action="/charge/<%= r.id %>" autocomplete="off">
+          <input type="hidden" name="receipt" value="<%= receipt._id %>">
+          <div class="cgEdit" data-charge="<%= JSON.stringify({ kind: r.old ? 'other' : r.kind, name: r.name, cost: r.cost, driver: r.driver, own: r.own, fare: r.own ? null : r.fare, qty: r.qty }) %>"></div>
+          <div class="dr-save"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i>Save change</button></div>
+        </form>
+        <form method="post" action="/charge/<%= r.id %>/delete" data-confirm="Delete <%= r.name %> <%= rs(r.cost) %>?<%= r.paid ? ' The ' + rs(r.paid) + ' given to the driver is removed too.' : '' %>">
+          <input type="hidden" name="receipt" value="<%= receipt._id %>">
+          <button class="btn btn-bad"><i class="fa-solid fa-trash"></i>Delete</button>
+        </form>
+      </details>
+    <% }) %>
+    <% if (!rows.length) { %><div class="empty">No additional charges yet.</div><% } %>
+  </section>
+</div>
 </main>
-
-<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-<style>
-  .fa-solid {
-    transition: all 0.3s ease; /* Adjust the duration (0.3s) and easing function as needed */
-  }
-
-  .fa-solid:hover {
-    font-size: 26px; /* Adjust the size as needed */
-  }
-</style>
+<script src="/javascripts/charge-rows.js"></script>
 <script>
-function showDeleteWarning(itemId) {
-  var confirmation = confirm("Are you sure you want to delete this item?");
-  
-  if (confirmation) {
-    // If the user clicks "OK" in the confirmation dialog, proceed with the deletion
-    window.location.href = "/deleteadditionalcharges/" + itemId;
-  } else {
-    // If the user clicks "Cancel" in the confirmation dialog, do nothing
-    // You can add additional logic or UI feedback here if needed
-  }
-}
+(function () {
+  const page = <%- forScript(page) %>, save = document.getElementById('cgSave');
+  ttCharges(document.getElementById('cgBox'), page, { transport: () => <%- forScript(receipt.transportinfo || '') %>, changed: n => { save.hidden = !n; } });
+  document.querySelectorAll('.cgEdit').forEach(b => b.closest('details').addEventListener('toggle', () => { if (!b.children.length) ttCharges(b, page, { single: true, start: JSON.parse(b.dataset.charge) }); }));
+  document.querySelectorAll('#eq form').forEach(f => f.addEventListener('submit', e => { if (f.dataset.confirm && !confirm(f.dataset.confirm)) return e.preventDefault(); setTimeout(() => f.querySelectorAll('button.btn').forEach(b => { b.disabled = true; }), 0); }));
+})();
 </script>
-<script>
-  function deleteRow(button) { button.closest('.form-row').remove(); }
-</script>
-<style>
-  .fa-xmark {
-    font-size: 24px; /* Adjust the size as needed */
-  }
-  .delete-button {
-     
-      color: #ffffff; 
-      border: none;
-      padding: 5px 10px;
-      cursor: pointer;
-  
-      transition: transform 0.3s ease;
-    }
-  
-    .delete-button i {
-      /* Style the icon */
-      color: #000000; /* Set the icon color */
-      margin-right: 5px;
-      transform: scale(1.3);
-      transition-delay: 0.5s;
-      color: red;
-    }
-    .delete-button:hover {
-      /* Increase size on hover */
-      transform: scale(1.6);
-     
-    }
-  
-  
-  
-  
-  
-  
-  .form-row {
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    margin-bottom: 15px;
-    overflow: hidden;
-    background-color: #f5f5f5;
-    transition: box-shadow 0.3s ease;
-    width: 110%;
-    margin: 20px;
-  }
-  
-  
-  
-  /* Style the input fields */
-  input[type="datetime-local"],
-  input[type="text"] {
-    width: 100%;
-    padding: 12px;
-    margin: 5px 0;
-    box-sizing: border-box;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    font-family: 'Arial', sans-serif;
-  }
-  
-  .delete-button {
-    margin-top: 2px;
-  }
-  
-  /* Style the table row on hover for better UX */
-  .form-row:hover {
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-  }
-  
-  
-  
-  
-  
-  
-  /* Center the submit button */
-  input[type="submit"] {
-    display: block;
-    margin: 0 auto;
-    margin-bottom: 20px;
-    background-color: #3498db;
-    color: #fff;
-    padding: 12px 20px;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-    font-size: 16px;
-    transition: background-color 0.3s ease;
-    
-  }
-  
-  input[type="submit"]:hover {
-    background-color: #2980b9;
-  }
-  
-  
-  .add-more-button {
-      padding: 10px;
-      margin: 20px; 
-    }
-  
-    
-    table {
-      width: 102%;
-      border-collapse: collapse;
-      margin: 10px;
-    }
-    th, td {
-      padding: 8px;
-      text-align: left;
-      border-bottom: 1px solid #ddd;
-    }
-    
-    
-  
-    th:nth-child(1),
-    td:nth-child(1) {
-      width: 5%; /* You can adjust this value as needed */
-    }
-  
-  
-    h1 {
-      color: #333; /* Set your desired text color */
-      font-family: 'Arial', sans-serif; /* Set your desired font family */
-      font-size: 24px; /* Set your desired font size */
-      margin: 20px; /* Set your desired margin */
-    
-    }
-  
-    .header-container h1,
-  .header-container button {
-    display: inline-block; /* or 'inline' depending on your styling requirements */
-    vertical-align: middle; /* Align elements vertically */
-    margin: 5; /* Remove default margins */
-  }
-  
-  
-  </style>
 <%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

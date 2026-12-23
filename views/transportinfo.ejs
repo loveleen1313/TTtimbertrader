@@ -27,6 +27,8 @@
     <div class="header-container">
       
     </div>
+    <p id="tkAccount" role="alert" hidden style="margin:12px;padding:10px 14px;border-radius:10px;background:#fdeceb;color:#b42318">Not deleted: this driver has fares or payments in his account. <a href="/drivers" style="text-decoration:underline">See driver money</a></p>
+    <script>if (/[?&]msg=account/.test(location.search)) document.getElementById('tkAccount').hidden = false;</script>
     <style>/* Container styling */
         .toggle-container {
           display: flex; 

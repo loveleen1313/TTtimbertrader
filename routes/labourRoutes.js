@@ -76,7 +76,7 @@ async function givenFor(list, fromYm, toYm) {
     inandout: 0,
     $or: [
       { labour: { $in: list.map(w => w._id) } }, { _id: { $in: list.flatMap(w => w.advances || []) } },
-      { labour: null, receipt: null, comment: nameRx(list.flatMap(w => namesOf(w, workers))) }
+      { labour: null, receipt: null, driver: null, vehicle: null, comment: nameRx(list.flatMap(w => namesOf(w, workers))) }
     ]
   }).select('Dateandtimeinandout amount modeofpayment comment labour transactionType').sort({ Dateandtimeinandout: 1, _id: 1 }).lean();
   const anyLinked = new Set(who.flatMap(x => [...x.linked]));
@@ -451,3 +451,5 @@ router.post('/labour/pay/:payId/delete', isLoggedIn, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.namesOf = namesOf;   // which typed names mean a worker: also used for drivers (routes/charges.js)
+module.exports.nameRx = nameRx;

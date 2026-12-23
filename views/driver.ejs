@@ -1,0 +1,113 @@
+<%- include('nav bar/navbar.ejs') %>
+    <title><%= t.name %> | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/drivers.css">
+<% const part = t.ours ? Number(t.part) || 0 : 1, partText = { 1: 'the whole fare', 2: 'half of the fare', 3: '1/3 of the fare', 4: '1/4 of the fare', 0: 'nothing from the fare' }[part], worker = String(t.worker || ''); %>
+<main class="table eq-frame">
+<div class="eq" id="eq">
+  <header class="eq-head">
+    <div>
+      <p class="eyebrow">Driver money</p>
+      <h1><%= t.name %></h1>
+      <p class="sub"><%= kind.label %><%= t.phoneNumber ? ' · ' + t.phoneNumber : '' %> · <%= t.ours ? 'our vehicle, driver gets ' + partText : 'gets ' + partText %></p>
+    </div>
+    <div class="dr-links"><a class="btn" href="/drivers"><i class="fa-solid fa-arrow-left"></i>All drivers</a></div>
+  </header>
+  <% if (ok) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i><%= ok %></div><% } %>
+  <% if (bad) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><%= bad %></div><% } %>
+
+  <div class="<%= month ? 'dr-two' : '' %>">
+    <section class="card" <%- month ? '' : 'style="margin-bottom:16px"' %>>
+      <div class="card-head"><h2><%= balance < 0 ? (t.ours ? 'He has to give us' : 'He has taken extra') : 'We have to give' %></h2><% if (open) { %><span class="hint"><%= open %> <%= open === 1 ? 'trip' : 'trips' %> to pay</span><% } %></div>
+      <div class="dr-big num"><%= rs(Math.abs(balance)) %></div>
+      <form class="dr-pay" method="post" action="/drivers/<%= id %>/pay" data-ask="pay">
+        <input type="hidden" name="key" value="<%= pageKey %>">
+        <% if (balance < 0) { %><select class="field" style="width:130px" name="way" aria-label="Who gives"><option value="in">He gives us</option><option value="out">We give him</option></select><% } %>
+        <input class="field num sum" name="amount" inputmode="decimal" value="<%= balance ? Math.abs(balance) : '' %>" placeholder="₹" required aria-label="Amount">
+        <select class="field mode" name="mode" aria-label="Cash or Paytm"><option value="cash">Cash</option><option value="paytm">Paytm</option></select>
+        <button class="btn btn-primary"><%= balance < 0 ? 'Save' : 'Give' %></button>
+      </form>
+    </section>
+
+    <% if (month) { %>
+    <section class="card">
+      <div class="card-head"><h2><%= month.text %></h2><span class="dr-month"><a class="btn btn-sm" href="?month=<%= month.prev %>" aria-label="Month before"><i class="fa-solid fa-chevron-left"></i></a><% if (month.ym < thisMonth) { %><a class="btn btn-sm" href="?month=<%= month.next %>" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></a><% } %></span></div>
+      <table class="dr-sheet">
+        <tr><td>Fares, <%= month.trips %> <%= month.trips === 1 ? 'trip' : 'trips' %></td><td><%= rs(month.fares) %></td></tr>
+        <tr><td>Driver's part</td><td><%= rs(-month.part) %></td></tr>
+        <tr><td>Petrol, service, repair</td><td><%= rs(-month.spent) %></td></tr>
+        <tr class="sum"><td>Left for us</td><td><%= rs(month.left) %></td></tr>
+      </table>
+    </section>
+    <% } %>
+  </div>
+
+  <% if (month) { %>
+  <section class="card" style="margin-bottom:16px">
+    <div class="card-head"><h2>Petrol, service, repair</h2><span class="hint">Our expense, goes into money out</span></div>
+    <form class="dr-pay" method="post" action="/drivers/<%= id %>/expense">
+      <input type="hidden" name="key" value="<%= pageKey %>">
+      <select class="field mode" name="what" aria-label="What for"><% ['Petrol', 'Diesel', 'Service', 'Repair', 'Other'].forEach(w => { %><option><%= w %></option><% }) %></select>
+      <input class="field num sum" name="amount" inputmode="decimal" placeholder="₹" required aria-label="Amount">
+      <select class="field mode" name="mode" aria-label="Cash or Paytm"><option value="cash">Cash</option><option value="paytm">Paytm</option></select>
+      <input class="field note" name="note" maxlength="120" placeholder="Note" aria-label="Note">
+      <button class="btn btn-primary">Save</button>
+    </form>
+    <% month.costs.forEach(c => { %><div class="dr-row"><span class="what"><b><%= c.what %></b><small><%= c.when %> · <%= c.mode === 'paytm' ? 'Paytm' : 'Cash' %><%= c.byName ? ' · ' + c.byName : '' %></small></span><span class="amt num"><%= rs(c.amount) %></span></div><% }) %>
+  </section>
+  <% } %>
+
+  <section class="card">
+    <div class="card-head"><h2>Trips and payments</h2></div>
+    <% lines.forEach(l => { %>
+      <div class="dr-row">
+        <span class="what"><b><% if (l.receipt) { %><a href="/editadditionalcharges/<%= l.receipt.id %>"><%= l.receipt.number %> <%= l.receipt.name %></a><% } else { %><%= l.sign > 0 ? l.what : l.collected ? l.what : l.amount < 0 ? 'He gave us' : 'Given' %><% } %></b>
+          <small><%= l.receipt ? l.what + ' · ' : '' %><%= l.when %><%= l.sign < 0 && !l.collected ? ' · ' + (l.mode === 'paytm' ? 'Paytm' : 'Cash') : '' %><%= l.byName ? ' · ' + l.byName : '' %><%= l.sign > 0 && l.cost && l.cost !== l.amount ? ' · fare ' + rs(l.cost) : '' %></small></span>
+        <% if (l.sign > 0 && l.left > 0) { %><span class="tag late"><%= l.left < l.amount ? rs(l.left) + ' left' : 'To pay' %></span><% } else if (l.sign > 0 && l.amount) { %><span class="tag won">Paid</span><% } %>
+        <span class="amt num <%= l.sign > 0 ? '' : 'out' %>"><%= l.sign * l.amount > 0 ? '+' : '−' %><%= rs(Math.abs(l.amount)) %></span>
+        <span class="run num">to give <%= rs(l.run) %></span>
+        <% if (l.trip === true && l.mine) { %><form method="post" action="/drivers/<%= id %>/trip/<%= l.id %>/delete" data-ask="delete"><button class="btn btn-sm btn-bad" title="Delete"><i class="fa-solid fa-trash"></i><span class="sr">Delete</span></button></form><% } %>
+      </div>
+    <% }) %>
+    <% if (more) { %><p class="muted"><%= more %> older lines are counted but not shown.</p><% } %>
+    <% if (!lines.length) { %><div class="empty">No trips yet. They come here when a transport charge is added to a receipt.</div><% } %>
+  </section>
+
+  <h3 class="sec-title">Not on a customer's bill</h3>
+  <section class="card">
+    <form class="dr-pay" method="post" action="/drivers/<%= id %>/trip">
+      <input type="hidden" name="key" value="<%= pageKey %>">
+      <% if (t.ours) { %><select class="field wide" name="what" aria-label="What"><option value="collected">Customer paid the driver</option><option value="old">Old balance we have to give</option></select><% } %>
+      <input class="field num sum" name="amount" inputmode="decimal" placeholder="₹" required aria-label="Amount">
+      <input class="field note" name="note" maxlength="200" placeholder="<%= t.ours ? 'Where / which day' : 'Old balance, or which trip' %>" aria-label="Note">
+      <button class="btn">Add</button>
+    </form>
+    <% if (t.ours) { %><p class="muted" style="margin:10px 0 0">Write the whole fare. <%= part ? 'His part is ' + partText + '; the rest he has to give us.' : 'All of it he has to give us.' %></p><% } %>
+  </section>
+
+  <h3 class="sec-title">Settings</h3>
+  <section class="card">
+    <form class="dr-terms" method="post" action="/drivers/<%= id %>/terms">
+      <label>What the driver gets
+        <select class="field" name="part"><% [[1, 'Whole fare (his own vehicle)'], [2, 'Half (our vehicle)'], [3, '1/3 (our vehicle)'], [4, '1/4 (our vehicle)'], [0, 'Nothing from the fare (our vehicle)']].forEach(([v, x]) => { %><option value="<%= v %>" <%= part === v ? 'selected' : '' %>><%= x %></option><% }) %></select></label>
+      <label>His name on the Labour page
+        <select class="field" name="worker"><option value="">Not a worker</option><% workers.forEach(w => { %><option value="<%= w.id %>" <%= worker === w.id ? 'selected' : '' %>><%= w.name %></option><% }) %></select></label>
+      <button class="btn">Save</button>
+    </form>
+    <p class="muted" style="margin:10px 0 0">When he is linked to Labour, money given to him there from now on also counts here.</p>
+  </section>
+</div>
+</main>
+<script>
+document.querySelectorAll('#eq form').forEach(f => f.addEventListener('submit', e => {
+  if (f.dataset.ask === 'delete' && !confirm('Delete this line?')) return e.preventDefault();
+  if (f.dataset.ask === 'pay' && !confirm((f.way && f.way.value === 'in' ? 'Take ₹' : 'Give ₹') + f.amount.value + (f.mode.value === 'cash' ? ' in cash' : ' by Paytm') + '?')) return e.preventDefault();
+  setTimeout(() => f.querySelectorAll('button').forEach(b => { b.disabled = true; }), 0);
+}));
+</script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

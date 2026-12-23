@@ -128,8 +128,15 @@ const A = {
   'GET /scaffolding/delete/:id': { text: 'Scaffolding return deleted', before: true, ctx: safe(async req => { const r = await scaffoldingin.findById(req.params.id).select('parentOut quantityscaffolding').lean(); return r ? (await receiptWith('scaffoldingitemreceipt')(r.parentOut)) + ' · ' + (r.quantityscaffolding || '') + ' set(s)' : ''; }) },
 
   // Extra charges
-  'POST /updateadditionalcharges/:id': { text: 'Extra charges added', ctx: async req => (await receiptById(req.params.id)) + ' · ' + list(req.body['Additionalchargesname[]']).map((n, i) => n + ' ' + inr(list(req.body['AdditionalchargesAmount[]'])[i])).join(', ') },
-  'POST /editCHANGEadditionalcharges/:id': { text: 'Extra charge edited', ctx: async req => (await receiptWith('additionalcharges')(req.params.id)) + (req.body.additionalchargesName ? ' · ' + req.body.additionalchargesName + ' ' + inr(req.body.additionalchargesCost) : '') },
+  'POST /updateadditionalcharges/:id': { text: 'Extra charges added' },
+  'POST /charge/:id': { text: 'Extra charge edited' },
+  'POST /charge/:id/delete': { text: 'Extra charge deleted' },
+  'POST /charge/:id/driver': { text: 'Driver of a fare written' },
+  'POST /drivers/:id/pay': { text: 'Driver payment' },
+  'POST /drivers/:id/trip': { text: 'Added to driver\'s account' },
+  'POST /drivers/:id/trip/:trip/delete': { text: 'Removed from driver\'s account' },
+  'POST /drivers/:id/terms': { text: 'Driver\'s terms changed' },
+  'POST /drivers/:id/expense': { text: 'Our vehicle expense' },
 
   // Money
   'POST /addtransactiondashboard': { text: 'Money entry added (dashboard)', ctx: async req => inr(req.body.amounttr) + ' ' + (req.body.itemCategory === '0' ? 'out' : 'in') + ' · ' + (req.body.transactionType || '') + ' · ' + (req.body.modeofpayment || 'cash') + (req.body.comment ? ' · "' + req.body.comment + '"' : '') },

@@ -1,0 +1,38 @@
+/* Driver money (/drivers) and the charges page */
+.eq .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.dr-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.dr-save { display: flex; margin-top: 12px; } .dr-save .btn { height: 42px; padding: 0 20px; font-size: 14px; }
+.dr-line { border-top: 1px solid var(--border); } .dr-line:first-child { border-top: 0; }
+.dr-line > summary, .dr-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.dr-line > summary { cursor: pointer; list-style: none; } .dr-line > summary::-webkit-details-marker { display: none; }
+.dr-line > summary > i { color: var(--ink-3); }
+.dr-line[open] { padding-bottom: 14px; } .dr-line form + form { margin-top: 10px; }
+.dr-row { border-top: 1px solid var(--border); flex-wrap: wrap; } .dr-row:first-child { border-top: 0; }
+.eq .what { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .eq .what b { font-weight: 600; font-size: 14.5px; }
+.eq .what small { display: block; color: var(--ink-2); font-size: 12.5px; }
+.eq .amt { font-weight: 600; font-size: 15.5px; text-align: right; min-width: 70px; white-space: nowrap; }
+.eq .amt.out { color: var(--good); } .eq .amt.owe { color: var(--warn); } .eq .run { color: var(--ink-3); font-size: 12.5px; min-width: 92px; text-align: right; }
+.dr-pay { display: flex; gap: 6px; align-items: center; margin: 0; flex-wrap: wrap; }
+.eq .dr-pay .field { height: 40px; font-size: 15px; } .eq .dr-pay .sum { width: 96px; } .eq .dr-pay .mode { width: 92px; } .eq .dr-pay .note { width: 170px; } .eq .dr-pay .btn { height: 40px; }
+.dr-big { font-size: 30px; font-weight: 650; letter-spacing: -.02em; margin: 2px 0 12px; }
+.dr-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
+.eq .dr-sheet tr, .eq .dr-sheet tr:hover { background: transparent !important; }
+.dr-sheet { width: 100%; border-collapse: collapse; } .dr-sheet td { padding: 7px 0; border-top: 1px solid var(--border); background: transparent; } .dr-sheet tr:first-child td { border-top: 0; }
+.dr-sheet td:last-child { text-align: right; font-variant-numeric: tabular-nums; } .dr-sheet tr.sum td { font-weight: 650; font-size: 16px; }
+.eq .dr-pay .wide { width: 230px; }
+.dr-rest { border-top: 1px solid var(--border); } .dr-rest > summary { padding: 12px 0; cursor: pointer; color: var(--ink-2); }
+.dr-month { display: flex; gap: 6px; align-items: center; }
+.dr-terms { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } .dr-terms label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--ink-2); flex: 1 1 200px; max-width: 320px; } .eq .dr-terms .field, .eq .dr-terms .btn { height: 40px; }
+@media (max-width: 768px) {
+  .dr-two { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  /* name and amount on the first line, the rest below */
+  .eq .dr-row, .dr-line > summary { flex-wrap: wrap; gap: 6px 10px; }
+  .eq .dr-row .what, .eq .dr-line .what { flex: 1 1 0; min-width: 55%; }
+  .eq .dr-row > .amt, .eq .dr-line .amt { margin-left: auto; }
+  .eq .dr-row > .tag, .eq .dr-row > .run, .eq .dr-row > form, .eq .dr-line .tag { order: 2; }
+  .eq .dr-row > .run { margin-left: auto; } .dr-row .dr-pay { flex: 1 1 100%; } .eq .dr-row > .btn { display: none; }
+  .dr-line > summary > .tag { flex-basis: auto; } .dr-line > summary::after { content: ""; flex-basis: 100%; order: 1; }
+  .eq .dr-row::after { content: ""; flex-basis: 100%; order: 1; height: 0; margin-top: -6px; } .dr-line > summary::after { height: 0; margin-top: -6px; }
+  .eq .dr-pay .field.wide { flex: 1 1 100%; }
+  .eq .dr-pay .field { flex: 1 1 90px; }
+}

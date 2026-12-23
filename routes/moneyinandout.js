@@ -39,12 +39,20 @@ transactionType: {
   labour: { type: mongoose.Schema.Types.ObjectId, ref: 'Labour' },
   labourKind: { type: String, enum: ['advance', 'salary', 'bonus'] },
 
+  // Money given to a driver (or given back by him), with the charge it was paid for; and petrol, service… of our own vehicle (routes/charges.js)
+  driver: { type: mongoose.Schema.Types.ObjectId, ref: 'transport' },
+  charge: { type: mongoose.Schema.Types.ObjectId, ref: 'additionalcharges' },
+  vehicle: { type: mongoose.Schema.Types.ObjectId, ref: 'transport' },
+
   // Who entered it, and when it was entered (set automatically for new entries).
   // Used by the "Cash with people" page to work out how much cash each person holds.
   by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   enteredAt: { type: Date },
 });
 moneyinandoutSchema.index({ by: 1, enteredAt: 1 });
+moneyinandoutSchema.index({ driver: 1 }, { sparse: true });
+moneyinandoutSchema.index({ charge: 1 }, { sparse: true });
+moneyinandoutSchema.index({ vehicle: 1 }, { sparse: true });
 
 // Stamp the logged-in person on every new entry, whichever page it was made from
 const currentUser = require('./currentUser');
