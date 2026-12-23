@@ -216,7 +216,7 @@
   }
 
   document.addEventListener('ttscaff', e => {
-    const row = e.target, s = e.detail, place = s.kind ? row.querySelector(window.tt3dKinds[s.kind].place) : row.querySelector('[name="height[]"]').parentElement;
+    const row = e.target, s = e.detail, place = row.querySelector('.tbar');
     let b = place.querySelector('.see3d');
     if (s.ready && !b) {
       if (!box) build();

@@ -45,10 +45,22 @@
     return el;
   }
 
+  // Compact lines (calc-rows.css), with the notes, the 6.5 ft choice and the 3D button on a thin line above the parts
+  const NOTED = ['length[]', 'height[]', 'breadthscaffolding[]', 'quantityscaffolding[]'];
+  function tidy(row) {
+    if (!row || row.classList.contains('tight')) return;
+    const line = n => row.querySelector('[name="' + n + '"]').closest('#linehorizontal'), bar = document.createElement('div'), ticks = row.querySelector('#options-container');
+    row.classList.add('tight'); row.querySelectorAll('input').forEach(e => { e.autocomplete = 'off'; });
+    line('length[]').classList.add('smain'); line('ratemultipledayscaffolding[]').classList.add('srate');
+    line(PARTS.pin).classList.add('sparts'); line('wheelscaffolding[]').classList.add('sparts');
+    bar.className = 'tbar'; for (const n of NOTED) { const e = document.createElement('small'); e.className = 'sets-note'; e.dataset.n = n; bar.append(e); }
+    line(PARTS.pin).before(bar); if (ticks) { ticks.classList.add('sticks'); line('ratemultipledayscaffolding[]').after(ticks); }
+  }
+  const tidyAll = () => document.querySelectorAll('[name="length[]"]').forEach(e => tidy(rowOf(e)));
+
   function say(input, text, warn) {
-    let note = input.parentElement.querySelector('.sets-note');
-    if (!note) { if (!text) return null; note = document.createElement('small'); note.className = 'sets-note'; input.after(note); }
-    note.style.cssText = 'display:block;margin-top:4px;font-size:12px;font-weight:600;color:' + (warn ? '#b54708' : '#067647');
+    tidy(rowOf(input)); const note = rowOf(input).querySelector('.sets-note[data-n="' + input.name + '"]');
+    note.style.cssText = 'font-size:13px;font-weight:600;color:' + (warn ? '#b54708' : '#067647') + (text ? '' : ';display:none');
     note.textContent = text;
     return note;
   }
@@ -67,7 +79,7 @@
     const b = bays(length, with65), note = say(get('length[]'), !ready ? '' : b ? words(b) : length + ' ft: write the parts by hand', !b);
     if (ready && other && note) {   // a choice, when 5 and 3 ft ledgers are not in stock
       const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'use65';
-      btn.style.cssText = 'display:block;width:auto;margin:4px 0 0;padding:5px 10px;border:1px solid #2563eb;border-radius:8px;background:#fff;color:#2563eb;font:inherit;font-size:12px;font-weight:600;cursor:pointer';
+      btn.style.cssText = 'display:inline-block;width:auto;margin:0 0 0 10px;padding:5px 10px;border:1px solid #2563eb;border-radius:8px;background:#fff;color:#2563eb;font:inherit;font-size:12px;font-weight:600;cursor:pointer';
       btn.textContent = 'Use ' + words(with65 ? bays(length) : other);
       btn.addEventListener('click', () => { row.dataset.with65 = with65 ? '' : '1'; fill(row, true); });
       note.append(btn);
@@ -94,6 +106,8 @@
     if (n === 'length[]') row.dataset.with65 = '';
     fill(row, n === 'length[]' || n === 'height[]');
   });
+  const rows = document.querySelector && document.querySelector('#form-rowsss, div#form-rows');
+  if (rows) { tidyAll(); new MutationObserver(tidyAll).observe(rows, { childList: true }); }
   window.ttScaffOneSet = oneSet;
   window.ttScaffBays = (l, w, raw) => { const b = bays(l, w); return raw || !b ? b : words(b); };
 })();

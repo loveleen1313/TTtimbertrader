@@ -46,9 +46,9 @@
     box.innerHTML = '<label>Wall:</label><select class="fwall" aria-label="Wall"><option value="0">No wall (4 sides)</option><option value="1">Wall on 1 side (3 plates)</option><option value="2">Walls on 2 sides (2 plates)</option></select>' +
       '<span class="fwall-at" style="display:none;margin-top:6px;font-size:12px;font-weight:600">Sets at the wall <input type="number" autocomplete="off" min="1" step="1" class="fwall-n" aria-label="Sets at the wall" style="width:70px"></span>';
     height.after(box);
-    // names for the layout (farma-row.css)
-    const main = height.parentElement, plate = get(row, 'farmaplate9inch[]').parentElement.parentElement, bar = document.createElement('div'); bar.className = 'fbar';
-    row.classList.add('farma-tight'); main.classList.add('fmain'); plate.classList.add('fplates'); plate.before(bar);
+    // names for the layout (calc-rows.css)
+    const main = height.parentElement, plate = get(row, 'farmaplate9inch[]').parentElement.parentElement, bar = document.createElement('div'); bar.className = 'tbar';
+    row.classList.add('tight'); main.classList.add('fmain'); plate.classList.add('fplates'); plate.before(bar);
     const n = row.querySelector('[name="nutboltfarma"]'); if (n) n.parentElement.parentElement.classList.add('fnuts');
   }
 
@@ -67,7 +67,7 @@
     const rent = get(row, 'ratefarma[]'); if (rent.value === (rent.dataset.auto || '')) rent.value = rent.dataset.auto = both && RENT[height] ? String(RENT[height]) : '';
     total(row);
     // the line between the boxes and the plates
-    const bar = row.querySelector('.fbar'); let note = bar.querySelector('.sets-note'); bar.querySelectorAll('.use-other').forEach(b => b.remove());
+    const bar = row.querySelector('.tbar'); let note = bar.querySelector('.sets-note'); bar.querySelectorAll('.use-other').forEach(b => b.remove());
     if (!note && both) { note = document.createElement('small'); note.className = 'sets-note'; bar.prepend(note); }
     if (note) {
       note.style.cssText = 'font-size:13px;font-weight:600;color:' + (way ? '#067647' : '#b54708') + (both ? '' : ';display:none');

@@ -1,0 +1,59 @@
+/* Farma and scaffolding boxes on New receipt, Add farma and Add scaffolding: compact lines without empty space.
+   farma-parts.js and scaff-parts.js put .tight on each row and name its lines. The ids are there to win over the older #Wrapper rules of the pages. */
+:is(#formm-rows, #form-rowsss, #form-rows) .tight { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 0; padding: 4px 0; }
+form[action^="/savefarma"] :is(#formm-rows, #form-rowsss, #form-rows) .tight { padding: 4px 14px; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight > .row { flex: 0 0 auto; width: auto; margin: 0; padding: 0; display: flex; gap: 8px; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight > .row button { margin: 0; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .fnuts { gap: 10px; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .fnuts > div { margin: 0 !important; width: 110px; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .fnuts .sets-note { white-space: nowrap; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight > hr { flex: 0 0 100%; margin: 4px 0; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight #linehorizontal { flex: 0 0 100%; width: 100%; flex-wrap: wrap; margin: 0; padding: 0; display: grid; gap: 8px 12px; align-items: end; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .fmain { grid-template-columns: minmax(170px, 1.5fr) minmax(170px, 1.4fr) repeat(3, minmax(70px, .8fr)) minmax(76px, .7fr) minmax(170px, 1.6fr); }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .fplates { grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: start; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight #Wrapper { margin: 0; padding: 0; width: auto; min-width: 0; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight label { display: block; margin: 0 0 3px; padding: 0; font-size: 13px; line-height: 1.3; white-space: nowrap; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight #Wrapper br { display: none; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight input:not([type=checkbox]), :is(#formm-rows, #form-rowsss, #form-rows) .tight #Wrapper select { width: 100%; min-width: 0; height: 38px; margin: 0; padding: 6px 10px; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight #Wrapperrr { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 0; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight #Wrapperrr input { flex: 1 1 0; width: 0; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight #Wrapperrr h1 { margin: 0; height: auto; font-size: 17px; line-height: 1; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .stock-label { margin: 4px 0 0; white-space: normal; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .stock-number { display: block; padding: 2px 4px; border-width: 1px; font-size: 11px; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .fwall-at { margin: 5px 0 0 !important; } :is(#formm-rows, #form-rowsss, #form-rows) .tight .fwall-at input { height: 30px; }
+/* the plates of one set, the other way, and the 3D button */
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .tbar { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .tbar:empty { display: none; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .tbar > * { margin: 0 !important; }
+
+/* scaffolding: sizes and rates on one line, the four ticks on a thin one, then the parts, 6 on a line */
+:is(#form-rowsss, #form-rows) .tight > button { margin: 0; order: -2; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks { flex: 0 0 100%; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight > button ~ .sticks { flex: 1 1 560px; order: -1; align-self: center; }   /* beside the row buttons */
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .smain { flex: 1.45 1 560px !important; width: auto !important; grid-template-columns: repeat(2, minmax(60px, .8fr)) minmax(168px, 1.7fr) repeat(2, minmax(60px, .8fr)); }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .srate { flex: 1 1 380px !important; width: auto !important; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks #checkbox-container, :is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks .checkbox-row { display: flex; flex-wrap: wrap; gap: 4px 20px; max-width: none; margin: 0; padding: 0; flex: 0 1 auto; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks .checkbox-item { display: flex; align-items: center; gap: 7px; margin: 0; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks label { margin: 0; font-weight: 500; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks input { width: 16px; height: 16px; min-width: 0; margin: 0; transform: none; }
+:is(#formm-rows, #form-rowsss, #form-rows) .tight .sparts { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; align-items: start !important; }
+/* Add scaffolding: 5 parts on a line */
+div#form-rows .tight { padding: 8px 14px; }
+div#form-rows .tight #linehorizontal.sparts { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+
+@media (max-width: 768px) {
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .fmain { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .fmain > #Wrapper { grid-column: span 2; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .fmain > #Wrapper:nth-child(-n+2) { grid-column: span 6; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .fmain > #Wrapper.fwallbox { grid-column: span 4; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .fplates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight input:not([type=checkbox]), :is(#formm-rows, #form-rowsss, #form-rows) .tight #Wrapper select { height: 42px; padding: 6px 8px; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .stock-number { font-size: 10px; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .smain { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .smain > #Wrapper:nth-child(3) { grid-column: span 4; order: -1; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .sparts, div#form-rows .tight #linehorizontal.sparts { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; align-items: end !important; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .sparts label { font-size: 12px; white-space: normal; min-height: 2.6em; display: flex; align-items: flex-end; } :is(#formm-rows, #form-rowsss, #form-rows) .tight .sparts label.stock-label { flex-wrap: wrap; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .srate label { white-space: normal; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight > button ~ .sticks { flex: 0 0 100%; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks #checkbox-container, :is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks .checkbox-row { gap: 4px 12px; } :is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks label { font-size: 12.5px; }
+}
