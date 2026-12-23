@@ -364,7 +364,7 @@ input[type="submit"]:hover {
                   Farma <%= item.length1farma %>X<%= item.length2farma %> (<%= item.heightfarma %>)
                 </td>
                 <td>
-                  <% const plateSizes = ['9', '12', '15', '18', '21', '24']; %>
+                  <% const plateSizes = ['9', '12', '15', '18', '21', '24', '27']; %>
                   <% plateSizes.forEach(size => { %>
                     <% if (item[`plate${size}inchfarma`]) { %>
                       Plate <%= size %>" : <%= item[`plate${size}inchfarma`] %> pcs __
@@ -825,5 +825,7 @@ document.getElementById('datetimefarma').value = getCurrentDateTime();
  
 
 
+
+  <script src="/javascripts/farma-3d.js"></script><script src="/javascripts/scaff-3d.js"></script><script src="/javascripts/farma-parts.js"></script>
 
       <%- include('nav bar/navbardown.ejs') %>

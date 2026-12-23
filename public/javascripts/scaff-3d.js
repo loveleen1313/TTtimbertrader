@@ -1,4 +1,4 @@
-// 3D picture of the scaffolding being written (New receipt and Add scaffolding).
+// 3D picture of what is being written: scaffolding here, farma in farma-3d.js (the window, turning and zoom are shared).
 // Every cuplock, ledger and pin of one set is drawn, so the picture and the part numbers always agree.
 // Chalis (wooden and steel) typed on the form lie on the top ledgers.
 // scaff-parts.js sends 'ttscaff' whenever length, height, breadth or quantity changes.
@@ -47,7 +47,7 @@
     // chalis are typed for all sets; one set is drawn
     const each = n => Math.min(200, Math.ceil((n || 0) / (s.sets || 1))), deck = ys[ys.length - 1];
     const chalis = lay([...Array(each(s.wood)).fill('wood'), ...Array(each(s.steel)).fill('steel')], bays, xs, wide, deck);
-    return { pieces, bays, xs, wide, height: s.height, deck, chalis };
+    return { pieces, bays, xs, wide, height: s.height, deck, chalis, long: xs[xs.length - 1], bounds: [0, xs[xs.length - 1], 0, wide], left: -4, pad: 4, high: chalis.length > 0 };
   }
 
   let box, canvas, state = null, from = null, scene = null, yaw = -0.6, pitch = 0.22, zoom = 1, view = '3d';
@@ -75,7 +75,7 @@
       .see3d { display: block; width: auto; margin: 5px 0 0; padding: 5px 10px; border: 1px solid #2563eb; border-radius: 8px; background: #2563eb; color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
       @media (max-width: 768px) { #s3d { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; border-radius: 14px 14px 0 0; } #s3d canvas { height: 34vh; } #s3d .h { cursor: default; } #s3d .key { padding: 7px 12px 10px; font-size: 12px; } }`;
     document.head.append(css);
-    box = document.createElement('div'); box.id = 's3d'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Scaffolding in 3D');
+    box = document.createElement('div'); box.id = 's3d'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '3D picture');
     box.innerHTML = '<div class="h"><b></b><button type="button" data-x aria-label="Close">✕</button></div><div class="view"><canvas></canvas><div class="msg" hidden></div></div><div class="tools"><button type="button" data-v="front">Front</button><button type="button" data-v="side">Side</button><button type="button" data-v="top">Top</button><button type="button" data-v="3d">3D</button><button type="button" data-z="1.2" aria-label="Bigger">+</button><button type="button" data-z="0.83" aria-label="Smaller">−</button></div><div class="key"></div>';
     document.body.append(box); canvas = box.querySelector('canvas');
     box.querySelector('[data-x]').addEventListener('click', () => { box.hidden = true; save('tt3d', '0'); });
@@ -96,25 +96,29 @@
   }
 
   // Top comes close to the chalis. With chalis the 3D view looks a little more from above, to see them.
-  function look(v) { view = v; zoom = 1; [yaw, pitch] = { front: [0, 0.03], side: [-Math.PI / 2, 0.03], top: [-0.5, 0.75], '3d': [-0.6, scene && scene.chalis.length ? 0.42 : 0.22] }[v]; }
+  function look(v) { view = v; zoom = 1; [yaw, pitch] = { front: [0, 0.03], side: [-Math.PI / 2, 0.03], top: [-0.5, 0.75], '3d': [-0.6, scene && scene.high ? 0.42 : 0.22] }[v]; }
 
   function draw() {
     const W = canvas.clientWidth, H = canvas.clientHeight, dpr = Math.min(2, devicePixelRatio || 1); if (!W) return;
     canvas.width = W * dpr; canvas.height = H * dpr;
     const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.lineCap = 'round';
     if (!scene) return;
-    const long = scene.xs[scene.xs.length - 1], mid = [long / 2, scene.height / 2, scene.wide / 2], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const { long, height, wide } = scene, [bx0, bx1, bz0, bz1] = scene.bounds, mid = [long / 2, scene.height / 2, scene.wide / 2], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const far = Math.hypot(long, scene.height, scene.wide) * 2.4 + 12;
     const turn = ([x, y, z]) => { x -= mid[0]; y -= mid[1]; z = mid[2] - z; const a = x * cy + z * sy, b = -x * sy + z * cy; return [a, y * cp - b * sp, y * sp + b * cp]; };
     const flat = q => { const [a, b, c] = turn(q), k = far / (far - c); return [a * k, b * k, k, c]; };
     // fit the whole thing, with the person and the labels, in the window
-    const edge = []; const close = view.startsWith('top'); for (const x of close ? [0, long] : [-4, long + 1]) for (const y of close ? [scene.height - 2, scene.height] : [0, scene.height]) for (const z of [0, scene.wide]) edge.push(flat([x, y, z]));
+    const edge = []; const close = view.startsWith('top'); for (const x of close ? [bx0, bx1] : [scene.left, long + 1]) for (const y of close ? [height - 2, height] : [0, height]) for (const z of [bz0, bz1]) edge.push(flat([x, y, z]));
     const lo = i => Math.min(...edge.map(e => e[i])), hi = i => Math.max(...edge.map(e => e[i]));
     const scale = Math.min((W - 70) / (hi(0) - lo(0)), (H - 62) / (hi(1) - lo(1))) * zoom, ox = W / 2 - ((hi(0) + lo(0)) / 2) * scale, oy = H / 2 - 6 + ((hi(1) + lo(1)) / 2) * scale;
     const at = q => { const [a, b, k, c] = flat(q); return [ox + a * scale, oy - b * scale, k, c]; };
     const path = (pts, close) => { g.beginPath(); pts.map(at).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (close) g.closePath(); };
     // ground, one square is 5 ft
-    if (pitch > 0.01) { path([[-5, 0, -4], [long + 4, 0, -4], [long + 4, 0, scene.wide + 4], [-5, 0, scene.wide + 4]], true); g.fillStyle = 'rgba(120,130,150,.16)'; g.fill(); }
+    if (pitch > 0.01) { const p = scene.pad; path([[scene.left - 1, 0, -p], [long + p, 0, -p], [long + p, 0, wide + p], [scene.left - 1, 0, wide + p]], true); g.fillStyle = 'rgba(120,130,150,.16)'; g.fill(); }
+    const eye = [mid[0] - far * cp * sy, mid[1] + far * sp, mid[2] - far * cp * cy];
+    // sizes
+    const label = (q, text, dx, dy) => { const [x, y] = at(q); g.font = '600 12px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(text, x + dx, y + dy); g.fillStyle = '#101828'; g.fillText(text, x + dx, y + dy); };
+    if (scene.paint) { const c = { g, at, eye, scale, label, close, man: !close, person: () => person(g, at, wide / 2, scale, scene.man) }; scene.paint(c); scene.labels(c); return; }
     const thick = Math.max(0.55, Math.min(1.5, scale / 14)), cut = scene.chalis.length ? scene.deck : Infinity, stubs = [];
     // the leg ends standing above the chalis are drawn apart, so that they come in front of or behind them rightly
     const list = scene.pieces.map(p => { if (p.b && p.b[1] > cut) { stubs.push({ ...p, a: [p.a[0], cut, p.a[2]] }); p = { ...p, b: [p.b[0], cut, p.b[2]] }; } const a = at(p.a), b = p.b ? at(p.b) : a; return { p, a, b, c: (a[3] + b[3]) / 2 + (p.b ? 0 : 0.4) }; });
@@ -125,12 +129,10 @@
       g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = color; g.lineWidth = w * thick * a[2]; g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = Math.max(0.5, w * thick * 0.28); g.stroke();
     };
-    const eye = [mid[0] - far * cp * sy, mid[1] + far * sp, mid[2] - far * cp * cy], above = eye[1] > scene.deck;
+    const above = eye[1] > scene.deck;
     const frame = () => { for (const { p, a, b, man } of list) man ? person(g, at, scene.wide / 2, scale) : rod(p, a, b); }, ends = () => stubs.forEach(p => rod(p, at(p.a), at(p.b)));
     const floor = () => { const c = q => turn([(q.x[0] + q.x[1]) / 2, q.y[0], (q.z[0] + q.z[1]) / 2])[2]; [...scene.chalis].sort((m, n) => (above ? m.layer - n.layer : n.layer - m.layer) || c(m) - c(n)).forEach(q => chali(g, at, eye, q, scale)); };
     (above ? [frame, floor, ends] : [ends, floor, frame]).forEach(f => f());
-    // sizes
-    const label = (q, text, dx, dy) => { const [x, y] = at(q); g.font = '600 12px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(text, x + dx, y + dy); g.fillStyle = '#101828'; g.fillText(text, x + dx, y + dy); };
     const near = turn([0, 0, 0])[2] > turn([0, 0, scene.wide])[2] ? 0 : scene.wide, endOn = Math.abs(cy) < 0.35;
     if (close) return;
     if (!endOn && scene.bays.length <= 9) scene.bays.forEach((w, i) => label([scene.xs[i] + w / 2, 0, near], w + '', 0, 17)); else if (!endOn) label([long / 2, 0, near], long + ' ft', 0, 17);
@@ -189,8 +191,8 @@
   }
 
   // Someone 5 ft 8 standing next to it, to see how big it is
-  function person(g, at, z, scale) {
-    const x = -2.6, pt = (dx, y) => at([x + dx, y, z]); g.strokeStyle = g.fillStyle = '#667085'; g.lineWidth = Math.max(1.4, scale * 0.36);
+  function person(g, at, z, scale, x = -2.6) {
+    const pt = (dx, y) => at([x + dx, y, z]); g.strokeStyle = g.fillStyle = '#667085'; g.lineWidth = Math.max(1.4, scale * 0.36);
     const line = l => { g.beginPath(); l.forEach(([dx, y], i) => { const q = pt(dx, y); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); };
     line([[-0.35, 0], [0, 2.7], [0.35, 0]]); line([[0, 2.7], [0, 4.6]]); line([[-0.65, 2.7], [0, 4.4], [0.65, 2.7]]);
     const h = pt(0, 5.2); g.beginPath(); g.arc(h[0], h[1], Math.max(1.8, scale * 0.42), 0, 7); g.fill();
@@ -198,11 +200,13 @@
 
   function show() {
     const s = state, head = box.querySelector('.h b'), key = box.querySelector('.key'), msg = box.querySelector('.msg'); key.textContent = '';
-    scene = s && s.ready ? model(s) : null;
+    const kind = s && s.kind && window.tt3dKinds[s.kind];
+    scene = s && s.ready ? (kind ? kind.scene(s) : model(s)) : null;
     if (view === '3d') { const z = zoom; look('3d'); zoom = z; }
-    msg.hidden = !!scene; msg.textContent = s && s.ready ? 'This size is written by hand, so it cannot be drawn.' : 'Write the length and height.';
-    head.textContent = s && s.ready ? s.length + ' × ' + s.height + ' ft, breadth ' + s.breadth + ' ft' + (s.sets > 1 ? ' · ' + s.sets + ' sets' : '') : 'Scaffolding in 3D';
-    if (scene) {
+    msg.hidden = !!scene; msg.textContent = s && s.ready ? 'This size is written by hand, so it cannot be drawn.' : kind ? kind.wait : 'Write the length and height.';
+    head.textContent = kind ? (s.ready ? kind.title(s) : 'Farma in 3D') : s && s.ready ? s.length + ' × ' + s.height + ' ft, breadth ' + s.breadth + ' ft' + (s.sets > 1 ? ' · ' + s.sets + ' sets' : '') : 'Scaffolding in 3D';
+    if (scene && kind) kind.key(s, scene).forEach(([color, text, cls]) => { const e = document.createElement('span'), i = document.createElement('i'); if (color) { i.style.background = color; i.className = cls || ''; e.append(i); } else e.style.color = '#667085'; e.append(text); key.append(e); });
+    else if (scene) {
       const count = {}; scene.pieces.forEach(p => { count[p.k] = (count[p.k] || 0) + 1; });
       for (const k in KINDS) if (count[k]) { const e = document.createElement('span'), i = document.createElement('i'); i.style.background = KINDS[k][1]; if (k === 'pin') i.className = 'dot'; e.append(i, KINDS[k][0] + ': ' + count[k]); key.append(e); }
       for (const k in CHALIS) if (s[k]) { const e = document.createElement('span'), i = document.createElement('i'), n = Math.ceil(s[k] / s.sets); i.className = 'chali'; i.style.background = CHALIS[k][1]; e.append(i, CHALIS[k][0] + ': ' + n + (s[k] % s.sets ? ' (' + s[k] + ' in all)' : '')); key.append(e); }
@@ -212,12 +216,12 @@
   }
 
   document.addEventListener('ttscaff', e => {
-    const row = e.target, s = e.detail, height = row.querySelector('[name="height[]"]');
-    let b = height.parentElement.querySelector('.see3d');
+    const row = e.target, s = e.detail, host = row.querySelector('[name="' + (s.kind ? window.tt3dKinds[s.kind].host : 'height[]') + '"]');
+    let b = host.parentElement.querySelector('.see3d');
     if (s.ready && !b) {
       if (!box) build();
       b = document.createElement('button'); b.type = 'button'; b.className = 'see3d'; b.textContent = 'See in 3D';
-      b.addEventListener('click', () => { from = row; state = row.ttScaff; box.hidden = false; save('tt3d', '1'); show(); }); height.parentElement.append(b);
+      b.addEventListener('click', () => { from = row; state = row.ttScaff; box.hidden = false; save('tt3d', '1'); show(); }); host.parentElement.append(b);
     }
     if (b) b.hidden = !s.ready, b.style.display = s.ready ? '' : 'none';
     row.ttScaff = s;

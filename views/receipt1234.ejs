@@ -461,7 +461,7 @@ function addfarmaRow() {
           <input type="text" name="length2[]" list="length2Options" placeholder="Select or enter length">
 
 <datalist id="length2Options">
-    <option value="9">
+    <option value="9&quot">
          <option value="12&quot">
         <option value="15&quot">
             <option value="18&quot">
@@ -573,40 +573,7 @@ function deletefarmaRow() {
 
 
 </script>
-<script>
-function calculateTotalNutBoltsAcrossRows() {
-    const rows = document.querySelectorAll('.formm-row');
-    let totalNutBolts = 0;
 
-    rows.forEach(row => {
-        const qtyInput = row.querySelector('input[name="quantityfarma[]"]');
-        const heightSelect = row.querySelector('select[name="heightfarma[]"]');
-
-        const quantity = parseInt(qtyInput?.value) || 0;
-        const height = heightSelect?.value || "";
-
-        let nutBoltPerSet = 0;
-        if (height.includes("5ft")) nutBoltPerSet = 12;
-        else if (height.includes("6ft")) nutBoltPerSet = 16;
-        else if (height.includes("9ft") || height.includes("10ft")) nutBoltPerSet = 24;
-
-        totalNutBolts += quantity * nutBoltPerSet;
-    });
-
-    const nutBoltInput = document.querySelector('input[name="nutboltfarma"]');
-    const keyInput = document.querySelector('input[name="keyfarma"]');
-
-    if (nutBoltInput) nutBoltInput.value = totalNutBolts;
-    if (keyInput) keyInput.value = totalNutBolts > 0 ? 2 : '';
-}
-
-// Trigger calculation when quantity or height changes
-document.addEventListener("input", function (e) {
-    if (e.target.name === "quantityfarma[]" || e.target.name === "heightfarma[]") {
-        calculateTotalNutBoltsAcrossRows();
-    }
-});
-</script>
 
 
        <button type="button" id="toggle-form-buttonn">Farma Calculation</button>
@@ -2556,7 +2523,7 @@ document.addEventListener("input", function (e) {
      
 
  </script>
- <script src="/javascripts/scaff-parts.js"></script><script src="/javascripts/scaff-3d.js"></script>
+ <script src="/javascripts/scaff-parts.js"></script><script src="/javascripts/farma-3d.js"></script><script src="/javascripts/scaff-3d.js"></script><script src="/javascripts/farma-parts.js"></script>
 
     
 
