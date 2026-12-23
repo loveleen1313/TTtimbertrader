@@ -7129,16 +7129,9 @@ try {
 
 
 try {
-  const datetime = moment.utc().toDate(); 
-  const daybookEntry = await Daybook.create({
-
-    daybookinandout: 'New Receipt ' + req.body.serialNumber + ' created for ' + req.body.datetimereceipt +' for '+  req.body.Name  +' '+ req.body.Address +' ' + 'Security ' + req.body.AdvanceAmount  + ' Rs ' +
-    items.length  + '  general items '  +' '+ generalsentence  +' '+ farmasentence + ' ' + scaffoldingsentence ,
-    Dateandtimedaybook: datetime+ 'Z' ,
-    maker: user.username,
-
-  });
-  console.log('Daybook entry created:', daybookEntry);
+  // Read back what was saved, so the daybook shows the real items and advance
+  const people = require('./peopleSearch'), saved = await ttreceipt.findById(receiptt._id).populate([...people.ITEMS, ...people.MONEY]).lean();
+  await Daybook.create({ daybookinandout: require('./newReceiptLine').lineFor(saved), Dateandtimedaybook: new Date(), maker: user.username });
 } catch (error) {
   console.error('Error creating daybook entry:', error);
 }
