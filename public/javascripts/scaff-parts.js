@@ -1,25 +1,41 @@
-// Scaffolding parts filled in from length, height and quantity (New receipt and Add scaffolding).
+// Scaffolding parts filled in from length, height, breadth and quantity (New receipt and Add scaffolding).
 // The formula is for one set; the parts written are for all sets.
 (function () {
-  const PARTS = { cuplock10: 'Cuplock10ftscaffolding[]', cuplock5: 'Cuplock5ftscaffolding[]', ledger5: 'ledger5ftscaffolding[]', ledger3: 'ledger3ftscaffolding[]', pin: 'pinscaffolding[]' };
+  const ACROSS = { 3: 'ledger3', 5: 'ledger5', 6: 'ledger65', 6.5: 'ledger65' };   // breadth: the ledger that goes across (6 is written for 6.5)
+  const PARTS = { cuplock10: 'Cuplock10ftscaffolding[]', cuplock8: 'Cuplock8ftscaffolding[]', cuplock5: 'Cuplock5ftscaffolding[]', ledger5: 'ledger5ftscaffolding[]', ledger3: 'ledger3ftscaffolding[]', ledger65: 'ledger6.5ftscaffolding[]', pin: 'pinscaffolding[]' };
+  const OFTEN_BY_HAND = ['cuplock8', 'ledger65'];
 
-  function oneSet(length, height) {
-    const p = {}, last = length % 10;
-    if (length % 5 === 0 && height % 5 === 0) {
-      const legs = (length / 5 + 1) * 2;
-      if (height % 10 === 0) { p.cuplock10 = legs * (height / 10); p.pin = legs * (height / 10 - 1); }
-      else { p.cuplock10 = legs * ((height - 5) / 10); p.cuplock5 = legs; }
-      p.ledger5 = (length / 5) * 4 * (height / 10);
-      p.ledger3 = (length / 5) * 2 * (height / 10) + (height / 10) * 2;
-    } else if ((last === 3 || last === 8) && height % 5 === 0) {
-      const legs = ((length + 2) / 5 + 1) * 2;
-      if (height % 10 === 0) { p.cuplock10 = legs * (height / 10); p.pin = (length / 5 + 1) * 2 * ((height - 10) / 10); }
-      else { p.cuplock10 = legs * ((height - 5) / 10); p.pin = p.cuplock10; p.cuplock5 = legs; }
-      p.ledger5 = ((length - 3) / 5) * 4 * (height / 10);
-      p.ledger3 = ((length - 3) / 5) * 2 * (height / 10) + (height / 10) * 2 + (height / 10) * 6;
-    } else if (length % 6.5 === 0 && length !== 65) {
-      p.cuplock10 = (length / 6.5 + 1) * 2 * ((height - 5) / 10);
+  // Which ledgers make the length. First choice 5 + 5 + 3; when that is not possible, or not in stock (with65), 6.5 ft ones.
+  //   13 = 5 + 5 + 3, or 6.5 + 6.5      26.5 = 5 + 5 + 5 + 5 + 6.5      null: cannot be made
+  function bays(length, with65) {
+    const half = length * 2;                      // counted in half feet: 5 = 10, 3 = 6, 6.5 = 13
+    if (!(length > 0) || half % 1) return null;
+    if (!with65 && half % 10 === 0) return { five: half / 10, three: 0, six: 0 };
+    if (!with65 && half % 10 === 6) return { five: (half - 6) / 10, three: 1, six: 0 };
+    for (const three of [0, 1]) for (let six = 1; six * 13 + three * 6 <= half; six++) {
+      const rest = half - six * 13 - three * 6;
+      if (rest % 10 === 0) return { five: rest / 10, three, six };
     }
+    return null;
+  }
+  const words = b => [[5, b.five], [6.5, b.six], [3, b.three]].filter(x => x[1]).map(([ft, n]) => (n > 4 ? ft + ' × ' + n : Array(n).fill(ft).join(' + '))).join(' + ');
+
+  // One set
+  //   Legs are in pairs, one pair more than the bays.
+  //   Height: 10 ft cuplocks with a 5 ft or 8 ft one on top. Ledgers go round at two levels for every 10 ft; an 8 ft cuplock counts like a 10 ft one.
+  //   Pins: one on each leg wherever two cuplocks join, so 8 ft long has the same pins as 10 ft, and 18 ft high the same as 20 ft.
+  function oneSet(length, height, breadth, with65) {
+    const across = ACROSS[breadth === undefined ? 3 : breadth], b = bays(length, with65), top8 = height % 10 === 8, top5 = height % 10 === 5;
+    if (!across || !b || !(height > 0) || !(height % 5 === 0 || top8)) return {};   // written by hand
+    const p = {}, pairs = b.five + b.three + b.six + 1, legs = pairs * 2, tens = Math.floor(height / 10), levels = top8 ? (tens + 1) * 2 : height / 5;
+    p.cuplock10 = legs * tens;
+    if (top5) p.cuplock5 = legs;
+    if (top8) p.cuplock8 = legs;
+    p.pin = legs * (tens + (top5 || top8 ? 1 : 0) - 1);
+    // both long sides, then across at every pair of legs
+    p.ledger5 = b.five * 2 * levels; p.ledger3 = b.three * 2 * levels; p.ledger65 = b.six * 2 * levels;
+    p[across] += pairs * levels;
+    if (!p.ledger65) delete p.ledger65;
     return p;
   }
 
@@ -29,25 +45,55 @@
     return el;
   }
 
+  function say(input, text, warn) {
+    let note = input.parentElement.querySelector('.sets-note');
+    if (!note) { if (!text) return null; note = document.createElement('small'); note.className = 'sets-note'; input.after(note); }
+    note.style.cssText = 'display:block;margin-top:4px;font-size:12px;font-weight:600;color:' + (warn ? '#b54708' : '#067647');
+    note.textContent = text;
+    return note;
+  }
+
   function fill(row, sizeChanged) {
-    const get = n => row.querySelector('[name="' + n + '"]'), sets = Math.max(1, Math.floor(Number(get('quantityscaffolding[]').value)) || 1);
-    const length = parseFloat(get('length[]').value), height = parseFloat(get('height[]').value), p = length && height ? oneSet(length, height) : {};
+    const get = n => row.querySelector('[name="' + n + '"]'), num = n => parseFloat(get(n).value), sets = Math.max(1, Math.floor(num('quantityscaffolding[]')) || 1);
+    const length = Number(get('length[]').value), height = Number(get('height[]').value), breadth = get('breadthscaffolding[]').value.trim() === '' ? 3 : num('breadthscaffolding[]');
+    const ready = length > 0 && height > 0, other = bays(length) && bays(length).three ? bays(length, true) : null, with65 = !!other && row.dataset.with65 === '1';
+    const p = ready ? oneSet(length, height, breadth, with65) : {};
     for (const k in PARTS) {
       const box = get(PARTS[k]); if (!box) continue;
-      // Changing the quantity leaves a number typed by hand as it is
-      if (!sizeChanged && box.value !== (box.dataset.auto || '')) continue;
-      box.value = box.dataset.auto = p[k] == null || isNaN(p[k]) ? '' : String(Math.round(p[k] * sets * 100) / 100);
+      // Changing the quantity or breadth leaves a number typed by hand as it is
+      if ((!sizeChanged || OFTEN_BY_HAND.includes(k)) && box.value !== (box.dataset.auto || '')) continue;
+      box.value = box.dataset.auto = p[k] == null ? '' : String(p[k] * sets);
     }
-    const q = get('quantityscaffolding[]'); let note = q.parentElement.querySelector('.sets-note');
-    if (!note) { note = document.createElement('small'); note.className = 'sets-note'; note.style.cssText = 'display:block;margin-top:4px;font-size:12px;font-weight:600;color:#067647'; q.after(note); }
-    note.textContent = sets > 1 && length && height ? 'Parts below are for all ' + sets + ' sets' : '';
+    const b = bays(length, with65), note = say(get('length[]'), !ready ? '' : b ? words(b) : length + ' ft: write the parts by hand', !b);
+    if (ready && other && note) {   // a choice, when 5 and 3 ft ledgers are not in stock
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'use65';
+      btn.style.cssText = 'display:block;width:auto;margin:4px 0 0;padding:5px 10px;border:1px solid #2563eb;border-radius:8px;background:#fff;color:#2563eb;font:inherit;font-size:12px;font-weight:600;cursor:pointer';
+      btn.textContent = 'Use ' + words(with65 ? bays(length) : other);
+      btn.addEventListener('click', () => { row.dataset.with65 = with65 ? '' : '1'; fill(row, true); });
+      note.append(btn);
+    }
+    say(get('height[]'), ready && !(height % 5 === 0 || height % 10 === 8) ? height + ' ft: write the parts by hand' : '', true);
+    say(get('breadthscaffolding[]'), ready && !ACROSS[breadth] ? breadth + ' ft: write the parts by hand' : '', true);
+    say(get('quantityscaffolding[]'), ready && sets > 1 ? 'Parts below are for all ' + sets + ' sets' : '');
+    row.ttSize = { ready, length, height, breadth, with65, sets };
+    tell(row);
+  }
+
+  // For the 3D picture (scaff-3d.js): the size, and the chalis typed for all sets
+  const CHALI = { wood: 'Woodernchali[]', steel: 'Steelchali[]' };
+  function tell(row) {
+    const count = n => { const e = row.querySelector('[name="' + n + '"]'); return Math.max(0, Math.floor(e ? e.value : 0) || 0); };
+    row.dispatchEvent(new CustomEvent('ttscaff', { bubbles: true, detail: { ...row.ttSize, wood: count(CHALI.wood), steel: count(CHALI.steel) } }));
   }
 
   document.addEventListener('input', e => {
     const n = e.target.name;
-    if (n !== 'length[]' && n !== 'height[]' && n !== 'quantityscaffolding[]') return;
-    const row = rowOf(e.target);
-    if (row) fill(row, n !== 'quantityscaffolding[]');
+    if (n === CHALI.wood || n === CHALI.steel) { const row = rowOf(e.target); if (row && row.ttSize) tell(row); return; }
+    if (n !== 'length[]' && n !== 'height[]' && n !== 'breadthscaffolding[]' && n !== 'quantityscaffolding[]') return;
+    const row = rowOf(e.target); if (!row) return;
+    if (n === 'length[]') row.dataset.with65 = '';
+    fill(row, n === 'length[]' || n === 'height[]');
   });
   window.ttScaffOneSet = oneSet;
+  window.ttScaffBays = (l, w, raw) => { const b = bays(l, w); return raw || !b ? b : words(b); };
 })();
