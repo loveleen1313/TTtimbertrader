@@ -109,6 +109,7 @@ static class TTPrint
                 }
                 catch (Exception e) { bad = e.Message; }
                 Remove(Path.Combine(Path.Combine(Home, "bills"), m.Groups[1].Value + ".pdf"));
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();      // it runs all day: give the memory of the pages back now
                 NameValueCollection d = new NameValueCollection(); d["job"] = m.Groups[1].Value; d["bad"] = bad;
                 for (int i = 0; i < 3; i++) try { Post(c, "/shopprint/done", d, 15000); break; } catch (WebException) { Thread.Sleep(2000); }
             }
@@ -149,19 +150,21 @@ static class TTPrint
         return pdf;
     }
 
-    // Each page is turned into a sharp picture (300 dots per inch) by Windows and sent to the printer
+    // The shop prints on A5. The bills are made for A4, which has the same shape, so a page is made smaller and nothing is cut off.
+    // Each page is turned into a sharp picture (600 dots per inch, for the small letters) by Windows and sent to the printer.
     static void PrintPdf(string path, string printer, string name)
     {
         // read into memory first: Windows would keep the file itself locked
-        InMemoryRandomAccessStream all = new InMemoryRandomAccessStream();
-        DataWriter w0 = new DataWriter(all.GetOutputStreamAt(0)); w0.WriteBytes(File.ReadAllBytes(path)); Until(w0.StoreAsync());
+        using (InMemoryRandomAccessStream all = new InMemoryRandomAccessStream())
+        {
+        using (DataWriter w0 = new DataWriter(all.GetOutputStreamAt(0))) { w0.WriteBytes(File.ReadAllBytes(path)); Until(w0.StoreAsync()); }
         IAsyncOperation<PdfDocument> l = PdfDocument.LoadFromStreamAsync(all); Until(l);
         PdfDocument pdf = l.GetResults();
         using (PrintDocument d = new PrintDocument())
         {
             d.PrinterSettings.PrinterName = printer; d.DocumentName = name; d.PrintController = new StandardPrintController();   // no window
             if (ToFile != null) { d.PrinterSettings.PrintToFile = true; d.PrinterSettings.PrintFileName = ToFile; }
-            foreach (PaperSize s in d.PrinterSettings.PaperSizes) if (s.Kind == PaperKind.A4) { d.DefaultPageSettings.PaperSize = s; break; }
+            foreach (PaperSize s in d.PrinterSettings.PaperSizes) if (s.Kind == PaperKind.A5) { d.DefaultPageSettings.PaperSize = s; break; }
             d.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0); d.OriginAtMargins = false;
             uint n = 0;
             d.PrintPage += delegate(object o, PrintPageEventArgs e)
@@ -169,14 +172,14 @@ static class TTPrint
                 using (PdfPage page = pdf.GetPage(n))
                 using (InMemoryRandomAccessStream s = new InMemoryRandomAccessStream())
                 {
-                    PdfPageRenderOptions r = new PdfPageRenderOptions(); r.DestinationWidth = (uint)Math.Round(page.Size.Width / 96 * 300);
+                    PdfPageRenderOptions r = new PdfPageRenderOptions(); r.DestinationWidth = (uint)(e.PageBounds.Width * 6);
                     Until(page.RenderToStreamAsync(s, r));
                     byte[] b = new byte[s.Size];
                     using (DataReader d2 = new DataReader(s.GetInputStreamAt(0))) { Until(d2.LoadAsync((uint)b.Length)); d2.ReadBytes(b); }
                     using (Image im = Image.FromStream(new MemoryStream(b)))
                     {
                         e.Graphics.PageUnit = GraphicsUnit.Display;                // hundredths of an inch
-                        float w = (float)(page.Size.Width / 96 * 100), h = (float)(page.Size.Height / 96 * 100);
+                        float k = (float)Math.Min(e.PageBounds.Width / page.Size.Width, e.PageBounds.Height / page.Size.Height), w = (float)page.Size.Width * k, h = (float)page.Size.Height * k;
                         e.Graphics.DrawImage(im, -e.PageSettings.HardMarginX, -e.PageSettings.HardMarginY, w, h);
                     }
                 }
@@ -186,6 +189,7 @@ static class TTPrint
             if (ToFile != null && ToFile.EndsWith(".png")) d.PrintController = look = new PreviewPrintController();
             d.Print();
             if (look != null) { PreviewPageInfo[] seen = look.GetPreviewPageInfo(); for (int i = 0; i < seen.Length; i++) seen[i].Image.Save(ToFile.Replace(".png", "-" + (i + 1) + ".png"), System.Drawing.Imaging.ImageFormat.Png); }
+        }
         }
     }
 
