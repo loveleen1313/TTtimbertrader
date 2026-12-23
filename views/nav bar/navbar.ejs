@@ -585,6 +585,7 @@
               <span class="tooltiptext">Godown stock</span>
             </a>
           </li>
+          <% if (typeof canItemSummary !== 'undefined' && canItemSummary) { %>
           <li class="nav-link">
             <a href="/itemsummary" class="tooltip">
               <i class='bx bx-pie-chart-alt-2 icon'></i>
@@ -592,6 +593,7 @@
               <span class="tooltiptext">Rent per item, on rent now, due back, to collect</span>
             </a>
           </li>
+          <% } %>
           <li class="nav-link">
             <a href="/enquiries" class="tooltip">
               <i class='bx bx-user-x icon'></i>

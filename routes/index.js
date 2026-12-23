@@ -1120,7 +1120,7 @@ router.get('/totalmoneychart/entries', access.only('moneyChart'), async function
 //  Worked out from every receipt each time (see routes/itemCalc.js).
 // ---------------------------------------------------------------------
 require('./itemCalc').warm(8000);   // read all receipts once shortly after start-up
-router.get('/itemsummary', isLoggedIn, async function(req, res, next) {
+router.get('/itemsummary', access.only('itemSummary'), async function(req, res, next) {
   try {
     const IC = require('./itemCalc');
     const { todayStr, startDate, endDate, periodKind, month } = getMoneyDateRange(req.query);

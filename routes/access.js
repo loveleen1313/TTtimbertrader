@@ -3,6 +3,7 @@
 // and the menu links are hidden from them.
 const LISTS = {
   moneyChart: ['Loveleen1313', 'narinderbanga', 'gurpreet'],   // /totalmoneychart (Cash flow)
+  itemSummary: ['Loveleen1313', 'narinderbanga', 'gurpreet'],  // /itemsummary (rent earned, to collect)
   hardware: ['Loveleen1313'],                                   // /hardware: TT Hardware, the new shop (only Loveleen until it is final)
   hardwarePlan: ['Loveleen1313']                                // new hardware work not final yet (/hardware/suggested)
 };
@@ -21,9 +22,10 @@ function only(what) {
   };
 }
 
-// Puts canMoneyChart / canHardware on every page, for the menu.
+// Puts canMoneyChart / canItemSummary / canHardware on every page, for the menu.
 function locals(req, res, next) {
   res.locals.canMoneyChart = can(req, 'moneyChart');
+  res.locals.canItemSummary = can(req, 'itemSummary');
   res.locals.canHardware = can(req, 'hardware');
   res.locals.canHardwarePlan = can(req, 'hardwarePlan');
   next();
