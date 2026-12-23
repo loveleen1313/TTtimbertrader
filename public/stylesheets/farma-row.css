@@ -1,0 +1,37 @@
+/* Farma boxes on New receipt and Add farma: everything of one column on two lines.
+   farma-parts.js puts .farma-tight on each row. #formm-rows is there to win over the older #Wrapper rules of the pages. */
+#formm-rows .farma-tight { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 0; padding: 4px 0; }
+form[action^="/savefarma"] #formm-rows .farma-tight { padding: 4px 14px; }
+#formm-rows .farma-tight > .row { flex: 0 0 auto; width: auto; margin: 0; padding: 0; display: flex; gap: 8px; }
+#formm-rows .farma-tight > .row button { margin: 0; }
+#formm-rows .farma-tight .fnuts { gap: 10px; }
+#formm-rows .farma-tight .fnuts > div { margin: 0 !important; width: 110px; }
+#formm-rows .farma-tight .fnuts .sets-note { white-space: nowrap; }
+#formm-rows .farma-tight > hr { flex: 0 0 100%; margin: 4px 0; }
+#formm-rows .farma-tight #linehorizontal { flex: 0 0 100%; width: 100%; margin: 0; padding: 0; display: grid; gap: 8px 12px; align-items: end; }
+#formm-rows .farma-tight .fmain { grid-template-columns: minmax(170px, 1.5fr) minmax(170px, 1.4fr) repeat(3, minmax(70px, .8fr)) minmax(76px, .7fr) minmax(170px, 1.6fr); }
+#formm-rows .farma-tight .fplates { grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: start; }
+#formm-rows .farma-tight #Wrapper { margin: 0; padding: 0; width: auto; min-width: 0; }
+#formm-rows .farma-tight label { display: block; margin: 0 0 3px; padding: 0; font-size: 13px; line-height: 1.3; white-space: nowrap; }
+#formm-rows .farma-tight #Wrapper br { display: none; }
+#formm-rows .farma-tight input, #formm-rows .farma-tight #Wrapper select { width: 100%; min-width: 0; height: 38px; margin: 0; padding: 6px 10px; }
+#formm-rows .farma-tight #Wrapperrr { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 0; }
+#formm-rows .farma-tight #Wrapperrr input { flex: 1 1 0; width: 0; }
+#formm-rows .farma-tight #Wrapperrr h1 { margin: 0; height: auto; font-size: 17px; line-height: 1; }
+#formm-rows .farma-tight .stock-label { margin: 4px 0 0; white-space: normal; }
+#formm-rows .farma-tight .stock-number { display: block; padding: 2px 4px; border-width: 1px; font-size: 11px; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+#formm-rows .farma-tight .fwall-at { margin: 5px 0 0 !important; } #formm-rows .farma-tight .fwall-at input { height: 30px; }
+/* the plates of one set, the other way, and the 3D button */
+#formm-rows .farma-tight .fbar { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+#formm-rows .farma-tight .fbar:empty { display: none; }
+#formm-rows .farma-tight .fbar > * { margin: 0 !important; }
+
+@media (max-width: 768px) {
+  #formm-rows .farma-tight .fmain { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #formm-rows .farma-tight .fmain > #Wrapper { grid-column: span 2; }
+  #formm-rows .farma-tight .fmain > #Wrapper:nth-child(-n+2) { grid-column: span 6; }
+  #formm-rows .farma-tight .fmain > #Wrapper.fwallbox { grid-column: span 4; }
+  #formm-rows .farma-tight .fplates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #formm-rows .farma-tight input, #formm-rows .farma-tight #Wrapper select { height: 42px; padding: 6px 8px; }
+  #formm-rows .farma-tight .stock-number { font-size: 10px; }
+}

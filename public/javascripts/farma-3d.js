@@ -59,7 +59,7 @@
 
   window.tt3dKinds = window.tt3dKinds || {};
   window.tt3dKinds.farma = {
-    scene, host: 'heightfarma[]', wait: 'Write the two sides of the column.',
+    scene, place: '.fbar', wait: 'Write the two sides of the column.',
     title: s => 'Farma ' + s.side1 + '" × ' + s.side2 + '", ' + s.height + ' ft' + (s.sets > 1 ? ' · ' + s.sets + ' sets' : ''),
     key: (s, sc) => { const n = {}; sc.plates.forEach(p => { n[p.size] = (n[p.size] || 0) + 1; }); return [...Object.keys(n).map(k => [COLOR[k], 'Plate ' + k + '": ' + n[k]]), ['#111827', 'Nut bolt: ' + s.nuts, 'dot'], ...(s.walls ? [['#d9b99b', s.walls > 1 ? 'Walls' : 'Wall', 'chali']] : []), ...(s.sets > 1 ? [[null, s.walls && s.at < s.sets ? 'one set at the wall' : 'for one set']] : [])]; },
   };

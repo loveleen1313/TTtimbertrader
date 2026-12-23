@@ -216,12 +216,12 @@
   }
 
   document.addEventListener('ttscaff', e => {
-    const row = e.target, s = e.detail, host = row.querySelector('[name="' + (s.kind ? window.tt3dKinds[s.kind].host : 'height[]') + '"]');
-    let b = host.parentElement.querySelector('.see3d');
+    const row = e.target, s = e.detail, place = s.kind ? row.querySelector(window.tt3dKinds[s.kind].place) : row.querySelector('[name="height[]"]').parentElement;
+    let b = place.querySelector('.see3d');
     if (s.ready && !b) {
       if (!box) build();
       b = document.createElement('button'); b.type = 'button'; b.className = 'see3d'; b.textContent = 'See in 3D';
-      b.addEventListener('click', () => { from = row; state = row.ttScaff; box.hidden = false; save('tt3d', '1'); show(); }); host.parentElement.append(b);
+      b.addEventListener('click', () => { from = row; state = row.ttScaff; box.hidden = false; save('tt3d', '1'); show(); }); place.append(b);
     }
     if (b) b.hidden = !s.ready, b.style.display = s.ready ? '' : 'none';
     row.ttScaff = s;

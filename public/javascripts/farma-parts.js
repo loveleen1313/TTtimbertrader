@@ -41,12 +41,15 @@
   // Wall choice, beside the height
   function wallBox(row) {
     if (row.querySelector('.fwall')) return;
-    const height = get(row, 'heightfarma[]').parentElement, box = document.createElement('div'); box.id = 'Wrapper';
+    row.querySelectorAll('input').forEach(e => { e.autocomplete = 'off'; });   // only our own list, not what Chrome remembers from before
+    const height = get(row, 'heightfarma[]').parentElement, box = document.createElement('div'); box.id = 'Wrapper'; box.className = 'fwallbox';
     box.innerHTML = '<label>Wall:</label><select class="fwall" aria-label="Wall"><option value="0">No wall (4 sides)</option><option value="1">Wall on 1 side (3 plates)</option><option value="2">Walls on 2 sides (2 plates)</option></select>' +
-      '<span class="fwall-at" style="display:none;margin-top:6px;font-size:12px;font-weight:600">Sets at the wall <input type="number" min="1" step="1" class="fwall-n" aria-label="Sets at the wall" style="width:70px"></span>';
-    height.after(box); for (const e of [height, get(row, 'farmaplate9inch[]').parentElement]) e.parentElement.style.flexWrap = 'wrap';   // room for every box
-    for (const n of ['ratefarma[]', 'totalfarma[]', 'quantityfarma[]']) get(row, n).style.minWidth = '84px';
-    const pair = get(row, 'length1[]').parentElement; pair.parentElement.style.flexBasis = '200px'; pair.style.minWidth = '176px';
+      '<span class="fwall-at" style="display:none;margin-top:6px;font-size:12px;font-weight:600">Sets at the wall <input type="number" autocomplete="off" min="1" step="1" class="fwall-n" aria-label="Sets at the wall" style="width:70px"></span>';
+    height.after(box);
+    // names for the layout (farma-row.css)
+    const main = height.parentElement, plate = get(row, 'farmaplate9inch[]').parentElement.parentElement, bar = document.createElement('div'); bar.className = 'fbar';
+    row.classList.add('farma-tight'); main.classList.add('fmain'); plate.classList.add('fplates'); plate.before(bar);
+    const n = row.querySelector('[name="nutboltfarma"]'); if (n) n.parentElement.parentElement.classList.add('fnuts');
   }
 
   function fill(row, sizeChanged) {
@@ -63,13 +66,18 @@
     }
     const rent = get(row, 'ratefarma[]'); if (rent.value === (rent.dataset.auto || '')) rent.value = rent.dataset.auto = both && RENT[height] ? String(RENT[height]) : '';
     total(row);
-    const sizeBox = get(row, 'length1[]').parentElement, note = say(sizeBox, !both ? '' : way ? words(way, walls) + (count > 1 ? ' for one set' : '') : 'Write the plates by hand', !way);
-    if (note && list.length > 1) {
+    // the line between the boxes and the plates
+    const bar = row.querySelector('.fbar'); let note = bar.querySelector('.sets-note'); bar.querySelectorAll('.use-other').forEach(b => b.remove());
+    if (!note && both) { note = document.createElement('small'); note.className = 'sets-note'; bar.prepend(note); }
+    if (note) {
+      note.style.cssText = 'font-size:13px;font-weight:600;color:' + (way ? '#067647' : '#b54708') + (both ? '' : ';display:none');
+      note.textContent = way ? words(way, walls) + (count > 1 ? ' for one set. Plates below are for all ' + count + ' sets' : '') : 'Write the plates by hand';
+    }
+    if (list.length > 1) {
       const btn = document.createElement('button'), other = list[1 - pick]; btn.type = 'button'; btn.className = 'use-other';
       btn.style.cssText = 'display:block;width:auto;margin:4px 0 0;padding:5px 10px;border:1px solid #2563eb;border-radius:8px;background:#fff;color:#2563eb;font:inherit;font-size:12px;font-weight:600;cursor:pointer';
-      btn.textContent = 'Use ' + words(other, walls); btn.addEventListener('click', () => { row.dataset.way = 1 - pick; fill(row, true); }); note.append(btn);
+      btn.textContent = 'Use ' + words(other, walls); btn.addEventListener('click', () => { row.dataset.way = 1 - pick; fill(row, true); }); note.after(btn);
     }
-    say(get(row, 'quantityfarma[]'), way && sets > 1 ? 'Plates below are for all ' + sets + ' sets' : '');
     // for the 3D picture (farma-3d.js)
     row.dispatchEvent(new CustomEvent('ttscaff', { bubbles: true, detail: { kind: 'farma', ready: both, side1: s1, side2: s2, height, way, walls, sets: count, at, nuts: NUTS[height] || 0 } }));
   }
