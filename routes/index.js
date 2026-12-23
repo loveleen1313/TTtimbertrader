@@ -5,7 +5,7 @@ router.use(require('./loginGate'));                // every page needs a login (
 router.use(require('./currentUser').middleware);   // lets new money entries record who made them
 router.use(require('./daybookLogger'));
 const access = require('./access');
-router.use(access.locals);   // canMoneyChart for the menu (lists in routes/access.js)
+router.use(access.locals);   // canMoneyChart / canHardware for the menu (lists in routes/access.js)
 // Labour: workers, attendance, salary, payments (all behind login)
 router.use(require('./labourRoutes'));
 router.use(require('./cashRoutes'));    // /cash: cash with each person at the counter
@@ -16,6 +16,7 @@ router.use(require('./contractorRoutes'));  // /contractors: people of the build
 router.use(require('./buyListRoutes'));     // /tobuy: material to buy, noted when remembered
 router.use(require('./itemNameRoutes'));    // /itemnames: other names of an item count as that item everywhere
 router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: our own costs on a job (subcontractor…), not billed
+router.use(require('./hardwareRoutes'));    // /hardware: TT Hardware shop (private: see routes/access.js)
 router.use(require('./callRoutes'));        // /calls: whom to call today and why, what they said, when to call again
 router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)
 router.use(require('./peopleSearch'));      // /people: the search box in the top bar

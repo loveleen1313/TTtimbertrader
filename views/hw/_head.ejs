@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<%# The hardware shop has its own look: its own top bar, colours and sign-in page. Nothing of the
+    timber business (menu, tasks, alerts, search) is loaded here, because other people will work on it. %>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d3b33">
+  <title><%= title %> | <%= brand %></title>
+  <link rel="icon" type="image/svg+xml" href="/images/hw-icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="/stylesheets/eq-page.css">
+  <link rel="stylesheet" href="/stylesheets/hw.css">
+</head>
+<%
+  const tabs = [
+    ['home', '/hardware', 'fa-house', 'Home'],
+    ['bills', '/hardware/bills', 'fa-file-invoice', 'Bills'],
+    ['items', '/hardware/items', 'fa-boxes-stacked', 'Items & stock'],
+    ['purchases', '/hardware/purchases', 'fa-truck-ramp-box', 'Purchases'],
+    ['money', '/hardware/money', 'fa-indian-rupee-sign', 'Money & profit']
+  ];
+  const more = [['shop', '/hardware/shop', 'fa-store', 'Shop details']];
+  if (typeof canHardwarePlan !== 'undefined' && canHardwarePlan) more.push(['prices', '/hardware/prices', 'fa-tags', 'Shop prices'], ['suggested', '/hardware/suggested', 'fa-lightbulb', 'Suggested items']);
+  const here = id => (tab === id ? 'class="on" aria-current="page"' : '');
+%>
+<body class="hwx">
+<header class="hwx-top">
+  <a class="hwx-brand" href="/hardware"><img src="/images/hw-icon.svg" alt="" width="36" height="36"><b><%= brand %></b></a>
+  <nav class="hwx-nav" aria-label="Shop pages">
+    <% tabs.forEach(function (t) { %><a href="<%= t[1] %>" <%- here(t[0]) %>><%= t[3] %></a><% }) %>
+  </nav>
+  <a class="hwx-ct<%= tab === 'contractors' ? ' on' : '' %>" href="/hardware/contractors" title="Contractors: numbers, rates and who is good"><i class="fa-solid fa-helmet-safety" aria-hidden="true"></i><span>Contractors</span></a>
+  <a class="hwx-new<%= tab === 'billnew' ? ' on' : '' %>" href="/hardware/bill/new"><i class="fa-solid fa-plus" aria-hidden="true"></i>New bill</a>
+  <details class="hwx-more">
+    <summary aria-label="More"><i class="fa-solid fa-bars" aria-hidden="true"></i></summary>
+    <div>
+      <a class="sm" href="/hardware/money" <%- here('money') %>><i class="fa-solid fa-indian-rupee-sign"></i>Money &amp; profit</a>
+      <% more.forEach(function (t) { %><a href="<%= t[1] %>" <%- here(t[0]) %>><i class="fa-solid <%= t[2] %>"></i><%= t[3] %></a><% }) %>
+      <hr>
+      <% if (typeof canHardwarePlan !== 'undefined' && canHardwarePlan) { %><a href="/ttdashboard"><i class="fa-solid fa-arrow-right-arrow-left"></i>Go to the other business</a><% } %>
+      <a href="/hardware/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i>Log out</a>
+    </div>
+  </details>
+</header>
+<nav class="hwx-tabbar" aria-label="Shop pages">
+  <a href="/hardware" <%- tab === 'home' ? 'class="on" aria-current="page"' : '' %>><i class="fa-solid fa-house"></i>Home</a>
+  <a href="/hardware/bills" <%- tab === 'bills' ? 'class="on" aria-current="page"' : '' %>><i class="fa-solid fa-file-invoice"></i>Bills</a>
+  <a href="/hardware/bill/new" class="new<%= tab === 'billnew' ? ' on' : '' %>"><i class="fa-solid fa-plus"></i>New bill</a>
+  <a href="/hardware/items" <%- tab === 'items' ? 'class="on" aria-current="page"' : '' %>><i class="fa-solid fa-boxes-stacked"></i>Items</a>
+  <a href="/hardware/purchases" <%- tab === 'purchases' ? 'class="on" aria-current="page"' : '' %>><i class="fa-solid fa-truck-ramp-box"></i>Buying</a>
+</nav>
+<main class="hwx-main">
+<div class="eq hw" id="eq">
+  <header class="eq-head">
+    <div>
+      <h1><%= heading %></h1>
+      <% if (typeof sub !== 'undefined' && sub) { %><p class="sub"><%= sub %></p><% } %>
+    </div>
+  </header>
+  <% if (msg) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation"></i><%= msg %></div><% } %>

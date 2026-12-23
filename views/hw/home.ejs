@@ -1,0 +1,84 @@
+<%- include('_head', { title: 'Home', tab: 'home', heading: 'Today at the shop', sub: 'Today\'s sales, money in hand, best sellers, what we owe suppliers and what to reorder.' }) %>
+
+  <div class="big-actions">
+    <a class="btn btn-primary" href="/hardware/bill/new"><i class="fa-solid fa-plus"></i>New bill</a>
+    <a class="btn" href="/hardware/purchases#new"><i class="fa-solid fa-truck-ramp-box"></i>Record a purchase</a>
+    <a class="btn" href="/hardware/money#add"><i class="fa-solid fa-receipt"></i>Add an expense</a>
+  </div>
+
+  <% if (!setup.shop || !setup.items || !setup.purchase) { %>
+  <section class="card" style="margin-top:16px">
+    <div class="card-head"><h2><i class="fa-solid fa-flag-checkered"></i>Getting the shop ready</h2><span class="hint">Do these once</span></div>
+    <div class="steps">
+      <a href="/hardware/shop" class="<%= setup.shop ? 'done' : '' %>"><i class="fa-solid <%= setup.shop ? 'fa-circle-check' : 'fa-circle' %>"></i><span>Write the shop address, phone and GSTIN (they print on every bill)</span></a>
+      <a href="/hardware/items" class="<%= setup.items ? 'done' : '' %>"><i class="fa-solid <%= setup.items ? 'fa-circle-check' : 'fa-circle' %>"></i><span>Add the items you will sell, with buying and selling price</span></a>
+      <a href="/hardware/purchases#new" class="<%= setup.purchase ? 'done' : '' %>"><i class="fa-solid <%= setup.purchase ? 'fa-circle-check' : 'fa-circle' %>"></i><span>Record the first stock bought from a supplier (stock goes up by itself)</span></a>
+    </div>
+  </section>
+  <% } %>
+
+  <div class="grid">
+    <section class="card stat s3">
+      <div class="lb"><i class="fa-solid fa-sun"></i>Sold today</div>
+      <div class="val num"><%= rs(today.total) %></div>
+      <small><%= today.bills %> bill<%= today.bills === 1 ? '' : 's' %> · earned about <%= rs(today.profit) %></small>
+    </section>
+    <section class="card stat s3">
+      <div class="lb"><i class="fa-solid fa-calendar"></i>Sold in <%= monthLabel %></div>
+      <div class="val num"><%= rs(month.total) %></div>
+      <small><%= month.bills %> bill<%= month.bills === 1 ? '' : 's' %> · <a href="/hardware/money" style="color:var(--accent)">profit <%= rs(month.net) %> after expenses</a></small>
+    </section>
+    <section class="card stat s3">
+      <div class="lb"><i class="fa-solid fa-wallet"></i>Money in hand</div>
+      <div class="val num <%= cash.total < 0 ? 'neg' : '' %>"><%= rs(cash.total) %></div>
+      <div class="split"><span>Cash <b class="num"><%= rs(cash.cash) %></b></span><span>UPI <b class="num"><%= rs(cash.upi) %></b></span><span>Bank <b class="num"><%= rs(cash.bank) %></b></span></div>
+    </section>
+    <section class="card stat s3">
+      <div class="lb"><i class="fa-solid fa-boxes-stacked"></i>Stock value</div>
+      <div class="val num"><%= rs(stockValue) %></div>
+      <small>at buying price · <a href="/hardware/items" style="color:var(--accent)"><%= itemCount %> items</a></small>
+    </section>
+
+    <section class="card s6">
+      <div class="card-head"><h2><i class="fa-solid fa-ranking-star"></i>Best sellers in <%= monthLabel %></h2><span class="hint">by money taken</span></div>
+      <% if (!top.length) { %><div class="empty"><i class="fa-solid fa-chart-simple"></i>No sales yet this month.</div><% } else { %>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Item</th><th class="r">Sold</th><th class="r">Money</th><th class="r">Earned</th></tr></thead><tbody>
+        <% top.forEach(function (t) { %>
+          <tr><td><b><%= t.name %></b></td><td class="r num"><%= qn(t.qty) %> <span class="muted"><%= t.unit %></span></td><td class="r num"><%= rs(t.amount) %></td><td class="r num <%= t.earned < 0 ? 'neg' : '' %>"><%= rs(t.earned) %></td></tr>
+        <% }) %>
+      </tbody></table></div>
+      <% } %>
+    </section>
+    <section class="card s6">
+      <div class="card-head"><h2><i class="fa-solid fa-truck"></i>We owe suppliers</h2><b class="num"><%= rs(supTotal) %></b></div>
+      <% if (!sups.length) { %><div class="empty"><i class="fa-regular fa-face-smile"></i>Nothing owed to suppliers.</div><% } else { %>
+      <div class="kv">
+        <% sups.slice(0, 8).forEach(function (s) { %><div><span><b><%= s.name %></b><% if (s.phone) { %> <span class="muted"><%= s.phone %></span><% } %></span><b class="neg"><%= rs(s.due) %></b></div><% }) %>
+      </div>
+      <a class="btn btn-sm" href="/hardware/purchases#suppliers" style="margin-top:8px">Pay a supplier</a>
+      <% } %>
+    </section>
+
+    <section class="card s6">
+      <div class="card-head"><h2><i class="fa-solid fa-triangle-exclamation"></i>Running low</h2><span class="hint">stock at or below the alert level</span></div>
+      <% if (!low.length) { %><div class="empty"><i class="fa-solid fa-check"></i>Nothing is running low.</div><% } else { %>
+      <div class="kv"><% low.forEach(function (i) { %><div><span><%= i.name %></span><b class="<%= i.stock <= 0 ? 'neg' : '' %>"><%= qn(i.stock) %> <%= i.unit %><small class="muted"> / alert at <%= qn(i.lowAt) %></small></b></div><% }) %></div>
+      <% } %>
+      <% if (noPrice.length) { %>
+        <p class="muted" style="margin:12px 0 0;font-size:12.5px"><i class="fa-solid fa-tag"></i> No selling price yet: <%= noPrice.slice(0, 8).map(function (i) { return i.name; }).join(', ') %><%= noPrice.length > 8 ? '…' : '' %>. <a href="/hardware/items" style="color:var(--accent)">Set prices</a></p>
+      <% } %>
+    </section>
+    <section class="card s6">
+      <div class="card-head"><h2><i class="fa-solid fa-clock-rotate-left"></i>Latest bills</h2><a class="hint" href="/hardware/bills" style="color:var(--accent)">All bills</a></div>
+      <% if (!recent.length) { %><div class="empty"><i class="fa-solid fa-file-invoice"></i>No bills yet.</div><% } else { %>
+      <div class="tbl-wrap"><table class="tbl"><tbody>
+        <% recent.forEach(function (b) { %>
+          <tr class="<%= b.cancelled ? 'cxl' : '' %>"><td><a class="lnk" href="/hardware/bill/<%= b.id %>"><%= b.no %></a><br><small class="muted"><%= b.at %></small></td><td><%= b.customer %></td>
+            <td class="r num"><b><%= rs(b.total) %></b><br><% if (b.cancelled) { %><span class="tag cxl">Cancelled</span><% } else { %><span class="tag paid"><%= b.mode || 'Paid' %></span><% } %></td></tr>
+        <% }) %>
+      </tbody></table></div>
+      <% } %>
+    </section>
+  </div>
+
+<%- include('_foot') %>

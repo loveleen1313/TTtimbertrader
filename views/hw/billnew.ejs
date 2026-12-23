@@ -1,0 +1,154 @@
+<%- include('_head', { title: 'New bill', tab: 'billnew', heading: 'New bill', sub: 'Type an item and its rate fills in. Rates include GST. Stock goes down when you save.' }) %>
+
+  <form method="post" action="/hardware/bills" id="billForm" autocomplete="off">
+    <section class="card">
+      <div class="fgrid">
+        <label class="f">Customer <small>(optional)</small><input class="field" name="customer" id="cust" list="hwCust" maxlength="80" placeholder="Walk-in customer" data-no-item-map></label>
+        <label class="f">Phone<input class="field" name="phone" id="phone" maxlength="20" inputmode="tel"></label>
+        <label class="f">Bill date<input class="field" type="datetime-local" name="at" value="<%= now %>" required></label>
+        <div class="f" style="display:flex;flex-direction:column;justify-content:flex-end">
+          <label class="switch"><input type="checkbox" name="gstBill" value="1" id="gstBill">GST bill (tax shown on the bill)</label>
+        </div>
+        <label class="f w2" id="gstinWrap" hidden>Customer GSTIN <small>(if they have one)</small><input class="field" name="custGstin" id="custGstin" maxlength="20" style="text-transform:uppercase"></label>
+      </div>
+      <datalist id="hwCust"><% customers.forEach(function (c) { %><option value="<%= c.name %>"><% }) %></datalist>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <div class="card-head"><h2><i class="fa-solid fa-list"></i>Items</h2><a class="hint" href="/hardware/items" style="color:var(--accent)">Item list</a></div>
+      <div class="line head" aria-hidden="true"><span>Item</span><span>Qty</span><span>Rate ₹</span><span style="text-align:right">Amount</span><span></span></div>
+      <div class="lines" id="lines"></div>
+      <button class="btn btn-sm add-item" type="button" id="addLine"><i class="fa-solid fa-plus"></i>Add line</button>
+      <datalist id="hwItems"><% items.forEach(function (i) { %><option value="<%= i.name %>"><%= i.rate ? '₹' + i.rate + ' · ' : '' %><%= i.stock %> <%= i.unit %> in stock</option><% }) %></datalist>
+      <% if (!items.length) { %><p class="form-err" style="margin-top:10px">There are no items yet. <a href="/hardware/items" style="text-decoration:underline">Add items</a> or <a href="/hardware/purchases#new" style="text-decoration:underline">record a purchase</a> first.</p><% } %>
+
+      <div class="tot" style="margin-top:18px">
+        <div><span>Items total</span><b class="num" id="gross">₹0</b></div>
+        <div><label for="disc">Discount ₹</label><input class="field" id="disc" name="discount" inputmode="decimal" placeholder="0"></div>
+        <div class="muted" id="roundRow" hidden><span>Round off</span><span class="num" id="round"></span></div>
+        <div class="big"><span>Total</span><span class="num" id="total">₹0</span></div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <div class="fgrid">
+        <div class="f w2"><span style="font-size:12px;font-weight:500;color:var(--ink-2)">Paid in full by <small>(no udhaar)</small></span>
+          <div class="radios" role="radiogroup" aria-label="Paid by">
+            <% [['cash','fa-money-bill','Cash'],['upi','fa-mobile-screen','UPI'],['bank','fa-building-columns','Bank']].forEach(function (m, k) { %>
+              <label><input type="radio" name="mode" value="<%= m[0] %>" <%= k === 0 ? 'checked' : '' %>><span><i class="fa-solid <%= m[1] %>"></i><%= m[2] %></span></label>
+            <% }) %>
+          </div>
+        </div>
+        <div class="f w2" style="justify-content:flex-end"><span style="font-size:12px;color:var(--ink-2)">Take from the customer</span><b class="num" id="take" style="font-size:22px">₹0</b></div>
+        <label class="f w4">Note <small>(optional)</small><input class="field" name="note" maxlength="300"></label>
+      </div>
+      <div class="form-foot">
+        <span class="hint" id="hint">Enter moves to the next box. Save opens the bill to print or share.</span>
+        <span class="form-err" id="err" role="alert"></span>
+        <button class="btn btn-primary" type="submit" style="height:42px;padding:0 22px"><i class="fa-solid fa-floppy-disk"></i>Save bill</button>
+      </div>
+    </section>
+  </form>
+
+  <template id="lineTpl">
+    <div class="line">
+      <input class="field it" name="itemName" list="hwItems" placeholder="Item" aria-label="Item" maxlength="100" data-no-item-map>
+      <input class="field qt" name="qty" inputmode="decimal" placeholder="Qty" aria-label="Quantity">
+      <input class="field rt" name="rate" inputmode="decimal" placeholder="Rate" aria-label="Rate">
+      <span class="amt">₹0</span>
+      <button class="icon-btn rm" type="button" aria-label="Remove line"><i class="fa-solid fa-xmark"></i></button>
+      <div class="info"></div>
+    </div>
+  </template>
+
+<script>
+(function () {
+  var ITEMS = <%- JSON.stringify(items).replace(/</g, '\\u003c') %>;
+  var CUST = <%- JSON.stringify(customers).replace(/</g, '\\u003c') %>;
+  var key = function (s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  var byKey = {}; ITEMS.forEach(function (i) { byKey[key(i.name)] = i; });
+  var fmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
+  var rs = function (n) { return (n < 0 ? '−₹' : '₹') + fmt.format(Math.abs(n)); };
+  var n = function (v) { var x = parseFloat(String(v).replace(/[,\s₹]/g, '')); return isFinite(x) ? x : 0; };
+  var lines = document.getElementById('lines'), tpl = document.getElementById('lineTpl');
+
+  function addLine(focus) {
+    var row = tpl.content.firstElementChild.cloneNode(true);
+    lines.appendChild(row);
+    if (focus) row.querySelector('.it').focus();
+    return row;
+  }
+  function info(row) {
+    var it = byKey[key(row.querySelector('.it').value)], box = row.querySelector('.info'), name = row.querySelector('.it').value.trim();
+    box.className = 'info';
+    if (!name) { box.textContent = ''; return; }
+    if (!it) { box.textContent = 'Not in the item list'; box.className = 'info bad'; return; }
+    var q = n(row.querySelector('.qt').value);
+    box.textContent = it.stock + ' ' + it.unit + ' in stock · GST ' + it.gst + '%' + (it.buy ? ' · bought at ₹' + fmt.format(it.buy) : '');
+    if (q > it.stock) { box.textContent += ' · only ' + it.stock + ' in stock'; box.className = 'info bad'; }
+  }
+  function total() {
+    var gross = 0;
+    lines.querySelectorAll('.line').forEach(function (r) {
+      var a = Math.round(n(r.querySelector('.qt').value) * n(r.querySelector('.rt').value) * 100) / 100;
+      r.querySelector('.amt').textContent = rs(a); gross += a;
+    });
+    var disc = Math.min(n(document.getElementById('disc').value), gross);
+    var exact = gross - disc, t = Math.round(exact), ro = Math.round((t - exact) * 100) / 100;
+    document.getElementById('gross').textContent = rs(gross);
+    document.getElementById('total').textContent = rs(t);
+    document.getElementById('roundRow').hidden = !ro;
+    document.getElementById('round').textContent = (ro > 0 ? '+' : '') + fmt.format(ro);
+    document.getElementById('take').textContent = rs(t);
+    return t;
+  }
+  lines.addEventListener('input', function (e) {
+    var row = e.target.closest('.line');
+    if (e.target.classList.contains('it')) {
+      var it = byKey[key(e.target.value)];
+      if (it) {
+        e.target.value = it.name;
+        if (it.rate && !row.querySelector('.rt').dataset.typed) row.querySelector('.rt').value = it.rate;
+        if (!row.querySelector('.qt').value) row.querySelector('.qt').value = 1;
+      }
+    }
+    if (e.target.classList.contains('rt')) e.target.dataset.typed = '1';
+    info(row); total();
+    var last = lines.lastElementChild;
+    if (last && last.querySelector('.it').value.trim()) addLine(false);
+  });
+  lines.addEventListener('click', function (e) {
+    var b = e.target.closest('.rm'); if (!b) return;
+    if (lines.children.length > 1) b.closest('.line').remove(); else b.closest('.line').querySelectorAll('input').forEach(function (i) { i.value = ''; });
+    total();
+  });
+  document.getElementById('addLine').addEventListener('click', function () { addLine(true); });
+  document.getElementById('disc').addEventListener('input', total);
+  document.getElementById('gstBill').addEventListener('change', function () { document.getElementById('gstinWrap').hidden = !this.checked; });
+  document.getElementById('cust').addEventListener('change', function () {
+    var c = CUST.find(function (x) { return x.name.toLowerCase() === this.value.trim().toLowerCase(); }, this);
+    if (c) { if (!document.getElementById('phone').value) document.getElementById('phone').value = c.phone; if (c.gstin) document.getElementById('custGstin').value = c.gstin; }
+  });
+  // Enter = next box, not "save"
+  document.getElementById('billForm').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.type === 'submit') return;
+    e.preventDefault();
+    var f = Array.prototype.filter.call(this.querySelectorAll('input:not([type=hidden]):not([type=radio]):not([type=checkbox]), button[type=submit]'), function (x) { return !x.closest('[hidden]') && x.offsetParent !== null; });
+    var i = f.indexOf(e.target); if (i >= 0 && f[i + 1]) f[i + 1].focus();
+  });
+  document.getElementById('billForm').addEventListener('submit', function (e) {
+    var err = '', any = false;
+    lines.querySelectorAll('.line').forEach(function (r) {
+      var nm = r.querySelector('.it').value.trim(); if (!nm) return; any = true;
+      if (!byKey[key(nm)]) err = err || '"' + nm + '" is not in the item list.';
+      else if (!(n(r.querySelector('.qt').value) > 0)) err = err || nm + ': write how many.';
+    });
+    if (!any) err = 'Add at least one item.';
+    total();
+    document.getElementById('err').textContent = err;
+    if (err) e.preventDefault(); else this.querySelector('button[type=submit]').disabled = true;
+  });
+  addLine(false); total();
+})();
+</script>
+<%- include('_foot') %>

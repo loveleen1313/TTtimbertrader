@@ -636,6 +636,15 @@
             </a>
           </li>
           <% } %>
+          <% if (typeof canHardware !== 'undefined' && canHardware) { %>
+          <li class="nav-link">
+            <a href="/hardware" class="tooltip" data-also="/hardware/">
+              <i class='bx bx-wrench icon'></i>
+              <span class="text nav-text">TT Hardware</span>
+              <span class="tooltiptext">TT Hardware shop: bills, stock, purchases, money (only you see this)</span>
+            </a>
+          </li>
+          <% } %>
           <li class="nav-link">
             <a href="/cash" class="tooltip">
               <i class='bx bx-wallet icon'></i>
@@ -1051,7 +1060,7 @@ document.addEventListener('focusin', function (e) {
         if (!el.hasAttribute('data-item-name') && !/^(item|itemname|itemoutname)(\[\])?$/i.test(el.name || '')) return false;
         const f = el.form, act = f ? (f.getAttribute('action') || '') : '';
         if (el.closest('.hw')) return false;   // TT Hardware has its own item list
-        return !/^\/(ttproduct|edit\/|itemnames)/i.test(act);
+        return !/^\/(ttproduct|edit\/|itemnames|hardware)/i.test(act);
     };
     const keyOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     function fix(el) {

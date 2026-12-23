@@ -2,7 +2,9 @@
 // Everyone else gets the normal "Not Found" page, as if the page did not exist,
 // and the menu links are hidden from them.
 const LISTS = {
-  moneyChart: ['Loveleen1313', 'narinderbanga', 'gurpreet']   // /totalmoneychart (Cash flow)
+  moneyChart: ['Loveleen1313', 'narinderbanga', 'gurpreet'],   // /totalmoneychart (Cash flow)
+  hardware: ['Loveleen1313'],                                   // /hardware: TT Hardware, the new shop (only Loveleen until it is final)
+  hardwarePlan: ['Loveleen1313']                                // new hardware work not final yet (/hardware/suggested)
 };
 
 function can(req, what) {
@@ -14,14 +16,16 @@ function can(req, what) {
 // Route guard: logged out -> login page; logged in but not on the list -> Not Found.
 function only(what) {
   return (req, res, next) => {
-    if (!(req.isAuthenticated && req.isAuthenticated())) return res.redirect('/login');
+    if (!(req.isAuthenticated && req.isAuthenticated())) return res.redirect(what.startsWith('hardware') ? '/hardware/login' : '/login');
     return can(req, what) ? next() : next('route');
   };
 }
 
-// Puts canMoneyChart on every page, for the menu.
+// Puts canMoneyChart / canHardware on every page, for the menu.
 function locals(req, res, next) {
   res.locals.canMoneyChart = can(req, 'moneyChart');
+  res.locals.canHardware = can(req, 'hardware');
+  res.locals.canHardwarePlan = can(req, 'hardwarePlan');
   next();
 }
 

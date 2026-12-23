@@ -1,0 +1,14 @@
+<%- include('_head', { title: 'Shop details', tab: 'shop', heading: 'Shop details', sub: 'The name shows at the top of every page. All of it prints on every bill.' }) %>
+  <% if (ok) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>Saved.</div><% } %>
+  <section class="card" style="max-width:760px">
+    <form method="post" action="/hardware/shop" class="fgrid">
+      <label class="f w2">Shop name<input class="field" name="name" required maxlength="80" value="<%= shop.name || '' %>"></label>
+      <label class="f w2">Line under the name<input class="field" name="tagline" maxlength="120" value="<%= shop.tagline || '' %>" placeholder="Paint, plumbing, electrical and tools"></label>
+      <label class="f w4">Address<textarea class="field" name="address" rows="2" maxlength="300"><%= shop.address || '' %></textarea></label>
+      <label class="f w2">Phone<input class="field" name="phone" maxlength="60" value="<%= shop.phone || '' %>" inputmode="tel"></label>
+      <label class="f w2">GSTIN <small>(leave empty if not registered yet)</small><input class="field" name="gstin" maxlength="20" value="<%= shop.gstin || '' %>" style="text-transform:uppercase"></label>
+      <label class="f w4">Note at the bottom of the bill<input class="field" name="billFooter" maxlength="300" value="<%= shop.billFooter || '' %>"></label>
+      <div class="w4"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i>Save</button></div>
+    </form>
+  </section>
+<%- include('_foot') %>

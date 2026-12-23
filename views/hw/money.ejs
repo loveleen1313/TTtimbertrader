@@ -1,0 +1,98 @@
+<%- include('_head', { title: 'Money & profit', tab: 'money', heading: 'Money & profit', sub: 'The shop\'s own money. Bills and supplier payments come in by themselves; add shop expenses and money you put in or take out here.' }) %>
+<%
+  const okText = { '1': 'Saved.', deleted: 'Entry deleted.' };
+  const kindLabels = { expense: ['fa-receipt', 'Shop expense'], owner_in: ['fa-arrow-down', 'Owner put money in'], owner_out: ['fa-arrow-up', 'Owner took money out'], other_in: ['fa-plus', 'Other money in'] };
+%>
+  <% if (ok && okText[ok]) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i><%= okText[ok] %></div><% } %>
+
+  <div class="eq-filters">
+    <span class="month-nav">
+      <a class="btn btn-sm" href="/hardware/money?month=<%= m.prev %>" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></a>
+      <b><%= m.label %></b>
+      <% if (!m.isCurrent) { %><a class="btn btn-sm" href="/hardware/money?month=<%= m.next %>" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></a><% } %>
+    </span>
+    <span class="period">Money in hand is for all time; the rest is for <%= m.label %>.</span>
+  </div>
+
+  <div class="grid">
+    <section class="card stat s4">
+      <div class="lb"><i class="fa-solid fa-wallet"></i>Money in hand now</div>
+      <div class="val num <%= cash.total < 0 ? 'neg' : '' %>"><%= rs(cash.total) %></div>
+      <div class="split"><span>Cash <b class="num"><%= rs(cash.cash) %></b></span><span>UPI <b class="num"><%= rs(cash.upi) %></b></span><span>Bank <b class="num"><%= rs(cash.bank) %></b></span></div>
+    </section>
+    <section class="card stat s4">
+      <div class="lb"><i class="fa-solid fa-arrow-trend-up"></i>Profit in <%= m.label %></div>
+      <div class="val num <%= sum.net < 0 ? 'neg' : 'pos' %>"><%= rs(sum.net) %></div>
+      <small>earned on goods <%= rs(sum.profit) %> − expenses <%= rs(sum.expenses) %></small>
+    </section>
+    <section class="card stat s4">
+      <div class="lb"><i class="fa-solid fa-right-left"></i>Money in / out in <%= m.label %></div>
+      <div class="val num"><span class="pos">+<%= rs(inSum) %></span></div>
+      <small class="neg">−<%= rs(outSum) %> out</small>
+    </section>
+
+    <section class="card s5">
+      <div class="card-head"><h2><i class="fa-solid fa-calculator"></i>How the profit is worked out</h2><span class="hint"><%= m.label %></span></div>
+      <div class="kv">
+        <div><span>Sold (<%= sum.bills %> bill<%= sum.bills === 1 ? '' : 's' %>)</span><b><%= rs(sum.total) %></b></div>
+        <div><span>− GST in GST bills (goes to the government)</span><b><%= rs(sum.gst) %></b></div>
+        <div><span>− What those goods cost us</span><b><%= rs(sum.cost) %></b></div>
+        <div><span><b>Earned on goods</b></span><b><%= rs(sum.profit) %></b></div>
+        <% Object.keys(expByType).forEach(function (k) { %><div><span>− <%= k %></span><b><%= rs(expByType[k]) %></b></div><% }) %>
+        <div><span><b>Profit</b></span><b class="<%= sum.net < 0 ? 'neg' : 'pos' %>"><%= rs(sum.net) %></b></div>
+      </div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Cost uses the item's buying price at the time of the bill.</p>
+    </section>
+
+    <section class="card s7" id="add">
+      <div class="card-head"><h2><i class="fa-solid fa-plus"></i>Add money in / out</h2></div>
+      <form method="post" action="/hardware/money" class="fgrid" style="grid-template-columns:repeat(3,minmax(0,1fr))" autocomplete="off">
+        <div class="radios" role="radiogroup" aria-label="What is it" style="grid-column:1/-1">
+          <% Object.keys(kindLabels).forEach(function (k, i) { %><label><input type="radio" name="kind" value="<%= k %>" <%= i === 0 ? 'checked' : '' %>><span><i class="fa-solid <%= kindLabels[k][0] %>"></i><%= kindLabels[k][1] %></span></label><% }) %>
+        </div>
+        <label class="f" id="expType">Expense for<select class="field" name="expenseType"><% EXPENSE_TYPES.forEach(function (t) { %><option><%= t %></option><% }) %></select></label>
+        <label class="f">Amount ₹<input class="field" name="amount" inputmode="decimal" required></label>
+        <label class="f">Paid / got by<select class="field" name="mode"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank">Bank</option></select></label>
+        <label class="f">Date<input class="field" type="date" name="at" value="<%= today %>"></label>
+        <label class="f" style="grid-column:span 2">Note<input class="field" name="note" maxlength="200"></label>
+        <div style="grid-column:1/-1;display:flex;justify-content:flex-end"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i>Save</button></div>
+      </form>
+    </section>
+
+    <section class="card s12">
+      <div class="card-head"><h2><i class="fa-solid fa-chart-column"></i>Last 6 months</h2></div>
+      <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>Month</th><th class="r">Bills</th><th class="r">Sold</th><th class="r">Earned on goods</th><th class="r">Expenses</th><th class="r">Profit</th></tr></thead>
+        <tbody><% months.forEach(function (x) { %>
+          <tr><td><a class="lnk" href="/hardware/money?month=<%= x.key %>"><%= x.label %></a></td><td class="r num"><%= x.bills %></td><td class="r num"><%= rs(x.total) %></td><td class="r num"><%= rs(x.profit) %></td><td class="r num"><%= rs(x.expenses) %></td><td class="r num"><b class="<%= x.net < 0 ? 'neg' : '' %>"><%= rs(x.net) %></b></td></tr>
+        <% }) %></tbody>
+      </table></div>
+    </section>
+
+    <section class="card s12">
+      <div class="card-head"><h2><i class="fa-solid fa-list"></i>Every entry in <%= m.label %></h2><span class="hint"><%= entries.length %> entries</span></div>
+      <% if (!entries.length) { %><div class="empty"><i class="fa-solid fa-indian-rupee-sign"></i>No money in or out in <%= m.label %>.</div><% } else { %>
+      <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>When</th><th>What</th><th>Note</th><th>How</th><th class="r">Amount</th><th></th></tr></thead>
+        <tbody><% entries.forEach(function (e) { %>
+          <tr>
+            <td><%= e.when %></td>
+            <td><%= MONEY_KINDS[e.kind].label %><%= e.expenseType ? ' · ' + e.expenseType : '' %></td>
+            <td><% if (e.sale) { %><a class="lnk" href="/hardware/bill/<%= e.sale %>"><%= e.note %></a><% } else { %><%= e.note || '' %><% } %></td>
+            <td><%= MODES[e.mode] %></td>
+            <td class="r num"><b class="<%= e.dir === 'in' ? 'pos' : 'neg' %>"><%= e.dir === 'in' ? '+' : '−' %><%= rs(e.amount) %></b></td>
+            <td class="r"><% if (e.manual) { %><form method="post" action="/hardware/money/<%= e.id %>/delete" style="margin:0" data-confirm="Delete this entry of <%= rs(e.amount) %>?"><button class="btn btn-sm btn-bad" type="submit" aria-label="Delete entry"><i class="fa-solid fa-trash"></i></button></form><% } %></td>
+          </tr>
+        <% }) %></tbody>
+      </table></div>
+      <% } %>
+    </section>
+  </div>
+<script>
+  (function () {
+    var t = document.getElementById('expType');
+    function sync() { t.hidden = document.querySelector('input[name=kind]:checked').value !== 'expense'; }
+    document.querySelectorAll('input[name=kind]').forEach(function (r) { r.addEventListener('change', sync); }); sync();
+  })();
+</script>
+<%- include('_foot') %>

@@ -1,0 +1,42 @@
+<%- include('_head', { title: 'Bills', tab: 'bills', heading: 'Bills', sub: 'All bills made in the month. Every bill is paid in full (no udhaar). Open a bill to print, send on WhatsApp or cancel it.' }) %>
+
+  <div class="eq-filters">
+    <span class="month-nav">
+      <a class="btn btn-sm" href="/hardware/bills?month=<%= m.prev %>" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></a>
+      <b><%= m.label %></b>
+      <% if (!m.isCurrent) { %><a class="btn btn-sm" href="/hardware/bills?month=<%= m.next %>" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></a><% } %>
+    </span>
+    <form method="get" action="/hardware/bills">
+      <input type="hidden" name="month" value="<%= m.key %>">
+      <input class="field" type="search" name="q" value="<%= q %>" placeholder="Customer, phone, item, bill no">
+      <button class="btn btn-sm" type="submit"><i class="fa-solid fa-magnifying-glass"></i>Search</button>
+    </form>
+  </div>
+
+  <div class="grid">
+    <section class="card stat s4"><div class="lb"><i class="fa-solid fa-file-invoice"></i>Bills</div><div class="val num"><%= sum.n %></div><small><%= m.label %><%= q ? ' · matching "' + q + '"' : '' %></small></section>
+    <section class="card stat s4"><div class="lb"><i class="fa-solid fa-indian-rupee-sign"></i>Sold</div><div class="val num"><%= rs(sum.total) %></div>
+      <div class="split"><span>Cash <b class="num"><%= rs(sum.byMode.cash) %></b></span><span>UPI <b class="num"><%= rs(sum.byMode.upi) %></b></span><span>Bank <b class="num"><%= rs(sum.byMode.bank) %></b></span></div></section>
+    <section class="card stat s4"><div class="lb"><i class="fa-solid fa-arrow-trend-up"></i>Earned on goods</div><div class="val num"><%= rs(sum.profit) %></div><small>selling price − buying price, GST taken out on GST bills</small></section>
+
+    <section class="card s12">
+      <% if (!rows.length) { %><div class="empty"><i class="fa-solid fa-file-invoice"></i><%= q ? 'No bills match "' + q + '".' : 'No bills in ' + m.label + '.' %> <a href="/hardware/bill/new" style="color:var(--accent)">Make a bill</a></div><% } else { %>
+      <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>Bill</th><th>Customer</th><th>Items</th><th>Paid by</th><th class="r">Total</th><th class="r"></th></tr></thead>
+        <tbody>
+        <% rows.forEach(function (r) { %>
+          <tr class="<%= r.cancelled ? 'cxl' : '' %>">
+            <td><a class="lnk" href="/hardware/bill/<%= r.id %>"><%= r.no %></a><% if (r.gstBill) { %> <span class="tag hwt">GST</span><% } %><br><small class="muted"><%= r.at %></small></td>
+            <td><%= r.customer || 'Walk-in customer' %><% if (r.phone) { %><br><small class="muted"><%= r.phone %></small><% } %></td>
+            <td style="max-width:340px"><small><%= r.first %></small></td>
+            <td><%= MODES[r.mode] || 'Cash' %></td>
+            <td class="r num"><b><%= rs(r.total) %></b></td>
+            <td class="r"><% if (r.cancelled) { %><span class="tag cxl">Cancelled</span><% } else { %><span class="tag paid">Paid</span><% } %></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table></div>
+      <% } %>
+    </section>
+  </div>
+<%- include('_foot') %>

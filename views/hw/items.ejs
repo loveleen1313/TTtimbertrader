@@ -1,0 +1,90 @@
+<%- include('_head', { title: 'Items & stock', tab: 'items', heading: 'Items & stock', sub: 'Everything the shop sells. Selling price is what the customer pays (GST included). Stock goes down with each bill and up with each purchase.' }) %>
+<%
+  const okText = { added: 'Item added.', '1': 'Saved.', hidden: 'This item is on old bills, so it was hidden instead of deleted. Tick "Show hidden items" to see it.', deleted: 'Item deleted.' };
+  function unitOpts(sel) { return UNITS.map(function (u) { return '<option' + (u === sel ? ' selected' : '') + '>' + u + '</option>'; }).join(''); }
+  function gstOpts(sel) { return GST_RATES.map(function (g) { return '<option value="' + g + '"' + (g === sel ? ' selected' : '') + '>' + g + '%</option>'; }).join(''); }
+%>
+  <% if (ok && okText[ok]) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i><%= okText[ok] %></div><% } %>
+
+  <section class="card">
+    <div class="card-head"><h2><i class="fa-solid fa-plus"></i>Add an item</h2><span class="hint">Items bought on a purchase are added by themselves</span></div>
+    <form method="post" action="/hardware/items" class="fgrid" autocomplete="off">
+      <label class="f w2">Item name<input class="field" name="name" required maxlength="100" placeholder="e.g. Fevicol SH 1 kg"></label>
+      <label class="f">Category<input class="field" name="category" list="hwCats" maxlength="60" placeholder="e.g. Adhesives"></label>
+      <label class="f">Unit<select class="field" name="unit"><%- unitOpts('pcs') %></select></label>
+      <label class="f">Buying price ₹<input class="field" name="buyPrice" inputmode="decimal" placeholder="0"></label>
+      <label class="f">Selling price ₹ <small>(GST incl.)</small><input class="field" name="sellPrice" inputmode="decimal" placeholder="0"></label>
+      <label class="f">GST<select class="field" name="gstRate"><%- gstOpts(18) %></select></label>
+      <label class="f">HSN code <small>(for GST bills)</small><input class="field" name="hsn" maxlength="12"></label>
+      <label class="f">Stock now<input class="field" name="stock" inputmode="decimal" placeholder="0"></label>
+      <label class="f">Warn when stock is at<input class="field" name="lowAt" inputmode="decimal" placeholder="e.g. 5"></label>
+      <div class="w2" style="display:flex;align-items:end"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-plus"></i>Add item</button></div>
+    </form>
+    <datalist id="hwCats"><% cats.forEach(function (c) { %><option value="<%= c %>"><% }) %></datalist>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <div class="card-head"><h2><i class="fa-solid fa-boxes-stacked"></i><%= items.length %> items</h2><span class="hint">Stock value <b class="num"><%= rs(value) %></b> at buying price</span></div>
+    <div class="list-tools">
+      <input class="field" type="search" id="q" placeholder="Search items…" aria-label="Search items">
+      <select class="field" id="cat" style="width:180px" aria-label="Category"><option value="">All categories</option><% cats.forEach(function (c) { %><option><%= c %></option><% }) %></select>
+      <label class="switch"><input type="checkbox" id="lowOnly">Only running low</label>
+      <a class="btn btn-sm" href="/hardware/items<%= showOld ? '' : '?all=1' %>"><%= showOld ? 'Hide hidden items' : 'Show hidden items' + (inactive ? ' (' + inactive + ')' : '') %></a>
+    </div>
+    <% if (!items.length) { %><div class="empty"><i class="fa-solid fa-box-open"></i>No items yet. Add the first one above.</div><% } else { %>
+    <div class="tbl-wrap"><table class="tbl" id="itemTbl">
+      <thead><tr><th>Item</th><th class="r">Stock</th><th class="r">Buy</th><th class="r">Sell</th><th class="r">GST</th><th class="r">Margin</th><th class="r">Value</th><th></th></tr></thead>
+      <tbody>
+      <% items.forEach(function (i) { %>
+        <tr data-name="<%= (i.name + ' ' + (i.category || '') + ' ' + (i.hsn || '')).toLowerCase() %>" data-cat="<%= i.category || '' %>" data-low="<%= i.low ? 1 : 0 %>" class="<%= i.active ? '' : 'cxl' %>">
+          <td><b><%= i.name %></b><br><small class="muted"><%= i.category || 'No category' %><%= i.hsn ? ' · HSN ' + i.hsn : '' %><%= i.active ? '' : ' · hidden' %></small></td>
+          <td class="r num"><b class="<%= i.stock <= 0 ? 'neg' : '' %>"><%= qn(i.stock) %></b> <span class="muted"><%= i.unit %></span><% if (i.low) { %><br><span class="tag due">Low</span><% } %></td>
+          <td class="r num"><%= i.buyPrice ? rs(i.buyPrice) : '–' %></td>
+          <td class="r num"><%= i.sellPrice ? rs(i.sellPrice) : '' %><% if (!i.sellPrice) { %><span class="tag due">Set price</span><% } %></td>
+          <td class="r num"><%= i.gstRate %>%</td>
+          <td class="r num <%= i.margin !== null && i.margin < 0 ? 'neg' : '' %>"><%= i.margin === null ? '–' : i.margin + '%' %></td>
+          <td class="r num"><%= rs(Math.max(0, i.stock) * (i.buyPrice || 0)) %></td>
+          <td class="r" style="white-space:nowrap">
+            <button class="btn btn-sm" type="button" data-open="editDlg" data-action="/hardware/items/<%= i.id %>"
+              data-fill="<%= JSON.stringify({ name: i.name, category: i.category || '', unit: i.unit, buyPrice: i.buyPrice || '', sellPrice: i.sellPrice || '', gstRate: i.gstRate, hsn: i.hsn || '', lowAt: i.lowAt || '', stock: i.stock, active: i.active ? '1' : '0', title: i.name }) %>"><i class="fa-solid fa-pen"></i>Edit</button>
+            <form method="post" action="/hardware/items/<%= i.id %>/delete" style="display:inline" data-confirm="Delete <%= i.name %>? (If it is on old bills it will only be hidden.)"><button class="btn btn-sm btn-bad" type="submit" aria-label="Delete <%= i.name %>"><i class="fa-solid fa-trash"></i></button></form>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+    <% } %>
+  </section>
+
+  <dialog class="eq-dlg" id="editDlg" style="width:min(720px,calc(100vw - 24px))">
+    <div class="card">
+      <div class="card-head"><h2><i class="fa-solid fa-pen"></i>Edit <span data-text="title"></span></h2><button class="icon-btn" type="button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+      <form method="post" class="fgrid" autocomplete="off">
+        <label class="f w2">Item name<input class="field" name="name" required maxlength="100"></label>
+        <label class="f">Category<input class="field" name="category" list="hwCats" maxlength="60"></label>
+        <label class="f">Unit<select class="field" name="unit"><%- unitOpts('') %></select></label>
+        <label class="f">Buying price ₹<input class="field" name="buyPrice" inputmode="decimal"></label>
+        <label class="f">Selling price ₹ <small>(GST incl.)</small><input class="field" name="sellPrice" inputmode="decimal"></label>
+        <label class="f">GST<select class="field" name="gstRate"><%- gstOpts(-1) %></select></label>
+        <label class="f">HSN code<input class="field" name="hsn" maxlength="12"></label>
+        <label class="f">Stock <small>(change only after counting)</small><input class="field" name="stock" inputmode="decimal"></label>
+        <label class="f">Warn when stock is at<input class="field" name="lowAt" inputmode="decimal"></label>
+        <label class="f">Show in lists<select class="field" name="active"><option value="1">Yes</option><option value="0">No, hide it</option></select></label>
+        <div class="w4" style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i>Save</button></div>
+      </form>
+    </div>
+  </dialog>
+
+<script>
+  (function () {
+    var q = document.getElementById('q'), cat = document.getElementById('cat'), low = document.getElementById('lowOnly');
+    function run() {
+      var t = q.value.trim().toLowerCase(), c = cat.value, l = low.checked;
+      document.querySelectorAll('#itemTbl tbody tr').forEach(function (r) {
+        r.hidden = (t && r.dataset.name.indexOf(t) < 0) || (c && r.dataset.cat !== c) || (l && r.dataset.low !== '1');
+      });
+    }
+    [q, cat, low].forEach(function (el) { el && el.addEventListener('input', run); });
+  })();
+</script>
+<%- include('_foot') %>

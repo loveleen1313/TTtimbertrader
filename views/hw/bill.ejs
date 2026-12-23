@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= no %><%= s.customer ? ' · ' + s.customer : '' %> | <%= shop.name || 'TT Hardware' %></title>
+<link rel="icon" type="image/svg+xml" href="/images/hw-icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<%
+  function words(n) {
+    n = Math.round(n);
+    if (n === 0) return 'Zero';
+    var a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+    var t = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+    function two(x) { return x < 20 ? a[x] : t[Math.floor(x / 10)] + (x % 10 ? ' ' + a[x % 10] : ''); }
+    function three(x) { return (x >= 100 ? a[Math.floor(x / 100)] + ' Hundred' + (x % 100 ? ' ' : '') : '') + (x % 100 ? two(x % 100) : ''); }
+    var out = [], cr = Math.floor(n / 10000000), lk = Math.floor(n / 100000) % 100, th = Math.floor(n / 1000) % 100, rest = n % 1000;
+    if (cr) out.push(three(cr) + ' Crore'); if (lk) out.push(two(lk) + ' Lakh'); if (th) out.push(two(th) + ' Thousand'); if (rest) out.push(three(rest));
+    return out.join(' ');
+  }
+  const phone10 = String(s.phone || '').replace(/\D/g, '').slice(-10);
+  const shareText = (shop.name || 'TT Hardware') + '\nBill ' + no + ' · ' + fmtDay(s.at) + '\n' +
+    m.lines.map(function (l) { return l.name + ' × ' + qn(l.qty) + ' = ' + rs(l.amount); }).join('\n') +
+    (m.discount ? '\nDiscount −' + rs(m.discount) : '') + '\nTotal ' + rs(m.total) +
+    '\nPaid by ' + (MODES[s.mode] || 'Cash') + '\nThank you!';
+  const okText = { new: 'Bill saved. Stock has gone down.', cancelled: 'Bill cancelled. Items went back into stock and the money is shown as given back.' };
+%>
+<style>
+  :root { --ink: #111827; --ink-2: #4b5563; --ink-3: #9ca3af; --line: #e5e7eb; --hw: #0d5c4d; --good: #067647; --bad: #b42318; --warn: #93370d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f4f6; color: var(--ink); font: 14px/1.45 Hind, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .bar { max-width: 820px; margin: 16px auto 0; padding: 0 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bar .sp { flex: 1; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn:hover { background: #f9fafb; }
+  .btn.primary { background: var(--hw); border-color: var(--hw); color: #fff; }
+  .btn.wa { background: #128c4a; border-color: #128c4a; color: #fff; }
+  .btn.bad { color: var(--bad); }
+  .alert { max-width: 796px; margin: 12px auto 0; padding: 10px 14px; border-radius: 10px; font-weight: 500; }
+  .alert.ok { background: #e7f6ee; color: var(--good); } .alert.bad { background: #fdeceb; color: var(--bad); }
+  .paper { max-width: 796px; margin: 12px auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 28px 32px; position: relative; }
+  .head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
+  .head h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
+  .head .tag { color: var(--ink-2); font-size: 12.5px; }
+  .head .addr { margin-top: 6px; font-size: 12.5px; color: var(--ink-2); white-space: pre-line; }
+  .head .doc { text-align: right; }
+  .head .doc b { display: block; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--hw); }
+  .head .doc .no { font-size: 20px; font-weight: 700; margin-top: 2px; }
+  .to { display: flex; justify-content: space-between; gap: 16px; margin: 14px 0; font-size: 13px; }
+  .to small { display: block; color: var(--ink-3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); border-bottom: 1px solid var(--ink); padding: 6px; }
+  td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .r { text-align: right; } .num { font-variant-numeric: tabular-nums; }
+  .sum { display: flex; justify-content: space-between; gap: 24px; margin-top: 12px; align-items: flex-start; }
+  .sum .words { font-size: 12.5px; color: var(--ink-2); max-width: 380px; }
+  .sum table { width: 300px; }
+  .sum td { border: 0; padding: 3px 6px; }
+  .sum tr.total td { border-top: 2px solid var(--ink); font-size: 18px; font-weight: 700; padding-top: 7px; }
+  .gst { margin-top: 12px; }
+  .gst th, .gst td { font-size: 11.5px; padding: 4px 6px; }
+  .foot { margin-top: 22px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; font-size: 12px; color: var(--ink-2); }
+  .foot .sign { text-align: center; min-width: 180px; border-top: 1px solid var(--ink-3); padding-top: 4px; }
+  .stamp { position: absolute; top: 120px; right: 40px; transform: rotate(-12deg); border: 3px solid; border-radius: 8px; padding: 4px 12px; font-size: 22px; font-weight: 800; letter-spacing: .1em; opacity: .75; }
+  .stamp.paid { color: var(--good); } .stamp.cxl { color: var(--bad); }
+  .panel { max-width: 796px; margin: 0 auto 24px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
+  .panel h2 { margin: 0 0 10px; font-size: 15px; }
+  .panel form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  .panel label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+  .field { height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); font: inherit; font-size: 13px; }
+  .pays { font-size: 13px; margin: 0 0 12px; padding: 0; list-style: none; }
+  .pays li { padding: 4px 0; border-bottom: 1px dashed var(--line); display: flex; justify-content: space-between; gap: 12px; }
+  @media (max-width: 640px) {
+    .paper { padding: 18px 14px; border-radius: 0; border-left: 0; border-right: 0; }
+    .head { flex-direction: column; } .head .doc { text-align: left; }
+    .sum { flex-direction: column; } .sum table { width: 100%; }
+    .stamp { top: 16px; right: 14px; font-size: 16px; }
+    .hide-sm { display: none; }
+  }
+  @media print {
+    body { background: #fff; }
+    .bar, .alert, .panel { display: none !important; }
+    .paper { border: 0; margin: 0; padding: 0; max-width: none; }
+    @page { size: A4; margin: 12mm; }
+  }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <a class="btn" href="/hardware/bills"><i class="fa-solid fa-arrow-left"></i>Bills</a>
+    <a class="btn" href="/hardware/bill/new"><i class="fa-solid fa-plus"></i>New bill</a>
+    <span class="sp"></span>
+    <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/<%= phone10.length === 10 ? '91' + phone10 : '' %>?text=<%= encodeURIComponent(shareText) %>"><i class="fa-brands fa-whatsapp"></i>WhatsApp</a>
+    <button class="btn primary" type="button" onclick="window.print()"><i class="fa-solid fa-print"></i>Print</button>
+  </div>
+  <% if (msg) { %><div class="alert bad" role="alert"><%= msg %></div><% } %>
+  <% if (ok && okText[ok]) { %><div class="alert ok" role="status"><%= okText[ok] %></div><% } %>
+
+  <div class="paper">
+    <% if (s.cancelled) { %><div class="stamp cxl">CANCELLED</div><% } else { %><div class="stamp paid">PAID</div><% } %>
+    <div class="head">
+      <div>
+        <h1><%= shop.name || 'TT Hardware' %></h1>
+        <% if (shop.tagline) { %><div class="tag"><%= shop.tagline %></div><% } %>
+        <div class="addr"><%= shop.address || '' %><%= shop.phone ? '\nPhone: ' + shop.phone : '' %><%= shop.gstin ? '\nGSTIN: ' + shop.gstin : '' %></div>
+      </div>
+      <div class="doc">
+        <b><%= s.gstBill ? 'Tax invoice' : 'Bill / Cash memo' %></b>
+        <div class="no"><%= no %></div>
+        <div><%= fmtWhen(s.at) %></div>
+      </div>
+    </div>
+    <div class="to">
+      <div><small>Bill to</small><b><%= s.customer || 'Walk-in customer' %></b><%= s.phone ? ' · ' + s.phone : '' %><% if (s.custGstin) { %><br>GSTIN: <%= s.custGstin %><% } %></div>
+      <div style="text-align:right"><small>Payment</small>Paid in full · <%= MODES[s.mode] || 'Cash' %></div>
+    </div>
+
+    <table>
+      <thead><tr><th>#</th><th>Item</th><% if (s.gstBill) { %><th class="hide-sm">HSN</th><% } %><th class="r">Qty</th><th class="r">Rate</th><% if (s.gstBill) { %><th class="r hide-sm">GST</th><% } %><th class="r">Amount</th></tr></thead>
+      <tbody>
+        <% m.lines.forEach(function (l, i) { %>
+          <tr><td><%= i + 1 %></td><td><%= l.name %></td><% if (s.gstBill) { %><td class="hide-sm"><%= l.hsn || '' %></td><% } %>
+            <td class="r num"><%= qn(l.qty) %> <%= l.unit || '' %></td><td class="r num"><%= rs(l.rate) %></td><% if (s.gstBill) { %><td class="r hide-sm"><%= l.gstRate %>%</td><% } %><td class="r num"><%= rs(l.amount) %></td></tr>
+        <% }) %>
+      </tbody>
+    </table>
+
+    <div class="sum">
+      <div class="words"><b>Rupees <%= words(m.total) %> only</b><% if (s.gstBill) { %><br>Rates include GST.<% } %><% if (s.note) { %><br>Note: <%= s.note %><% } %></div>
+      <table>
+        <tr><td>Items total</td><td class="r num"><%= rs(m.gross) %></td></tr>
+        <% if (m.discount) { %><tr><td>Discount</td><td class="r num">−<%= rs(m.discount) %></td></tr><% } %>
+        <% if (m.roundOff) { %><tr><td>Round off</td><td class="r num"><%= m.roundOff > 0 ? '+' : '' %><%= qn(m.roundOff) %></td></tr><% } %>
+        <tr class="total"><td>Total</td><td class="r num"><%= rs(m.total) %></td></tr>
+      </table>
+    </div>
+
+    <% if (s.gstBill && m.gstRates.length) { %>
+    <table class="gst">
+      <thead><tr><th>GST rate</th><th class="r">Taxable value</th><th class="r">CGST</th><th class="r">SGST</th><th class="r">Total tax</th></tr></thead>
+      <tbody>
+        <% m.gstRates.forEach(function (g) { %>
+          <tr><td><%= g.rate %>%</td><td class="r num"><%= rs(g.taxable) %></td><td class="r num"><%= rs(g.gst / 2) %></td><td class="r num"><%= rs(g.gst / 2) %></td><td class="r num"><%= rs(g.gst) %></td></tr>
+        <% }) %>
+        <tr><td><b>Total</b></td><td class="r num"><b><%= rs(m.taxable) %></b></td><td class="r num"><%= rs(m.gst / 2) %></td><td class="r num"><%= rs(m.gst / 2) %></td><td class="r num"><b><%= rs(m.gst) %></b></td></tr>
+      </tbody>
+    </table>
+    <% } %>
+
+    <div class="foot">
+      <div><%= shop.billFooter || '' %></div>
+      <div class="sign">For <%= shop.name || 'TT Hardware' %></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Money for this bill</h2>
+    <% if (!pays.length) { %><p style="margin:0 0 12px;color:var(--ink-2);font-size:13px">Nothing received yet.</p><% } else { %>
+      <ul class="pays"><% pays.forEach(function (p) { %><li><span><%= fmtWhen(p.at) %> · <%= MONEY_KINDS[p.kind].label %> · <%= MODES[p.mode] %></span><b class="num" style="color:<%= p.dir === 'in' ? 'var(--good)' : 'var(--bad)' %>"><%= p.dir === 'in' ? '+' : '−' %><%= rs(p.amount) %></b></li><% }) %></ul>
+    <% } %>
+    <% if (!s.cancelled) { %>
+      <form method="post" action="/hardware/bill/<%= s._id %>/cancel" style="margin-top:14px" onsubmit="return confirm('Cancel bill <%= no %>? Items go back into stock and <%= rs(s.total) %> is shown as given back to the customer.')">
+        <button class="btn bad" type="submit"><i class="fa-solid fa-ban"></i>Cancel this bill</button>
+      </form>
+    <% } %>
+  </div>
+</body>
+</html>

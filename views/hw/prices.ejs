@@ -1,0 +1,172 @@
+<%- include('_head', { title: 'Shop prices', tab: 'prices', heading: 'Shop prices', sub: 'Write what each shop told you. The cheapest shop comes first. This does not buy anything or change your stock.' }) %>
+<%
+  const L = last || {};
+  function unitOpts(sel) { return UNITS.map(function (u) { return '<option' + (u === sel ? ' selected' : '') + '>' + u + '</option>'; }).join(''); }
+%>
+  <% if (last) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i><span>Saved: <b><%= last.item %></b> at <b><%= last.shop %></b>, <%= rs(last.price) %> per <%= last.unit %><%= last.gst ? ' + ' + last.gst + '% GST' : '' %>. Write the next item.</span></div><% } %>
+  <% if (ok === 'deleted') { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>Price deleted.</div><% } %>
+
+  <section class="card">
+    <form method="post" action="/hardware/prices" class="pr-form" id="prForm" autocomplete="off">
+      <label class="f pr-w">Shop<input class="field" name="shop" list="prShops" required maxlength="80" value="<%= L.shop || '' %>" placeholder="Shop or supplier name"></label>
+      <label class="f">Shop phone<input class="field" name="phone" inputmode="tel" maxlength="15" value="<%= L.phone || '' %>" placeholder="Optional"></label>
+      <label class="f pr-w">Item<input class="field" name="item" list="prItems" required maxlength="100" placeholder="e.g. Metal Cutting Disc 4 inch"></label>
+      <label class="f">Price ₹<input class="field" name="price" inputmode="decimal" required maxlength="12"></label>
+      <label class="f">For one<select class="field" name="unit"><%- unitOpts('pcs') %></select></label>
+      <label class="f">GST<select class="field" name="extra"><option value="0">Included in price</option><option value="1" <%= L.gst ? 'selected' : '' %>>Extra, on top</option></select></label>
+      <label class="f" id="prGst">GST %<select class="field" name="gst"><% GST_RATES.filter(function (g) { return g; }).forEach(function (g) { %><option value="<%= g %>" <%= g === (L.gst || 18) ? 'selected' : '' %>><%= g %>%</option><% }) %></select></label>
+      <label class="f pr-w">Note<input class="field" name="note" maxlength="160" placeholder="Brand, quality, smallest quantity… (optional)"></label>
+      <div class="pr-w pr-pick">
+        <label class="btn"><i class="fa-solid fa-camera"></i><span id="prPickText">Add photo</span><input type="file" accept="image/*" id="prPhoto"></label>
+        <img id="prSee" alt="The photo you chose" hidden><button type="button" class="btn btn-sm" id="prNo" hidden>Remove</button>
+      </div>
+      <button class="btn btn-primary">Save price</button>
+      <p class="pr-err" id="prErr" role="alert" hidden></p>
+    </form>
+    <datalist id="prShops"><% shops.forEach(function (s) { %><option value="<%= s.name %>"><% }) %></datalist>
+    <datalist id="prItems"><% names.forEach(function (i) { %><option value="<%= i.name %>"><% }) %></datalist>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <div class="card-head"><h2><%= list.length %> <%= list.length === 1 ? 'item' : 'items' %></h2></div>
+    <% if (!list.length) { %><div class="empty"><i class="fa-solid fa-tags"></i>No prices yet. Write the first one above.</div><% } else { %>
+    <div class="list-tools"><input class="field" type="search" id="q" placeholder="Search item or shop…" aria-label="Search item or shop"></div>
+    <% list.forEach(function (g) { %>
+    <article class="pr-item" data-q="<%= (g.item + ' ' + g.shops.map(function (s) { return s.shop; }).join(' ')).toLowerCase() %>">
+      <% if (g.photo) { %><button type="button" class="pr-ph" data-item="<%= g.item %>" aria-label="See the photo of <%= g.item %>"><img src="<%= g.photo %>" alt="" loading="lazy" width="84" height="84"></button>
+      <% } else { %><button type="button" class="pr-ph none" data-item="<%= g.item %>" aria-label="Add a photo of <%= g.item %>"><i class="fa-solid fa-camera"></i>Add photo</button><% } %>
+      <div class="pr-in">
+      <h3><%= g.item %></h3>
+      <% g.shops.forEach(function (s, i) { %>
+      <div class="pr-row<%= i === 0 && g.shops.length > 1 ? ' best' : '' %>">
+        <div><b><%= s.shop %></b><% if (s.phone) { %> <a href="tel:<%= s.phone %>"><%= s.phone %></a><% } %><small><%= [s.day, s.note].filter(Boolean).join(' · ') %><% if (s.before.length) { %> · before: <%= s.before.slice(0, 3).map(function (b) { return rs(b.full) + ' (' + b.day + ')'; }).join(', ') %><% } %></small></div>
+        <div class="num pr-p"><b><%= rs(s.full) %></b> per <%= g.unit %><small><%= s.gst ? rs(s.price) + ' + ' + s.gst + '% GST' : 'GST included' %></small></div>
+        <span><% if (i === 0 && g.shops.length > 1) { %><span class="tag won">Cheapest</span><% } else if (i) { %><span class="muted num">+<%= rs(s.full - g.shops[0].full) %></span><% } %></span>
+        <form method="post" action="/hardware/prices/<%= s.id %>/delete" data-confirm="Delete the price of <%= g.item %> at <%= s.shop %>?"><button class="btn btn-sm" aria-label="Delete the price of <%= g.item %> at <%= s.shop %>"><i class="fa-solid fa-trash"></i></button></form>
+      </div>
+      <% }) %>
+      </div>
+    </article>
+    <% }) %>
+    <div class="empty" id="none" hidden>Nothing found.</div>
+    <% } %>
+  </section>
+
+  <input type="file" accept="image/*" id="prOne" hidden>
+  <dialog class="pr-big" id="prBig" aria-labelledby="prBigName">
+    <h2 id="prBigName"></h2><img alt="">
+    <p class="pr-err" role="alert" hidden></p>
+    <div><button type="button" class="btn" data-do="change">Change photo</button><button type="button" class="btn" data-do="delete">Delete photo</button><button type="button" class="btn btn-primary" data-do="close">Close</button></div>
+  </dialog>
+
+<style>
+  .pr-pick { display: flex; align-items: center; gap: 10px; min-height: 42px; } .pr-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; } .pr-pick label { position: relative; cursor: pointer; } .pr-pick label:focus-within { outline: 2px solid var(--hw); outline-offset: 2px; }
+  .pr-pick img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
+  .pr-err { grid-column: 1 / -1; margin: 0; color: #b42318; font-weight: 500; }
+  .pr-ph { flex: none; width: 84px; height: 84px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+  .pr-ph img { display: block; width: 100%; height: 100%; object-fit: cover; } .pr-ph.none { border-style: dashed; } .pr-ph.none i { display: block; margin-bottom: 4px; font-size: 18px; } .pr-ph:focus-visible { outline: 2px solid var(--hw); outline-offset: 2px; } .pr-ph[aria-busy=true] { opacity: .5; }
+  .eq.hw .pr-ph.none { font-size: 12px; line-height: 1.25; }
+  .pr-in { flex: 1; min-width: 0; }
+  .pr-big { width: min(640px, calc(100vw - 28px)); padding: 18px; border: 0; border-radius: 10px; color: var(--ink); } .pr-big::backdrop { background: #0d3b33b3; }
+  .pr-big h2 { margin: 0 0 12px; font-size: 18px; } .pr-big img { display: block; width: 100%; max-height: 62vh; object-fit: contain; background: var(--surface-2); border-radius: 6px; } .pr-big div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .pr-big .btn-primary { margin-left: auto; }
+  .pr-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: end; }
+  .pr-form .f { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--ink-2); min-width: 0; }
+  .pr-form .pr-w { grid-column: span 2; } .pr-form .field { height: 42px; font-size: 15px; } .pr-form .btn { height: 42px; }
+  .pr-item { display: flex; gap: 14px; padding: 16px 0; border-top: 1px solid var(--border); }
+  .pr-item[hidden] { display: none; }
+  .pr-item h3 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
+  .pr-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px 90px auto; gap: 4px 14px; align-items: center; padding: 8px 10px; border-radius: 8px; }
+  .pr-row.best { background: var(--good-soft); }
+  .pr-row small { display: block; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; } .pr-row a { color: var(--accent); }
+  .pr-row form { margin: 0; } .pr-p { text-align: right; }
+  @media (max-width: 640px) { .pr-form { grid-template-columns: 1fr 1fr; } .pr-form .btn { grid-column: 1 / -1; height: 48px; font-size: 16px; } .pr-form .field { height: 46px; font-size: 16px; }
+    .pr-row { grid-template-columns: minmax(0, 1fr) auto; padding: 10px; } .pr-p { text-align: right; }
+    .pr-item { gap: 10px; } .pr-ph { width: 64px; height: 64px; font-size: 12px; } .pr-row { margin: 0 -4px; } }
+</style>
+<script type="application/json" id="prData"><%- JSON.stringify({ units: Object.fromEntries(names.map(function (i) { return [i.name.toLowerCase(), i.unit]; })), phones: Object.fromEntries(shops.map(function (s) { return [s.name.toLowerCase(), s.phone]; })), saved: !!last }).replace(/</g, '\\u003c') %></script>
+<script>
+  (function () {
+    var f = document.getElementById('prForm'), itemBox = f.querySelector('[name=item]'), d = JSON.parse(document.getElementById('prData').textContent), q = document.getElementById('q');
+    function gst() { document.getElementById('prGst').hidden = f.extra.value !== '1'; }
+    f.extra.addEventListener('change', gst); gst();
+    itemBox.addEventListener('input', function () { var u = d.units[itemBox.value.trim().toLowerCase()]; if (u) f.unit.value = u; });
+    f.shop.addEventListener('input', function () { var p = d.phones[f.shop.value.trim().toLowerCase()]; if (p) f.phone.value = p; });
+    if (d.saved) { itemBox.focus(); history.replaceState(null, '', '/hardware/prices'); }
+
+    // ---- photos: made small here (800 px), so they are quick to send and open ----
+    var url = function (item) { return '/hardware/prices/photo?item=' + encodeURIComponent(item); };
+    function small(file) {
+      return new Promise(function (ok, no) {
+        var u = URL.createObjectURL(file), im = new Image(), bad = function () { URL.revokeObjectURL(u); no(new Error('This photo could not be opened. Please choose a JPG photo.')); };
+        im.onerror = bad;
+        im.onload = function () {
+          var k = Math.min(1, 800 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'), x = c.getContext('2d');
+          if (!im.naturalWidth) return bad();
+          c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+          x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+          c.toBlob(function (b) { if (b) ok(b); else bad(); }, 'image/jpeg', 0.75);
+        };
+        im.src = u;
+      });
+    }
+    function send(path, body) {
+      return fetch(path, { method: 'POST', headers: body ? { 'Content-Type': 'image/jpeg' } : {}, body: body }).catch(function () { throw new Error('No internet. The photo was not saved.'); }).then(function (r) {
+        if (r.ok && !r.redirected) return;
+        return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || 'The photo was not saved. Please try again.'); });
+      });
+    }
+    function say(box, e) { box.textContent = e ? e.message : ''; box.hidden = !e; }
+
+    // in the form: the photo goes first, then the price
+    var pick = document.getElementById('prPhoto'), see = document.getElementById('prSee'), noBtn = document.getElementById('prNo'), err = document.getElementById('prErr'), chosen = null, busy = false;
+    function show(b) { if (see.src) URL.revokeObjectURL(see.src); chosen = b; see.hidden = noBtn.hidden = !b; if (b) see.src = URL.createObjectURL(b); else { see.removeAttribute('src'); pick.value = ''; } document.getElementById('prPickText').textContent = b ? 'Change photo' : 'Add photo'; }
+    pick.addEventListener('change', function () { if (!pick.files[0]) return; say(err); small(pick.files[0]).then(show, function (e) { show(null); say(err, e); }); });
+    noBtn.addEventListener('click', function () { show(null); });
+    f.addEventListener('submit', function (e) {
+      if (!chosen) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (busy) return;
+      busy = true; say(err);
+      send(url(itemBox.value), chosen).then(function () { f.submit(); }, function (x) { busy = false; say(err, x); });
+    });
+
+    // in the list: add, see, change or delete the photo of one item
+    var one = document.getElementById('prOne'), big = document.getElementById('prBig'), bigErr = big.querySelector('.pr-err'), at = null;
+    function redraw(b) {   // b: the new photo, or null when deleted
+      at.className = 'pr-ph' + (b ? '' : ' none'); at.setAttribute('aria-label', (b ? 'See the photo of ' : 'Add a photo of ') + at.dataset.item);
+      document.querySelectorAll('.pr-ph').forEach(function (x) { if (x !== at && x.dataset.item.toLowerCase() === at.dataset.item.toLowerCase()) { x.className = at.className; x.innerHTML = ''; fill(x, b); } });
+      at.innerHTML = ''; fill(at, b);
+    }
+    function fill(x, b) {
+      if (b) { var i = new Image(); i.alt = ''; i.src = URL.createObjectURL(b); x.appendChild(i); return; }
+      x.innerHTML = '<i class="fa-solid fa-camera"></i>Add photo';
+    }
+    document.querySelectorAll('.pr-ph').forEach(function (b) {
+      b.addEventListener('click', function () {
+        at = b; var i = b.querySelector('img');
+        if (!i) { one.value = ''; return one.click(); }
+        say(bigErr); document.getElementById('prBigName').textContent = b.dataset.item; big.querySelector('img').src = i.src; big.showModal();
+      });
+    });
+    one.addEventListener('change', function () {
+      if (!one.files[0] || !at) return;
+      var box = big.open ? bigErr : err; say(box); at.setAttribute('aria-busy', 'true');
+      small(one.files[0]).then(function (b) { return send(url(at.dataset.item), b).then(function () { redraw(b); if (big.open) big.querySelector('img').src = at.querySelector('img').src; }); })
+        .catch(function (e) { say(box, e); if (box === err) err.scrollIntoView({ block: 'center' }); }).then(function () { at.removeAttribute('aria-busy'); });
+    });
+    big.addEventListener('click', function (e) {
+      var what = e.target === big ? 'close' : e.target.dataset.do;
+      if (what === 'close') big.close();
+      if (what === 'change') { one.value = ''; one.click(); }
+      if (what === 'delete' && confirm('Delete the photo of ' + at.dataset.item + '? The rates stay.')) { say(bigErr); send('/hardware/prices/photo/delete?item=' + encodeURIComponent(at.dataset.item)).then(function () { redraw(null); big.close(); }, function (x) { say(bigErr, x); }); }
+    });
+
+    if (q) q.addEventListener('input', function () {
+      var t = q.value.trim().toLowerCase().split(/\s+/), n = 0;
+      document.querySelectorAll('.pr-item').forEach(function (a) { a.hidden = !t.every(function (w) { return a.dataset.q.includes(w); }); if (!a.hidden) n++; });
+      document.getElementById('none').hidden = n > 0;
+    });
+  })();
+</script>
+<script src="/javascripts/once.js"></script>
+<%- include('_foot') %>

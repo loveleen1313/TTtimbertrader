@@ -1,0 +1,108 @@
+<%- include('_head', { title: 'Suggested items', tab: 'suggested', heading: 'Suggested items for the shop', sub: 'My suggestions, from what your customers already ask for. Mark each one Yes or No. You can change the quantity and price. Everything saves by itself.' }) %>
+  <div class="sg-note"><i class="fa-solid fa-circle-info"></i><span>Prices marked <b>guess</b> are only rough, to plan the money. Write the wholesaler's price over them. Marking Yes does not buy anything or add it to the shop stock.</span></div>
+
+  <section class="card sg-sum" aria-live="polite">
+    <div><small>Your Yes items</small><b id="sYes">0</b></div>
+    <div><small>Cost of your Yes items</small><b id="sYesAmt">₹0</b></div>
+    <div><small>If you take the full first order</small><b id="sFirst">₹0</b></div>
+    <div><small>Not decided yet</small><b id="sLeft">0</b></div>
+  </section>
+
+  <div class="list-tools sg-tools">
+    <input class="field" type="search" id="q" placeholder="Search items…" aria-label="Search items">
+    <select class="field" id="show" aria-label="Show"><option value="">Show all</option><option value="none">Not decided yet</option><option value="yes">Only Yes</option><option value="no">Only No</option></select>
+  </div>
+
+  <% groups.forEach(function (g) { %>
+  <section class="card sg-group" data-phase="<%= g.phase %>">
+    <div class="card-head"><h2><i class="fa-solid <%= g.icon %>"></i><%= g.title %></h2><span class="hint">All of these: about <b class="num gsum"></b></span></div>
+    <p class="sg-why"><%= g.why %></p>
+    <% g.items.forEach(function (i) { %>
+    <div class="sg-row" data-id="<%= i.id %>" data-status="<%= i.status %>" data-own="<%= i.ownPrice ? 1 : 0 %>" data-name="<%= (i.name + ' ' + g.title).toLowerCase() %>">
+      <div class="nm"><b><%= i.name %></b><small><%= i.why %></small><% if (i.best) { %><small><b><%= rs(i.best.full) %> at <%= i.best.shop %></b> (cheapest you noted)</small><% } %></div>
+      <label class="bx">Quantity (<%= i.unit %>)<input class="field qt" inputmode="decimal" value="<%= i.qty %>" maxlength="9"></label>
+      <label class="bx"><span>Price ₹ <em class="gs">guess</em></span><input class="field pr" inputmode="decimal" value="<%= i.price %>" maxlength="10"></label>
+      <div class="am num"></div>
+      <div class="yn" role="group" aria-label="<%= i.name %>">
+        <button type="button" data-v="yes" aria-pressed="false">Yes</button><button type="button" data-v="no" aria-pressed="false">No</button>
+      </div>
+      <div class="st" role="status"></div>
+    </div>
+    <% }) %>
+  </section>
+  <% }) %>
+  <div class="empty" id="none" hidden><i class="fa-solid fa-magnifying-glass"></i>No items here.</div>
+
+  <section class="card" style="margin-top:16px">
+    <div class="card-head"><h2><i class="fa-solid fa-ban"></i>Better not to keep</h2></div>
+    <div class="kv"><% avoid.forEach(function (a) { %><div><b><%= a[0] %></b><span class="muted"><%= a[1] %></span></div><% }) %></div>
+  </section>
+
+<script>
+  (function () {
+    var rows = [].slice.call(document.querySelectorAll('.sg-row'));
+    var q = document.getElementById('q'), show = document.getElementById('show');
+    var fmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+    function n(el) { var t = el.value.replace(/[,\s₹]/g, ''), v = Number(t); return t && isFinite(v) && v >= 0 ? v : 0; }
+    function el(r, c) { return r.querySelector(c); }
+    function amount(r) { return n(el(r, '.qt')) * n(el(r, '.pr')); }
+    function totals() {
+      var yes = 0, amt = 0, first = 0, left = 0;
+      document.querySelectorAll('.sg-group').forEach(function (g) {
+        var s = 0;
+        g.querySelectorAll('.sg-row').forEach(function (r) {
+          var a = amount(r); s += a;
+          if (r.dataset.status === 'yes') { yes++; amt += a; }
+          if (!r.dataset.status) left++;
+          el(r, '.am').textContent = '₹' + fmt.format(a);
+          el(r, '.gs').hidden = r.dataset.own === '1';
+          r.querySelectorAll('.yn button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === r.dataset.status ? 'true' : 'false'); });
+        });
+        if (g.dataset.phase === '1') first += s;
+        el(g, '.gsum').textContent = '₹' + fmt.format(s);
+      });
+      document.getElementById('sYes').textContent = yes;
+      document.getElementById('sYesAmt').textContent = '₹' + fmt.format(amt);
+      document.getElementById('sFirst').textContent = '₹' + fmt.format(first);
+      document.getElementById('sLeft').textContent = left;
+    }
+    function filter() {
+      var t = q.value.trim().toLowerCase(), s = show.value, any = false;
+      rows.forEach(function (r) { r.hidden = !!((t && r.dataset.name.indexOf(t) < 0) || (s && (r.dataset.status || 'none') !== s)); });
+      document.querySelectorAll('.sg-group').forEach(function (g) { g.hidden = !g.querySelector('.sg-row:not([hidden])'); if (!g.hidden) any = true; });
+      document.getElementById('none').hidden = any;
+    }
+    function say(r, t, bad) { var s = el(r, '.st'); s.textContent = t; s.className = 'st' + (bad ? ' bad' : ''); }
+    // Saves one row. Saves of the same row wait for each other, so the last change always wins.
+    function save(r) {
+      r.pending = (r.pending || 0) + 1;
+      say(r, 'Saving…');
+      r.chain = (r.chain || Promise.resolve()).then(function () {
+        var body = new URLSearchParams({ status: r.dataset.status, qty: el(r, '.qt').value, price: el(r, '.pr').value, ownPrice: r.dataset.own });
+        return fetch('/hardware/suggested/' + r.dataset.id, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }, body: body }).then(function (x) {
+          if (x.status === 401) throw new Error('Not saved. Please log in again.');
+          return x.json().catch(function () { return {}; }).then(function (d) {
+            if (!x.ok || !d.ok) throw new Error('Not saved. ' + (d.error || 'Please try again.'));
+            r.pending--;
+            if (!r.pending) { r.dataset.own = d.ownPrice ? '1' : '0'; if (!el(r, '.pr').value.trim()) el(r, '.pr').value = d.price; say(r, 'Saved'); totals(); }
+          });
+        });
+      }).catch(function (e) { r.pending--; say(r, /^Not saved/.test(e.message) ? e.message : 'Not saved. Check the internet and try again.', true); });
+    }
+    rows.forEach(function (r) {
+      el(r, '.qt').addEventListener('input', totals);
+      el(r, '.pr').addEventListener('input', function () { r.dataset.own = this.value.trim() ? '1' : '0'; totals(); });
+      el(r, '.qt').addEventListener('change', function () { save(r); });
+      el(r, '.pr').addEventListener('change', function () { save(r); });
+      el(r, '.yn').addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) return;
+        r.dataset.status = r.dataset.status === b.dataset.v ? '' : b.dataset.v;   // tap again to clear
+        totals(); save(r);
+      });
+    });
+    window.addEventListener('beforeunload', function (e) { if (rows.some(function (r) { return r.pending > 0; })) { e.preventDefault(); e.returnValue = ''; } });
+    q.addEventListener('input', filter); show.addEventListener('change', filter);
+    totals();
+  })();
+</script>
+<%- include('_foot') %>

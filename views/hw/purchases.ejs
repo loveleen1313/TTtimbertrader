@@ -1,0 +1,161 @@
+<%- include('_head', { title: 'Purchases', tab: 'purchases', heading: 'Purchases & suppliers', sub: 'Record what you buy from suppliers: stock goes up and the buying price is updated. A new item name is added to the item list by itself.' }) %>
+<%
+  const okText = { purchase: 'Purchase saved. Stock has gone up.', newitems: 'Purchase saved. New items were added to the item list: set their selling price in Items.', pcancelled: 'Purchase cancelled. Its items were taken out of stock.', supplier: 'Supplier saved.', paid: 'Payment to supplier saved.' };
+  const unitOpts = UNITS.map(function (u) { return '<option>' + u + '</option>'; }).join('');
+%>
+  <% if (ok && okText[ok]) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i><%= okText[ok] %><% if (ok === 'newitems') { %> <a href="/hardware/items" style="text-decoration:underline">Open Items</a><% } %></div><% } %>
+
+  <form method="post" action="/hardware/purchases" class="card" id="new" autocomplete="off">
+    <div class="card-head"><h2><i class="fa-solid fa-truck-ramp-box"></i>New purchase</h2></div>
+    <div class="fgrid">
+      <label class="f">Supplier<input class="field" name="supplier" list="hwSup" required maxlength="80" placeholder="Supplier name" data-no-item-map></label>
+      <label class="f">Their bill no <small>(optional)</small><input class="field" name="billNo" maxlength="40"></label>
+      <label class="f">Date<input class="field" type="date" name="at" value="<%= today %>" required></label>
+    </div>
+    <datalist id="hwSup"><% sups.forEach(function (s) { %><option value="<%= s.name %>"><% }) %></datalist>
+    <div class="line p head" aria-hidden="true" style="margin-top:14px"><span>Item</span><span>Unit</span><span>Qty</span><span>Buying rate ₹</span><span style="text-align:right">Amount</span><span></span></div>
+    <div class="lines" id="plines"></div>
+    <button class="btn btn-sm add-item" type="button" id="paddLine"><i class="fa-solid fa-plus"></i>Add line</button>
+    <datalist id="hwItems"><% items.forEach(function (i) { %><option value="<%= i.name %>"><%= i.stock %> <%= i.unit %> in stock<%= i.buy ? ' · last bought ₹' + i.buy : '' %></option><% }) %></datalist>
+    <div class="tot" style="margin-top:16px">
+      <div><span>Items</span><b class="num" id="pgross">₹0</b></div>
+      <div><label for="pextra">Transport / loading ₹</label><input class="field" id="pextra" name="extra" inputmode="decimal" placeholder="0"></div>
+      <div class="big"><span>Bill total</span><span class="num" id="ptotal">₹0</span></div>
+      <div><label for="ppaid">Paid now ₹</label><input class="field" id="ppaid" name="paid" inputmode="decimal" placeholder="0"></div>
+      <div><span>Paid by</span><select class="field" name="mode" style="width:130px"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank">Bank</option></select></div>
+    </div>
+    <label class="f" style="margin-top:12px">Note <small>(optional)</small><input class="field" name="note" maxlength="300"></label>
+    <div class="form-foot"><span class="hint">Not paid now? It shows as owed to the supplier until you pay.</span><span class="form-err" id="perr" role="alert"></span>
+      <button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i>Save purchase</button></div>
+  </form>
+
+  <template id="plineTpl">
+    <div class="line p">
+      <input class="field it" name="itemName" list="hwItems" placeholder="Item" aria-label="Item" maxlength="100" data-no-item-map>
+      <select class="field un" name="unit" aria-label="Unit"><%- unitOpts %></select>
+      <input class="field qt" name="qty" inputmode="decimal" placeholder="Qty" aria-label="Quantity">
+      <input class="field rt" name="rate" inputmode="decimal" placeholder="Rate" aria-label="Buying rate">
+      <span class="amt">₹0</span>
+      <button class="icon-btn rm" type="button" aria-label="Remove line"><i class="fa-solid fa-xmark"></i></button>
+      <div class="info"></div>
+    </div>
+  </template>
+
+  <section class="card" style="margin-top:16px" id="suppliers">
+    <div class="card-head"><h2><i class="fa-solid fa-truck"></i>Suppliers</h2>
+      <button class="btn btn-sm" type="button" data-open="supDlg" data-action="/hardware/suppliers" data-fill='{"id":"","name":"","phone":"","gstin":"","note":"","title":"Add supplier"}'><i class="fa-solid fa-plus"></i>Add supplier</button></div>
+    <% if (!sups.length) { %><div class="empty"><i class="fa-solid fa-truck"></i>No suppliers yet. They are added when you save a purchase.</div><% } else { %>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Supplier</th><th class="r">Bought</th><th class="r">Paid</th><th class="r">We owe</th><th></th></tr></thead>
+      <tbody>
+      <% sups.forEach(function (s) { %>
+        <tr>
+          <td><b><%= s.name %></b><br><small class="muted"><%= [s.phone, s.gstin ? 'GSTIN ' + s.gstin : '', s.bills ? s.bills + (s.bills === 1 ? ' bill' : ' bills') + ', last ' + s.last : ''].filter(Boolean).join(' · ') %></small></td>
+          <td class="r num"><%= rs(s.bought) %></td><td class="r num"><%= rs(s.paid) %></td>
+          <td class="r num"><b class="<%= s.due > 0 ? 'neg' : '' %>"><%= s.due < 0 ? rs(-s.due) + ' advance' : rs(s.due) %></b></td>
+          <td class="r" style="white-space:nowrap">
+            <button class="btn btn-sm btn-good" type="button" data-open="payDlg" data-action="/hardware/suppliers/<%= s.id %>/pay" data-fill="<%= JSON.stringify({ amount: s.due > 0 ? s.due : '', title: s.name }) %>"><i class="fa-solid fa-indian-rupee-sign"></i>Pay</button>
+            <button class="btn btn-sm" type="button" data-open="supDlg" data-action="/hardware/suppliers" data-fill="<%= JSON.stringify({ id: s.id, name: s.name, phone: s.phone, gstin: s.gstin, note: s.note, title: 'Edit ' + s.name }) %>" aria-label="Edit <%= s.name %>"><i class="fa-solid fa-pen"></i></button>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+    <% } %>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <div class="card-head"><h2><i class="fa-solid fa-list"></i>Purchases in <%= m.label %></h2>
+      <span class="month-nav"><a class="btn btn-sm" href="/hardware/purchases?month=<%= m.prev %>" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></a><b class="num"><%= rs(monthTotal) %></b><% if (!m.isCurrent) { %><a class="btn btn-sm" href="/hardware/purchases?month=<%= m.next %>" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></a><% } %></span></div>
+    <% if (!list.length) { %><div class="empty"><i class="fa-solid fa-box-open"></i>No purchases in <%= m.label %>.</div><% } else { %>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Date</th><th>Supplier</th><th>Items</th><th class="r">Total</th><th></th></tr></thead>
+      <tbody>
+      <% list.forEach(function (p) { %>
+        <tr class="<%= p.cancelled ? 'cxl' : '' %>">
+          <td><%= p.at %><% if (p.billNo) { %><br><small class="muted">Bill <%= p.billNo %></small><% } %></td>
+          <td><b><%= p.supplier %></b><% if (p.note) { %><br><small class="muted"><%= p.note %></small><% } %></td>
+          <td><small><%= p.lines.map(function (l) { return l.name + ' × ' + qn(l.qty) + ' @ ' + rs(l.rate); }).join(', ') %><%= p.extra ? ' + transport ' + rs(p.extra) : '' %></small></td>
+          <td class="r num"><b><%= rs(p.total) %></b></td>
+          <td class="r"><% if (p.cancelled) { %><span class="tag cxl">Cancelled</span><% } else { %>
+            <form method="post" action="/hardware/purchase/<%= p.id %>/cancel" style="margin:0" data-confirm="Cancel this purchase from <%= p.supplier %>? Its items are taken back out of stock."><button class="btn btn-sm btn-bad" type="submit"><i class="fa-solid fa-ban"></i>Cancel</button></form><% } %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+    <% } %>
+  </section>
+
+  <dialog class="eq-dlg" id="payDlg" style="width:min(520px,calc(100vw - 24px))">
+    <div class="card">
+      <div class="card-head"><h2><i class="fa-solid fa-indian-rupee-sign"></i>Pay <span data-text="title"></span></h2><button class="icon-btn" type="button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+      <form method="post" class="fgrid" style="grid-template-columns:1fr 1fr">
+        <label class="f">Amount ₹<input class="field" name="amount" inputmode="decimal" required></label>
+        <label class="f">Paid by<select class="field" name="mode"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank">Bank</option></select></label>
+        <label class="f">Date<input class="field" type="date" name="at" value="<%= today %>"></label>
+        <label class="f">Note<input class="field" name="note" maxlength="200"></label>
+        <div class="w4" style="display:flex;gap:8px;justify-content:flex-end;grid-column:1/-1"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save payment</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog class="eq-dlg" id="supDlg" style="width:min(520px,calc(100vw - 24px))">
+    <div class="card">
+      <div class="card-head"><h2><i class="fa-solid fa-truck"></i><span data-text="title"></span></h2><button class="icon-btn" type="button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+      <form method="post" class="fgrid" style="grid-template-columns:1fr 1fr" autocomplete="off">
+        <input type="hidden" name="id">
+        <label class="f" style="grid-column:1/-1">Name<input class="field" name="name" required maxlength="80" data-no-item-map></label>
+        <label class="f">Phone<input class="field" name="phone" maxlength="40" inputmode="tel"></label>
+        <label class="f">GSTIN<input class="field" name="gstin" maxlength="20" style="text-transform:uppercase"></label>
+        <label class="f" style="grid-column:1/-1">Note<input class="field" name="note" maxlength="200" placeholder="What they supply, address…"></label>
+        <div style="display:flex;gap:8px;justify-content:flex-end;grid-column:1/-1"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save</button></div>
+      </form>
+    </div>
+  </dialog>
+
+<script>
+(function () {
+  var ITEMS = <%- JSON.stringify(items).replace(/</g, '\\u003c') %>;
+  var key = function (s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  var byKey = {}; ITEMS.forEach(function (i) { byKey[key(i.name)] = i; });
+  var fmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
+  var rs = function (n) { return '₹' + fmt.format(n); };
+  var n = function (v) { var x = parseFloat(String(v).replace(/[,\s₹]/g, '')); return isFinite(x) ? x : 0; };
+  var lines = document.getElementById('plines'), tpl = document.getElementById('plineTpl');
+  function addLine(focus) { var r = tpl.content.firstElementChild.cloneNode(true); lines.appendChild(r); if (focus) r.querySelector('.it').focus(); }
+  function total() {
+    var g = 0;
+    lines.querySelectorAll('.line').forEach(function (r) { var a = Math.round(n(r.querySelector('.qt').value) * n(r.querySelector('.rt').value) * 100) / 100; r.querySelector('.amt').textContent = rs(a); g += a; });
+    document.getElementById('pgross').textContent = rs(g);
+    document.getElementById('ptotal').textContent = rs(g + n(document.getElementById('pextra').value));
+  }
+  lines.addEventListener('input', function (e) {
+    var row = e.target.closest('.line'), box = row.querySelector('.info');
+    if (e.target.classList.contains('it')) {
+      var nm = e.target.value.trim(), it = byKey[key(nm)];
+      if (it) { e.target.value = it.name; row.querySelector('.un').value = it.unit; if (it.buy && !row.querySelector('.rt').value) row.querySelector('.rt').value = it.buy;
+        box.className = 'info'; box.textContent = it.stock + ' ' + it.unit + ' in stock now' + (it.buy ? ' · last bought at ₹' + fmt.format(it.buy) : ''); }
+      else { box.className = 'info'; box.textContent = nm ? 'New item: it will be added to the item list' : ''; }
+    }
+    total();
+    var last = lines.lastElementChild; if (last && last.querySelector('.it').value.trim()) addLine(false);
+  });
+  lines.addEventListener('click', function (e) { var b = e.target.closest('.rm'); if (!b) return; if (lines.children.length > 1) b.closest('.line').remove(); total(); });
+  document.getElementById('paddLine').addEventListener('click', function () { addLine(true); });
+  document.getElementById('pextra').addEventListener('input', total);
+  document.getElementById('new').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; e.preventDefault();
+    var f = Array.prototype.filter.call(this.querySelectorAll('input:not([type=hidden]), select, button[type=submit]'), function (x) { return x.offsetParent !== null; });
+    var i = f.indexOf(e.target); if (i >= 0 && f[i + 1]) f[i + 1].focus();
+  });
+  document.getElementById('new').addEventListener('submit', function (e) {
+    var err = '', any = false;
+    lines.querySelectorAll('.line').forEach(function (r) { var nm = r.querySelector('.it').value.trim(); if (!nm) return; any = true;
+      if (!(n(r.querySelector('.qt').value) > 0)) err = err || nm + ': write how many.'; });
+    if (!any) err = 'Add at least one item.';
+    document.getElementById('perr').textContent = err;
+    if (err) e.preventDefault(); else this.querySelector('button[type=submit]').disabled = true;
+  });
+  addLine(false);
+})();
+</script>
+<%- include('_foot') %>

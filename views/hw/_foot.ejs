@@ -1,0 +1,28 @@
+</div>
+</main>
+<script>
+  // Confirm before anything that cancels or deletes (forms with data-confirm)
+  document.addEventListener('submit', function (e) {
+    var f = e.target, q = f.getAttribute('data-confirm');
+    if (q && !confirm(q)) e.preventDefault();
+  }, true);
+  // The More menu closes on a click outside it or Escape
+  var more = document.querySelector('.hwx-more');
+  document.addEventListener('click', function (e) { if (more.open && !more.contains(e.target)) more.open = false; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && more.open) { more.open = false; more.querySelector('summary').focus(); } });
+  // Open a <dialog> from a button with data-open="dialogId"; fill its fields from data-fill (JSON)
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-open]'); if (!b) return;
+    var d = document.getElementById(b.getAttribute('data-open')); if (!d) return;
+    var fill = b.getAttribute('data-fill');
+    if (fill) { var o = JSON.parse(fill); Object.keys(o).forEach(function (k) {
+      var el = d.querySelector('[name="' + k + '"]'); if (!el) { var t = d.querySelector('[data-text="' + k + '"]'); if (t) t.textContent = o[k]; return; }
+      if (el.type === 'checkbox') el.checked = !!o[k]; else el.value = o[k] == null ? '' : o[k];
+    }); var act = b.getAttribute('data-action'); if (act) d.querySelector('form').action = act; }
+    d.showModal();
+  });
+  document.addEventListener('click', function (e) { var c = e.target.closest('[data-close]'); if (c) c.closest('dialog').close(); });
+</script>
+
+</body>
+</html>
