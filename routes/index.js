@@ -5821,6 +5821,13 @@ router.get('/generaloutall', async (req, res) => {
       const receiptId = req.params.id;
       if (!/^[a-f\d]{24}$/i.test(String(receiptId))) return res.status(404).send('Receipt not found');
 
+      // No change (khulle): the cash handed over is a round amount and the difference goes by Paytm.
+      // Give back 2,480: cash 2,500 out and 20 in by Paytm. Two entries, so the cash count and the Paytm money are both right.
+      const typed = String(req.body.cashGiven == null ? '' : req.body.cashGiven).trim();
+      const final2 = Math.round((Number(req.body.Finalamount) || 0) * 100), given = Math.round(Number(typed) * 100);   // in paise
+      const split = req.body.modeofpayment === 'cash' && typed !== '' && given !== final2;
+      if (split && !(given >= 0 && given <= 1e9)) { res.locals.skipDaybook = true; return res.status(400).send('The cash amount is not right. Please go back and check it.'); }
+
       // Atomic claim: a double click, a resent form or a second tab finds it already cleared
       const productEdit = await ttreceipt.findOneAndUpdate(
         { _id: receiptId, final: { $ne: 1 } },
@@ -5838,7 +5845,7 @@ router.get('/generaloutall', async (req, res) => {
       const clientName = productEdit.receiptclientname ? productEdit.receiptclientname.clientName : '';
       const clearedAt = req.body.datetimeclear ? req.body.datetimeclear + 'Z' : new Date();
 
-      const moneyin = await moneyinandout.create({
+      const entry = {
         inandout: req.body.moneydeborcre,
         amount: req.body.Finalamount,
         receipt: receiptId,
@@ -5846,8 +5853,15 @@ router.get('/generaloutall', async (req, res) => {
         modeofpayment: req.body.modeofpayment,
         transactionType: 'Rent',
         comment: 'recipt clear ' + productEdit.receiptChallannumber + ' ' + clientName,
-      });
-      await ttreceipt.updateOne({ _id: receiptId }, { $push: { moneyreceipt: moneyin._id } });
+      };
+      const byPaytm = Math.abs(final2 - given) / 100, way = String(req.body.moneydeborcre);
+      const entries = !split ? [entry] : [
+        ...(given ? [{ ...entry, amount: given / 100 }] : []),
+        // more cash than the amount: the difference comes the other way
+        { ...entry, amount: byPaytm, modeofpayment: 'paytm', inandout: given > final2 ? (way === '1' ? '0' : '1') : way, comment: entry.comment + ' (change by Paytm)' }
+      ];
+      const moneyin = await moneyinandout.insertMany(entries);   // both or none are checked before saving
+      await ttreceipt.updateOne({ _id: receiptId }, { $push: { moneyreceipt: { $each: moneyin.map(m => m._id) } } });
 
       const io = req.app.get('io');
       if (io) {

@@ -126,6 +126,7 @@
         row.querySelector('.m-days').textContent = half(res.month.worked || 0);
         const earned = row.querySelector('.m-earned');   // not on workers paid day by day
         if (earned) earned.textContent = inr(res.month.earned);
+        if (window.ttPresent) ttPresent();   // the number in the top bar
       })
       .catch(err => { btn.disabled = false; show(btn, was); alert(err.message); });
   });

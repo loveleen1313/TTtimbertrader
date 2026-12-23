@@ -87,7 +87,7 @@ const A = {
   'POST /Attachorderno/:id': { text: 'Attach order no. set', ctx: async req => (await receiptById(req.params.id)) + ' → ' + (req.body.Attachorderno || '') },
   'POST /receipt/:id/site': { text: 'Site person saved', ctx: async req => (await receiptById(req.params.id)) + ' · ' + [req.body.Namesite, req.body.Phonesite].filter(Boolean).join(', ') },
   'PUT /updateComment/:id': { text: 'Receipt comment changed', ctx: async req => (await receiptById(req.params.id)) + (req.body.comment ? ': "' + req.body.comment + '"' : '') },
-  'POST /clearorder/:id': { text: 'Receipt cleared (account closed)', ctx: async req => (await receiptById(req.params.id)) + (req.body.Finalamount ? ' · final ' + inr(req.body.Finalamount) : '') + (req.body.modeofpayment ? ' · ' + req.body.modeofpayment : '') },
+  'POST /clearorder/:id': { text: 'Receipt cleared (account closed)', ctx: async req => (await receiptById(req.params.id)) + (req.body.Finalamount ? ' · final ' + inr(req.body.Finalamount) : '') + (req.body.modeofpayment ? ' · ' + req.body.modeofpayment : '') + (req.body.modeofpayment === 'cash' && req.body.cashGiven && Number(req.body.cashGiven) !== Number(req.body.Finalamount) ? ' ' + inr(req.body.cashGiven) + ', difference by Paytm' : '') },
   'GET /undoclear/:id': { text: 'Receipt clear undone (reopened)', ctx: req => receiptById(req.params.id) },
   'GET /addtosorted/:id': { text: 'Receipt moved to Sorted', ctx: req => receiptById(req.params.id) },
   'POST /savedropbox/:id': { text: 'Receipt moved to Dropbox', ctx: req => receiptById(req.params.id) },

@@ -177,6 +177,19 @@ router.get('/labouraccount', isLoggedIn, async (req, res) => {
   }
 });
 
+// How many workers are in the shop today: shown in the top bar of every page. Half day counts as present.
+router.get('/labour/present.json', isLoggedIn, async (req, res) => {
+  try {
+    const workers = await Labour.find({ active: { $ne: false } }).select('name').sort({ name: 1 }).lean();
+    const marked = new Map((await LabourDay.find({ day: today(), labour: { $in: workers.map(w => w._id) } }).select('labour status').lean()).map(d => [String(d.labour), d.status]));
+    const names = (...st) => workers.filter(w => st.includes(marked.get(String(w._id)))).map(w => w.name);
+    res.set('Cache-Control', 'no-store').json({ present: names('P', 'H').length, here: names('P'), half: names('H'), away: names('A', 'L', 'O'), unmarked: workers.filter(w => !marked.has(String(w._id))).map(w => w.name) });
+  } catch (e) {
+    console.error('labour present', e);
+    res.status(500).json({ error: 'Could not count' });
+  }
+});
+
 // Mark one day for one worker. Empty status clears it.
 router.post('/labour/:id/day', isLoggedIn, async (req, res) => {
   try {

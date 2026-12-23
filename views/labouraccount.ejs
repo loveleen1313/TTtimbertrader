@@ -214,6 +214,7 @@
           wrap.textContent = ''; wrap.appendChild(pill(res.balance));
         }
         refreshStats();
+        if (window.ttPresent) ttPresent();   // the number in the top bar
       })
       .catch(err => {
         group.classList.remove('busy');

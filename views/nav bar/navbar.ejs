@@ -342,7 +342,9 @@
     .homee .textt { position: relative; }
     .tt-tasks { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); z-index: 150; display: flex; align-items: center; gap: 8px; }
     a.tt-enq-btn { text-decoration: none; }
-    .m-nav-user a { color: inherit; }
+    .m-nav-user a { color: inherit; display: inline-flex; align-items: center; gap: 7px; text-decoration: none; white-space: nowrap; }
+    .tt-here { display: grid; justify-items: center; color: #fff; line-height: 1; } .tt-here[hidden] { display: none; }
+    .tt-here b { font-size: 18px; font-weight: 700; } .tt-here small { margin-top: 2px; font-size: 11px; font-weight: 500; }
     .tt-tasks-btn {
       display: inline-flex; align-items: center; gap: 8px;
       height: 40px; padding: 0 14px;
@@ -737,7 +739,7 @@
           </div>
         </div>
         <div class="m-nav-user" style="margin-left: 97%; color: var(--body-color);">
-            <a href="/labouraccount"><i class="fa-solid fa-circle-user"></i></a>
+            <a href="/labouraccount" id="ttPresent" title="Workers and attendance" aria-label="Workers and attendance"><i class="fa-solid fa-circle-user" aria-hidden="true"></i><span class="tt-here" hidden><b></b><small>present</small></span></a>
         </div>
     </div>
 </section>
@@ -921,6 +923,25 @@ if (searchBtn && sidebar) {
   window.addEventListener('load', fitTables);
   window.addEventListener('resize', later);
 })();
+
+// Workers present today, next to the round icon. The attendance pages call ttPresent() after a change.
+window.ttPresent = function () {
+  const a = document.getElementById('ttPresent');
+  if (!a) return;
+  fetch('/labour/present.json', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+    .then(r => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
+    .then(d => {
+      if (!d) return;
+      const box = a.querySelector('.tt-here'), all = d.unmarked.length && !d.here.length && !d.half.length && !d.away.length;
+      box.hidden = false;
+      box.querySelector('b').textContent = all ? '–' : d.present;      // nobody marked yet today: not "0"
+      const line = (t, l) => (l.length ? t + ': ' + l.join(', ') : '');
+      a.title = all ? 'Attendance is not marked yet today' : [line('Present', d.here), line('Half day', d.half), line('Not here', d.away), line('Not marked', d.unmarked)].filter(Boolean).join('\n');
+      a.setAttribute('aria-label', (all ? 'Attendance not marked yet today' : d.present + ' present today') + '. Open workers and attendance');
+    })
+    .catch(() => {});
+};
+ttPresent();
 
 // Pending tasks: count in the top strip and on the sidebar link, quick list on click
 (function () {

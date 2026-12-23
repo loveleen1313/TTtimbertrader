@@ -19,14 +19,21 @@
 %>
 
 <style>
-  .cl-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
-  .cl-sum .stat .val { font-size: 26px; }
+  .cl-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .cl-sum .stat { padding: 10px 14px; } .cl-sum .stat .val { font-size: 21px; margin-top: 2px; }
   .cl-sum .stat.result { border-width: 2px; }
   .cl-sum .stat.result.give { border-color: var(--warn); background: var(--warn-soft); }
   .cl-sum .stat.result.take { border-color: var(--good); background: var(--good-soft); }
   .cl-sum .stat.result.give .val { color: var(--warn); }
   .cl-sum .stat.result.take .val { color: var(--good); }
-  .cl-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+  .cl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 410px); gap: 14px; align-items: start; }
+  .cl-left { display: grid; gap: 12px; min-width: 0; } .cl-left .eq-head { margin: 0; }
+  .cl-form-card { position: sticky; top: 0; } .cl-form-card, .cl-left .bill { padding: 14px 16px; margin: 0; } .cl-form-card .card-head, .cl-left .bill .card-head { margin: 0 0 8px; padding: 0; }
+  .cl-costs { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 8px 14px; margin: 0; font-size: 13px; }
+  .cl-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; } .cl-lb { font-size: 12px; font-weight: 500; color: var(--ink-2); margin-bottom: 5px; line-height: 1.5; }
+  .cl-two .pick { gap: 6px; } .cl-two .pick span { height: 42px; justify-content: center; align-items: center; padding: 0 6px; } .cl-two .pick span b { gap: 6px; }
+  .cl-two .field { width: 100%; min-width: 0; height: 42px; font-size: 14px; } .cl-two .field.amount { height: 42px; }
+  .bill td:last-child, .bill th:last-child { white-space: nowrap; }
   /* the bill's own table */
   .bill table { width: 100%; border-collapse: collapse; font-size: 13px; background: transparent; }
   .bill th { text-align: left; font-size: 11px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; padding: 7px 8px; border-bottom: 1px solid var(--border); background: transparent; position: static; white-space: nowrap; }
@@ -39,15 +46,15 @@
   .bill .legend { font-size: 12px; color: var(--ink-3); margin-top: 8px; }
   .bill .legend span { color: #d92d20; }
   /* form */
-  .cl-form { display: flex; flex-direction: column; gap: 14px; }
+  .cl-form { display: flex; flex-direction: column; gap: 10px; }
   .cl-form label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
   .cl-form .amount { height: 46px; font-size: 20px; font-weight: 600; }
-  .cl-form .help { font-size: 12px; color: var(--ink-3); }
+  .cl-form .help { margin: -4px 0 0; font-size: 12px; color: var(--ink-2); }
   .cl-form .help b { color: var(--ink); }
   .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pick label { position: relative; }
   .pick input { position: absolute; opacity: 0; pointer-events: none; }
-  .pick span { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--surface); font-size: 13px; font-weight: 500; }
+  .pick span { display: flex; flex-direction: column; gap: 2px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--surface); font-size: 13px; font-weight: 500; }
   .pick span b { font-weight: 500; display: flex; gap: 8px; align-items: center; }
   .pick span small { font-weight: 400; color: var(--ink-3); font-size: 11.5px; }
   .pick input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
@@ -57,15 +64,33 @@
   .ret small { display: block; color: var(--ink-3); font-size: 12px; margin-top: 2px; }
   .warnbox { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 12.5px; }
   .warnbox ul { margin: 4px 0 0; padding-left: 18px; }
+  .kh[hidden] { display: none; } .kh { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .kh:not(:has(button)):not(:has(p:not([hidden]))) { display: none; } .kh-quick { display: flex; flex-wrap: wrap; gap: 6px; } .kh-quick:empty { display: none; } .kh-quick .btn { min-height: 36px; }
+  .kh p { flex: 1 1 200px; margin: 0; padding: 7px 12px; border-radius: 10px; background: var(--good-soft); color: var(--good); font-size: 13px; font-weight: 600; } .kh p.we { background: var(--warn-soft); color: var(--warn); }
   .cl-submit { height: 44px; font-size: 14px; width: 100%; }
   .cl-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--ink-2); font-size: 13px; margin-top: 6px; }
   .cl-meta i { color: var(--ink-3); margin-right: 4px; }
-  @media (max-width: 1100px) { .cl-cols { grid-template-columns: minmax(0, 1fr); } .cl-form-card { order: -1; } }
-  @media (max-width: 768px) { .cl-head-btns { width: 100%; } .eq-head .cl-head-btns .btn { width: auto; flex: 1; } .cl-sum { grid-template-columns: minmax(0, 1fr); gap: 10px; } .bill table { font-size: 12.5px; } }
+  @media (min-width: 1101px) { #eq { padding: 16px 18px; } #eq .eq-head h1 { font-size: 21px; } #eq .eq-head .eyebrow { display: none; } }
+  @media (max-width: 1100px) { .cl-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; } .cl-left { display: contents; } .cl-form-card { position: static; order: 1; } .cl-left .bill { order: 2; } .cl-costs { order: 3; } }
+  @media (max-width: 768px) { .cl-head-btns { width: 100%; } .eq-head .cl-head-btns .btn { width: auto; flex: 1; } .cl-sum { gap: 6px; } .cl-sum .stat { padding: 9px 10px; } .cl-sum .stat .val { font-size: 18px; } .cl-sum .stat .lb { font-size: 11.5px; } .cl-sum .stat .lb i { display: none; } .cl-two:has(#khulle) { grid-template-columns: minmax(0, 1fr); } .cl-two:has(#khulle) > :nth-child(2) { order: 1; } .cl-two .field { height: 46px; font-size: 16px; } .cl-two .pick span { height: 46px; } .kh-quick .btn { min-height: 44px; } .bill table { font-size: 12.5px; } }
 </style>
 
 <main class="table eq-frame">
 <div class="eq" id="eq">
+
+  <% const todayIST = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+     const startDay = receiptEdit.receiptdate ? new Date(receiptEdit.receiptdate).toISOString().slice(0, 10) : '';
+     if (!cleared && startDay && startDay > todayIST) { %>
+    <div class="eq-alert bad" role="alert" style="background:var(--warn-soft);color:var(--warn)"><i class="fa-solid fa-calendar-xmark"></i>This receipt starts on <%= dateOf(receiptEdit.receiptdate) %>, after today, so the bill counts 0 days. Check the receipt date before clearing.</div>
+  <% } %>
+  <% if (cleared) { %>
+    <div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>This receipt is already cleared. Nothing to do here.</div>
+  <% } %>
+
+  <% if (typeof joint !== 'undefined' && joint && !cleared) { %>
+    <div class="eq-alert" style="background:var(--info-soft);color:var(--info);flex-wrap:wrap"><i class="fa-solid fa-link"></i>On one bill with <%= joint.numbers.filter(n => n !== String(receiptEdit.receiptChallannumber)).join(', ') %>. Here you close only this receipt. <a class="btn btn-sm" href="/joint/<%= joint._id %>/close">Close all together</a></div>
+  <% } %>
+  <div class="cl-cols">
+  <div class="cl-left">
   <header class="eq-head">
     <div>
       <p class="eyebrow">Clear receipt</p>
@@ -82,45 +107,21 @@
     </div>
   </header>
 
-  <% const todayIST = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
-     const startDay = receiptEdit.receiptdate ? new Date(receiptEdit.receiptdate).toISOString().slice(0, 10) : '';
-     if (!cleared && startDay && startDay > todayIST) { %>
-    <div class="eq-alert bad" role="alert" style="background:var(--warn-soft);color:var(--warn)"><i class="fa-solid fa-calendar-xmark"></i>This receipt starts on <%= dateOf(receiptEdit.receiptdate) %>, after today, so the bill counts 0 days. Check the receipt date before clearing.</div>
-  <% } %>
-  <% if (cleared) { %>
-    <div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>This receipt is already cleared. Nothing to do here.</div>
-  <% } %>
-
-  <% if (typeof joint !== 'undefined' && joint && !cleared) { %>
-    <div class="eq-alert" style="background:var(--info-soft);color:var(--info);flex-wrap:wrap"><i class="fa-solid fa-link"></i>On one bill with <%= joint.numbers.filter(n => n !== String(receiptEdit.receiptChallannumber)).join(', ') %>. Here you close only this receipt. <a class="btn btn-sm" href="/joint/<%= joint._id %>/close">Close all together</a></div>
-  <% } %>
   <div class="cl-sum">
     <div class="card stat">
-      <span class="lb"><i class="fa-solid fa-receipt"></i>Rent till today (as on the bill)</span>
+      <span class="lb"><i class="fa-solid fa-receipt"></i>Rent till today</span>
       <div class="val num"><%= known ? money(rent) : '–' %></div>
-      <small>includes extra charges</small>
     </div>
     <div class="card stat">
       <span class="lb"><i class="fa-solid fa-vault"></i>Security / advance held</span>
       <div class="val num"><%= advance < 0 ? '−' : '' %><%= money(advance) %></div>
-      <small>money in minus money out on this receipt</small>
     </div>
     <div class="card stat result <%= giveBack ? 'give' : collect ? 'take' : '' %>">
       <span class="lb"><i class="fa-solid <%= giveBack ? 'fa-hand-holding-dollar' : collect ? 'fa-sack-dollar' : 'fa-scale-balanced' %>"></i><%= giveBack ? 'Give back to customer' : collect ? 'Collect from customer' : 'Settled' %></span>
       <div class="val num"><%= known ? money(balance) : '–' %></div>
-      <small><%= giveBack ? 'security is more than the rent' : collect ? 'rent is more than the security' : 'rent equals the security' %></small>
     </div>
   </div>
 
-  <% const OC = (typeof ourCosts !== 'undefined' && ourCosts) ? ourCosts : { total: 0, due: 0, list: [] }; %>
-  <div class="card" style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:12px 18px;margin-bottom:16px;font-size:13px">
-    <span><i class="fa-solid fa-helmet-safety" style="color:var(--ink-3)"></i> Our costs on this job (not on the bill):
-      <b class="num"><%= OC.list.length ? money(OC.total) : 'none' %></b><% if (OC.due) { %> <span class="tag late"><%= money(OC.due) %> still to pay</span><% } %></span>
-    <% if (known && OC.list.length) { %><span>Earned after our costs: <b class="num" style="color:<%= rent - OC.total < 0 ? 'var(--bad)' : 'var(--good)' %>"><%= rent - OC.total < 0 ? '−' : '' %><%= money(rent - OC.total) %></b></span><% } %>
-    <a class="btn btn-sm" href="/receipt/<%= receiptEdit._id %>/costs" style="margin-left:auto"><i class="fa-solid fa-pen"></i><%= OC.list.length ? 'See / add costs' : 'Add a cost' %></a>
-  </div>
-
-  <div class="cl-cols">
     <section class="card bill">
       <div class="card-head">
         <h2><i class="fa-solid fa-list"></i>Items and rent</h2>
@@ -134,33 +135,50 @@
       <% } %>
     </section>
 
+  <% const OC = (typeof ourCosts !== 'undefined' && ourCosts) ? ourCosts : { total: 0, due: 0, list: [] }; %>
+  <div class="card cl-costs">
+    <span><i class="fa-solid fa-helmet-safety" style="color:var(--ink-3)"></i> Our costs on this job (not on the bill):
+      <b class="num"><%= OC.list.length ? money(OC.total) : 'none' %></b><% if (OC.due) { %> <span class="tag late"><%= money(OC.due) %> still to pay</span><% } %></span>
+    <% if (known && OC.list.length) { %><span>Earned after our costs: <b class="num" style="color:<%= rent - OC.total < 0 ? 'var(--bad)' : 'var(--good)' %>"><%= rent - OC.total < 0 ? '−' : '' %><%= money(rent - OC.total) %></b></span><% } %>
+    <a class="btn btn-sm" href="/receipt/<%= receiptEdit._id %>/costs" style="margin-left:auto"><i class="fa-solid fa-pen"></i><%= OC.list.length ? 'See / add costs' : 'Add a cost' %></a>
+  </div>
+  </div>
+
     <section class="card cl-form-card">
       <div class="card-head"><h2><i class="fa-solid fa-lock"></i>Close the account</h2></div>
       <form id="clearForm" class="cl-form" action="/clearorder/<%= receiptEdit._id %>" method="POST" autocomplete="off">
         <div>
-          <div class="lb" style="font-size:12px;font-weight:500;color:var(--ink-2);margin-bottom:5px">Money</div>
           <div class="pick" role="radiogroup" aria-label="Money in or out">
-            <label><input type="radio" name="moneydeborcre" value="0" <%= !collect ? 'checked' : '' %>><span><b><i class="fa-solid fa-arrow-up"></i> Money out</b><small>we give back to customer</small></span></label>
+            <label><input type="radio" name="moneydeborcre" value="0" <%= !collect ? 'checked' : '' %>><span><b><i class="fa-solid fa-arrow-up"></i> Money out</b><small>we give back</small></span></label>
             <label><input type="radio" name="moneydeborcre" value="1" <%= collect ? 'checked' : '' %>><span><b><i class="fa-solid fa-arrow-down"></i> Money in</b><small>customer pays us</small></span></label>
           </div>
         </div>
 
+        <div class="cl-two">
         <label class="f">Final amount ₹
           <input class="field amount num" type="number" name="Finalamount" id="finalAmount" min="0" step="any" inputmode="decimal" required value="<%= known ? Math.abs(Math.round(balance)) : '' %>">
-          <span class="help" id="amountHelp"><% if (known) { %>From the bill: <b><%= giveBack ? 'give back ' + money(balance) : collect ? 'collect ' + money(balance) : 'nothing to settle' %></b>. Change it if you settled on another amount (discount, damage…).<% } %></span>
         </label>
 
         <div>
-          <div style="font-size:12px;font-weight:500;color:var(--ink-2);margin-bottom:5px">Paid by</div>
+          <div class="cl-lb">Paid by</div>
           <div class="pick">
             <label><input type="radio" name="modeofpayment" value="cash" checked><span><b><i class="fa-solid fa-money-bill-wave"></i> Cash</b></span></label>
-            <label><input type="radio" name="modeofpayment" value="paytm"><span><b><i class="fa-solid fa-mobile-screen"></i> Paytm / UPI</b></span></label>
+            <label><input type="radio" name="modeofpayment" value="paytm"><span><b><i class="fa-solid fa-mobile-screen"></i> Paytm</b></span></label>
           </div>
         </div>
+        </div>
+        <p class="help" id="amountHelp"><% if (known) { %>From the bill: <b><%= giveBack ? 'give back ' + money(balance) : collect ? 'collect ' + money(balance) : 'nothing to settle' %></b>. Change it if you settled on another amount (discount, damage…).<% } %></p>
 
+
+        <div class="cl-two">
+        <label class="f" id="khulle"><span>No change? You <span id="khWay">give</span> ₹</span>
+          <input class="field num" type="number" name="cashGiven" id="cashGiven" min="0" max="10000000" step="any" inputmode="decimal" placeholder="Empty if exact">
+        </label>
         <label class="f">Cleared on
           <input class="field" type="datetime-local" id="datetimeclear" name="datetimeclear" required>
         </label>
+        <div class="kh" id="khBox"><div class="kh-quick" id="khQuick"></div><p id="khSay" aria-live="polite" hidden></p></div>
+        </div>
 
         <% if (generalOut.length) { %>
           <label class="ret"><input type="checkbox" id="addinitem" name="addinitem" checked>
@@ -190,11 +208,34 @@
   when.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   const name = <%- JSON.stringify(client.clientName || '').replace(/</g, '\\u003c') %>;
   const no = <%- JSON.stringify(String(receiptEdit.receiptChallannumber || '')).replace(/</g, '\\u003c') %>;
+  // No change: cash is a round amount, the difference goes by Paytm
+  const kh = document.getElementById('khulle'), given = document.getElementById('cashGiven'), say = document.getElementById('khSay'), quick = document.getElementById('khQuick');
+  const rs = n => '₹' + (Math.round(n * 100) / 100).toLocaleString('en-IN');
+  const isOut = () => f.querySelector('[name=moneydeborcre]:checked').value === '0', isCash = () => f.querySelector('[name=modeofpayment]:checked').value === 'cash';
+  function change() {   // null: exact amount, nothing by Paytm
+    const amt = Number(f.Finalamount.value) || 0, d = Math.round((amt - Number(given.value)) * 100) / 100;
+    if (!isCash() || given.value === '' || !d) return null;
+    const theySend = isOut() ? d < 0 : d > 0;
+    return { cash: Number(given.value), paytm: Math.abs(d), text: theySend ? 'Customer sends you ' + rs(Math.abs(d)) + ' by Paytm' : 'You send the customer ' + rs(Math.abs(d)) + ' by Paytm' };
+  }
+  function draw() {
+    const amt = Number(f.Finalamount.value) || 0, c = change();
+    kh.style.visibility = isCash() ? '' : 'hidden'; document.getElementById('khBox').hidden = !isCash();
+    given.disabled = !isCash();
+    document.getElementById('khWay').textContent = isOut() ? 'give' : 'get';
+    const near = amt > 0 ? [...new Set([Math.floor(amt / 100) * 100, Math.ceil(amt / 100) * 100, Math.ceil(amt / 500) * 500])].filter(n => n > 0 && n !== amt) : [];
+    quick.innerHTML = '';
+    near.forEach(n => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm'; b.textContent = rs(n); b.addEventListener('click', () => { given.value = n; draw(); }); quick.appendChild(b); });
+    say.hidden = !c; say.className = c && /^You/.test(c.text) ? 'we' : '';
+    say.textContent = c ? c.text + '. Take it first.' : '';
+    if (c && /^You send/.test(c.text)) say.textContent = c.text + '.';
+  }
+  f.addEventListener('input', draw); f.addEventListener('change', draw); draw();
   f.addEventListener('submit', e => {
-    const amt = Number(f.Finalamount.value) || 0;
+    const amt = Number(f.Finalamount.value) || 0, c = change();
     const out = f.querySelector('[name=moneydeborcre]:checked').value === '0';
     const mode = f.querySelector('[name=modeofpayment]:checked').value === 'paytm' ? 'Paytm / UPI' : 'cash';
-    const msg = (amt ? (out ? 'Give back ₹' : 'Collect ₹') + amt.toLocaleString('en-IN') + ' in ' + mode + (out ? ' to ' : ' from ') + (name || 'the customer') : 'No money changes hands') + '\nand close receipt ' + no + '?';
+    const msg = (amt ? (out ? 'Give back ₹' : 'Collect ₹') + amt.toLocaleString('en-IN') + ' in ' + mode + (out ? ' to ' : ' from ') + (name || 'the customer') + (c ? '\n\nCash ' + (out ? 'you give: ' : 'you get: ') + rs(c.cash) + '\n' + c.text + '\n' : '') : 'No money changes hands') + '\nand close receipt ' + no + '?';
     if (!confirm(msg)) { e.preventDefault(); return; }
     const b = document.getElementById('submitButton');
     setTimeout(() => { b.disabled = true; b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>Clearing…'; }, 0);
