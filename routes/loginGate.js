@@ -9,6 +9,8 @@ module.exports = function loginGate(req, res, next) {
   if (req.isAuthenticated && req.isAuthenticated()) return next();
   if (req.method === 'GET' && OPEN.some(p => p.test(req.path))) return next();
   if (req.path === '/login' || req.path === '/hardware/login') return next();
+  // TT Print on the shop computer has no login but its own key, which shopPrintRoutes checks
+  if (req.method === 'POST' && /^\/shopprint\/(next|done)$/.test(req.path) && /^[0-9a-f]{64}$/.test(req.get('X-TT-Print') || '')) return next();
   const door = /^\/hardware(\/|$)/.test(req.path) ? '/hardware/login' : '/login';   // the hardware shop has its own sign-in page
   // Asked by a script on an open page, not by someone opening a page
   const byScript = req.get('sec-fetch-dest') === 'empty' || req.xhr || /json/.test(req.get('content-type') || '');

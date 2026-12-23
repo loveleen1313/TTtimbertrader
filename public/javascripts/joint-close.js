@@ -6,19 +6,16 @@
   const early = i => (mt && mt.checked && f.returnAll.checked ? d.less[i] : 0);   // came before 10 am: today is not counted
   let balances = d.balances, net = sum(balances);
   const say = n => (n > 0 ? rs(n) + ' in' : n < 0 ? rs(n) + ' out' : '₹0');
-  const amount = () => { const t = f.amount.value.replace(/[,₹\s]/g, ''), n = Number(t); return t && n >= 0 ? (f.way.value === 'out' ? -n : n) : null; };
+  let pay = null; const amount = () => (pay && pay.valid() ? pay.net() : null);
   const now = new Date(Date.now() + 5.5 * 36e5); f.when.value = now.toISOString().slice(0, 16);
   function show() {
     const paid = amount(), cells = document.querySelectorAll('.jc-share'), share = paid == null ? [] : window.jointSplit(balances, paid);
     cells.forEach((c, i) => { c.textContent = paid == null ? '' : say(share[i]); });
     $('jcNet').textContent = paid == null ? '' : say(paid);
-    const diff = paid == null ? 0 : Math.round((net - paid) * 100) / 100;
-    $('jcDiff').textContent = Math.abs(diff) < 1 ? '' : diff > 0 ? rs(diff) + ' less than the bill (discount).' : rs(diff) + ' more than the bill.';
     $('jcGo').disabled = paid == null;
   }
-  f.addEventListener('input', show); show();
+  pay = window.ttPay($('payLines'), () => show()); pay.setBill(net);
   if (mt) {
-    let shown = f.amount.value;   // an amount typed by hand is never changed
     const bal = n => (n > 0 ? rs(n) + ' to take' : n < 0 ? rs(n) + ' to give' : 'Settled');
     const figures = () => {
       $('jcMtRow').hidden = !f.returnAll.checked;
@@ -27,14 +24,14 @@
       document.querySelectorAll('.jc-rent').forEach((c, i) => { c.textContent = rs(rents[i]); });
       document.querySelectorAll('.jc-bal').forEach((c, i) => { c.textContent = bal(balances[i]); });
       $('jcRent').textContent = rs(sum(rents)); $('jcBal').textContent = bal(net);
-      if (f.amount.value === shown) { shown = f.amount.value = String(Math.abs(Math.round(net))); f.way.value = net > 0 ? 'in' : 'out'; }
-      show();
+      pay.setBill(net);   // an amount typed by hand is not changed
     };
     f.returnAll.addEventListener('change', figures);
     window.ttMt(mt, f.when, figures);
   }
   f.addEventListener('submit', e => {
-    const p = amount(), how = f.modeofpayment.value === 'paytm' ? 'Paytm / UPI' : 'cash';
-    if (!confirm((p > 0 ? 'Take ' + rs(p) + ' in ' + how + ' from ' : p < 0 ? 'Give back ' + rs(p) + ' in ' + how + ' to ' : 'No money for ') + (d.name || 'the customer') + '\nand close ' + d.nos.join(', ') + '?')) e.preventDefault();
+    const p = amount(), l = pay.say();
+    if (p == null) { e.preventDefault(); pay.focusBad(); return; }
+    if (!confirm((p > 0 ? 'Take ' + rs(p) + ' from ' : p < 0 ? 'Give back ' + rs(p) + ' to ' : l.length ? 'Settle ₹0 with ' : 'No money for ') + (d.name || 'the customer') + (l.length ? '\n\n' + l.join('\n') + '\n' : '') + '\nand close ' + d.nos.join(', ') + '?')) e.preventDefault();
   });
 })();

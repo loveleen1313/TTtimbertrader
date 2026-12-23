@@ -19,6 +19,7 @@ const moneyinandout = require('./moneyinandout');
 const { returnAllGeneral } = require('./stockBack');
 const { receiptLines } = require('./stockCalc');
 const jointSplit = require('../public/javascripts/joint-split');
+const payLines = require('./payLines');
 const mongoose = require('mongoose');
 
 const router = express.Router();
@@ -187,12 +188,13 @@ router.post('/joint/:id/close', wrap(async (req, res) => {
   const rows = await toClose(res, group);
   if (!rows.length) return again();                                      // closed already (double click, second tab)
   if (S(req.body.stamp) !== stamp(rows)) return again('changed');
-  const typed = S(req.body.amount).replace(/[,₹\s]/g, ''), amount = Number(typed);
-  if (!typed || !(amount >= 0) || amount > 1e8) return again('amount');
+  // Payment lines; a page opened before they existed sends one amount
+  const pay = payLines.read(req.body) || payLines.read({ payWay: req.body.way === 'out' ? '0' : '1', payAmount: S(req.body.amount), payMode: req.body.modeofpayment === 'paytm' ? 'paytm' : 'cash' });
+  if (pay.bad) return again('amount');
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(S(req.body.when)) || isNaN(new Date(req.body.when + 'Z'))) return again('when');
-  const when = new Date(req.body.when + 'Z'), mode = req.body.modeofpayment === 'paytm' ? 'paytm' : 'cash';   // India clock time, like all money entries
+  const when = new Date(req.body.when + 'Z');   // India clock time, like all money entries
   const early = !!(req.body.mtTick && req.body.returnAll);   // came before 10 am: today is not counted
-  const shares = jointSplit(rows.map(x => paise(x.balance - (early ? x.lastDay : 0))), req.body.way === 'out' ? -paise(amount) : paise(amount));
+  const shares = jointSplit(rows.map(x => paise(x.balance - (early ? x.lastDay : 0))), pay.net), entries = payLines.perReceipt(pay.lines, shares);
 
   // All together or nothing: a receipt is never left half closed
   const session = await mongoose.startSession();
@@ -202,18 +204,18 @@ router.post('/joint/:id/close', wrap(async (req, res) => {
       if (claim.modifiedCount !== rows.length) throw Object.assign(new Error('closed meanwhile'), { again: true });
       for (const [i, x] of rows.entries()) {
         const c = x.r.receiptclientname || {};
-        const [m] = await moneyinandout.create([{ inandout: shares[i] > 0 ? 1 : 0, amount: Math.abs(shares[i]), receipt: x.id, Dateandtimeinandout: when, modeofpayment: mode, transactionType: 'Rent',
-          comment: 'recipt clear ' + x.no + ' ' + S(c.clientName).trim() + (rows.length > 1 ? ' (joint bill)' : '') }], { session });
-        await ttreceipt.updateOne({ _id: x.id }, { $push: { moneyreceipt: m._id } }, { session });
+        const ms = await moneyinandout.create(entries[i].map(e => ({ inandout: e.in ? 1 : 0, amount: e.amount, receipt: x.id, Dateandtimeinandout: when, modeofpayment: e.mode, transactionType: 'Rent',
+          comment: 'recipt clear ' + x.no + ' ' + S(c.clientName).trim() + (rows.length > 1 ? ' (joint bill)' : '') })), { session, ordered: true });
+        await ttreceipt.updateOne({ _id: x.id }, { $push: { moneyreceipt: { $each: ms.map(m => m._id) } } }, { session });
         if (req.body.returnAll) await returnAllGeneral(x.r._id, (x.r.generalitemreceipt || []).filter(Boolean).map(g => g._id), when, session, early);
       }
     });
   } catch (e) { if (e.again) return again('changed'); throw e; } finally { await session.endSession(); }
 
-  const nos = rows.map(x => x.no).join(', '), net = (req.body.way === 'out' ? 'given back ₹' : 'taken ₹') + amount.toLocaleString('en-IN');
-  res.locals.daybookCtx = S(group.name) + ' · ' + nos + ' · ' + net + ' ' + mode;
+  const nos = rows.map(x => x.no).join(', ');
+  res.locals.daybookCtx = S(group.name) + ' · ' + nos + ' · ' + payLines.words(pay.lines);
   const io = req.app.get('io');
-  if (io) io.emit('receiptCleared', { receiptId: nos, clientName: group.name, amount, time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) });
+  if (io) io.emit('receiptCleared', { receiptId: nos, clientName: group.name, amount: Math.abs(pay.net), time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) });
   res.redirect('/joint/' + id + '/close');
 }));
 

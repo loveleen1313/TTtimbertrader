@@ -1,0 +1,21 @@
+/* Payment lines on Clear receipt and Close joint bill (pay-lines.js) */
+.pl { display: grid; gap: 8px; }
+.pl-rows { display: grid; gap: 8px; }
+.pl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pl-pair { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.pl-pair button { height: 40px; padding: 0 9px; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.pl-pair button + button { border-left: 1px solid var(--border); }
+.pl-pair button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.pl-pair button:focus-visible, .pl-x:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pl .pl-amt { flex: 1 1 76px; width: 0; min-width: 76px; height: 42px; padding: 0 10px; font-size: 16px; font-weight: 600; }
+.pl-x { flex: 0 0 auto; width: 26px; height: 40px; border: 0; background: none; color: var(--ink-3); font-size: 14px; cursor: pointer; } .pl-x:hover { color: var(--bad); }
+.pl-rows.one .pl-x { display: none; }
+.pl-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.pl-add { border-color: var(--accent); color: var(--accent); }
+.pl-quick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; } .pl-quick small { color: var(--ink-3); font-size: 12px; } .pl-quick:empty { display: none; }
+.pl-sum { margin: 0; padding: 7px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+.pl-sum.ok { background: var(--good-soft); color: var(--good); } .pl-sum.warn, .pl-sum.bad { background: var(--warn-soft); color: var(--warn); }
+@media (max-width: 768px) {
+  .pl-pair { flex: 1 1 40%; } .pl-pair button { flex: 1; height: 44px; font-size: 14px; } .pl .pl-amt { flex: 1 1 40%; height: 46px; }
+  .pl-rows:not(.one) .pl-row { padding: 8px; border: 1px solid var(--border); border-radius: 12px; } .pl-x { width: 40px; height: 44px; margin-left: auto; } .pl-foot .btn { min-height: 44px; }
+}

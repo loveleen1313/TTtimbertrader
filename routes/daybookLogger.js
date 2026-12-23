@@ -22,6 +22,7 @@ const scaffoldingout = require('./scaffoldingout');
 const scaffoldingin = require('./scaffoldingin');
 const returnitem = require('./returnitem');
 const farmain = require('./farmain');
+const payLines = require('./payLines');
 
 // ---------- small helpers ----------
 const inr = n => '₹' + Math.round(Number(String(n == null ? '' : n).replace(/[,₹\s]/g, '')) || 0).toLocaleString('en-IN');   // '2,000' -> ₹2,000
@@ -87,7 +88,7 @@ const A = {
   'POST /Attachorderno/:id': { text: 'Attach order no. set', ctx: async req => (await receiptById(req.params.id)) + ' → ' + (req.body.Attachorderno || '') },
   'POST /receipt/:id/site': { text: 'Site person saved', ctx: async req => (await receiptById(req.params.id)) + ' · ' + [req.body.Namesite, req.body.Phonesite].filter(Boolean).join(', ') },
   'PUT /updateComment/:id': { text: 'Receipt comment changed', ctx: async req => (await receiptById(req.params.id)) + (req.body.comment ? ': "' + req.body.comment + '"' : '') },
-  'POST /clearorder/:id': { text: 'Receipt cleared (account closed)', ctx: async req => (await receiptById(req.params.id)) + (req.body.Finalamount ? ' · final ' + inr(req.body.Finalamount) : '') + (req.body.modeofpayment ? ' · ' + req.body.modeofpayment : '') + (req.body.modeofpayment === 'cash' && req.body.cashGiven && Number(req.body.cashGiven) !== Number(req.body.Finalamount) ? ' ' + inr(req.body.cashGiven) + ', difference by Paytm' : '') },
+  'POST /clearorder/:id': { text: 'Receipt cleared (account closed)', ctx: async req => { const pay = payLines.read(req.body); if (pay && !pay.bad) return (await receiptById(req.params.id)) + ' · ' + payLines.words(pay.lines); return (await receiptById(req.params.id)) + (req.body.Finalamount ? ' · final ' + inr(req.body.Finalamount) : '') + (req.body.modeofpayment ? ' · ' + req.body.modeofpayment : '') + (req.body.modeofpayment === 'cash' && req.body.cashGiven && Number(req.body.cashGiven) !== Number(req.body.Finalamount) ? ' ' + inr(req.body.cashGiven) + ', difference by Paytm' : ''); } },
   'GET /undoclear/:id': { text: 'Receipt clear undone (reopened)', ctx: req => receiptById(req.params.id) },
   'GET /addtosorted/:id': { text: 'Receipt moved to Sorted', ctx: req => receiptById(req.params.id) },
   'POST /savedropbox/:id': { text: 'Receipt moved to Dropbox', ctx: req => receiptById(req.params.id) },
@@ -227,6 +228,9 @@ const A = {
   'POST /contractors/:id/restore': { text: 'Contractor brought back' },
 
   // Joint bill; the routes fill in the detail
+  'POST /shopprint/send': { text: 'Printed at shop' },
+  'POST /shopprint/pair': { text: 'Shop printer: new computer connected' },
+  'POST /shopprint/printer': { text: 'Shop printer chosen' },
   'POST /joint': { text: 'Receipts put on one bill' },
   'POST /joint/:id/close': { text: 'Joint bill closed (all its receipts)' },
   'POST /calls': { text: 'Customer called' },

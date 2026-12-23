@@ -1,0 +1,63 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Print at shop | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+<style>
+  .sp > * { max-width: 760px; } .sp .card { padding: 16px 18px; margin-bottom: 14px; }
+  .sp-now { display: flex; gap: 12px; align-items: center; font-size: 15px; } .sp-now b { display: block; font-size: 17px; } .sp-now small { color: var(--ink-2); font-size: 13px; }
+  .sp-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #c0392b; } .sp-now.on .sp-dot { background: #12855a; } .sp-now.none .sp-dot { background: var(--ink-3); }
+  .sp form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 14px; } .sp form label { flex: 1 1 240px; font-size: 13px; color: var(--ink-2); display: grid; gap: 5px; } .sp .field { height: 44px; font-size: 16px; width: 100%; }
+  .sp ol { margin: 10px 0 0; padding-left: 22px; display: grid; gap: 16px; font-size: 15px; } .sp li .btn { margin-top: 8px; min-height: 44px; } .sp li small { display: block; margin-top: 6px; color: var(--ink-2); font-size: 13px; }
+  .sp-msg { margin: 8px 0 0; font-weight: 600; font-size: 14px; } .sp-msg.bad { color: var(--bad); } .sp-msg.ok { color: var(--good); }
+</style>
+<main class="table eq-frame">
+<div class="eq sp" id="eq">
+  <header class="eq-head"><div><h1>Print at shop</h1><p class="sub">Open any receipt or bill on your phone or another computer and press "Print at shop". It comes out of the printer here.</p></div></header>
+
+  <section class="card">
+    <div class="sp-now <%= p ? (on ? 'on' : '') : 'none' %>" id="now"><span class="sp-dot"></span><div><b id="nowT"><%= p ? (on ? 'Ready to print' : 'The shop computer is off or has no internet') : 'No computer is connected yet' %></b><small id="nowS"><%= p && p.pc ? p.pc + ' · ' + p.printer : p ? 'Connected by ' + p.by : 'Do the two steps below once.' %></small></div></div>
+    <% if (p && p.printers.length > 1) { %>
+    <form method="post" action="/shopprint/printer"><label>Printer<select class="field" name="printer"><% p.printers.forEach(x => { %><option <%= x === p.printer ? 'selected' : '' %>><%= x %></option><% }) %></select></label><button class="btn">Use this printer</button></form>
+    <% } %>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2><%= p ? 'Use another computer' : 'Set up once' %></h2></div>
+    <p style="margin:0;font-size:14px;color:var(--ink-2)">Do this on the Windows computer that has the printer on its cable.</p>
+    <ol>
+      <li><b>Install TT Print</b><br><a class="btn" href="/shop-print/TT-Print-Setup.cmd" download><i class="fa-solid fa-download"></i>Download TT Print</a><small>Open the downloaded file. If Windows says "Windows protected your PC", press More info, then Run anyway.</small></li>
+      <li><b>Connect it</b><br><button type="button" class="btn btn-primary" id="pair"><i class="fa-solid fa-link"></i>Connect this computer</button><small>Chrome asks to open TT Print: press Open, then OK.<% if (p) { %> The computer used till now stops printing.<% } %></small><p class="sp-msg" id="msg" role="status" hidden></p></li>
+    </ol>
+  </section>
+  <section class="card" style="font-size:14px;color:var(--ink-2)">The computer must be on, not sleeping, with internet and the printer switched on. Do not close the lid of a laptop.</section>
+</div>
+</main>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), pcs = <%- p ? 'true' : 'false' %>;
+  const say = (t, c) => { $('msg').hidden = false; $('msg').className = 'sp-msg ' + (c || ''); $('msg').textContent = t; };
+  const status = () => fetch('/shopprint/status.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
+  function show(s) {
+    if (!s) return; $('now').className = 'sp-now ' + (s.ready ? (s.on ? 'on' : '') : 'none');
+    $('nowT').textContent = s.ready ? (s.on ? 'Ready to print' : 'The shop computer is off or has no internet') : 'No computer is connected yet';
+    if (s.pc) $('nowS').textContent = s.pc + ' · ' + s.printer;
+  }
+  let pairing = false;
+  setInterval(() => { if (!pairing && !document.hidden) status().then(show); }, 5000);
+  $('pair').addEventListener('click', async () => {
+    if (!/Windows/.test(navigator.userAgent)) return say('Please open this page on the Windows computer that has the printer.', 'bad');
+    if (pcs && !confirm('Use this computer as the shop printer? The one used till now stops printing.')) return;
+    pairing = true; $('pair').disabled = true; say('Waiting for TT Print… press Open, then OK.');
+    try {
+      const r = await fetch('/shopprint/pair', { method: 'POST' }); if (!r.ok) throw new Error('Please log in again.');
+      location.href = (await r.json()).link;
+      for (let i = 0; i < 45; i++) { await new Promise(k => setTimeout(k, 2000)); const s = await status(); if (s && s.on) { show(s); say('Connected. Bills now print on ' + s.printer + '.', 'ok'); return; } }
+      throw new Error('TT Print did not answer. Did step 1 say "Done"? Then press Connect again.');
+    } catch (e) { say(e.message, 'bad'); } finally { pairing = false; $('pair').disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>

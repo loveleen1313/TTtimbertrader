@@ -21,6 +21,7 @@ router.use(require('./itemNameRoutes'));    // /itemnames: other names of an ite
 router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: our own costs on a job (subcontractor…), not billed
 router.use(require('./hardwareRoutes'));    // /hardware: TT Hardware shop (private: see routes/access.js)
 router.use(require('./callRoutes'));        // /calls: whom to call today and why, what they said, when to call again
+router.use(require('./shopPrintRoutes'));   // /shopprint: bills from a phone come out of the shop's printer
 router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)
 router.use(require('./peopleSearch'));      // /people: the search box in the top bar
 router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
@@ -58,6 +59,7 @@ const additionalcharge = require('./additionalcharges');
 const Labour = require('./Labour');
 const Sale = require('./Sale');
 const buyitem = require('./buyitem');
+const payLines = require('./payLines');
  const Quotation = require("./quotation");
 
 
@@ -5862,11 +5864,15 @@ router.get('/generaloutall', async (req, res) => {
       const receiptId = req.params.id;
       if (!/^[a-f\d]{24}$/i.test(String(receiptId))) return res.status(404).send('Receipt not found');
 
-      // No change (khulle): the cash handed over is a round amount and the difference goes by Paytm.
+      // Several payments: cash and Paytm, out and in, each its own entry (payLines.js)
+      const pay = payLines.read(req.body);
+      if (pay && pay.bad) { res.locals.skipDaybook = true; return res.status(400).send('One of the amounts is not right. Please go back and check it.'); }
+
+      // A page opened before the payment lines existed: cash handed over is a round amount and the difference goes by Paytm.
       // Give back 2,480: cash 2,500 out and 20 in by Paytm. Two entries, so the cash count and the Paytm money are both right.
       const typed = String(req.body.cashGiven == null ? '' : req.body.cashGiven).trim();
       const final2 = Math.round((Number(req.body.Finalamount) || 0) * 100), given = Math.round(Number(typed) * 100);   // in paise
-      const split = req.body.modeofpayment === 'cash' && typed !== '' && given !== final2;
+      const split = !pay && req.body.modeofpayment === 'cash' && typed !== '' && given !== final2;
       if (split && !(given >= 0 && given <= 1e9)) { res.locals.skipDaybook = true; return res.status(400).send('The cash amount is not right. Please go back and check it.'); }
 
       // Atomic claim: a double click, a resent form or a second tab finds it already cleared
@@ -5896,7 +5902,7 @@ router.get('/generaloutall', async (req, res) => {
         comment: 'recipt clear ' + productEdit.receiptChallannumber + ' ' + clientName,
       };
       const byPaytm = Math.abs(final2 - given) / 100, way = String(req.body.moneydeborcre);
-      const entries = !split ? [entry] : [
+      const entries = pay ? pay.lines.map(x => ({ ...entry, inandout: x.in ? 1 : 0, amount: x.amount, modeofpayment: x.mode })) : !split ? [entry] : [
         ...(given ? [{ ...entry, amount: given / 100 }] : []),
         // more cash than the amount: the difference comes the other way
         { ...entry, amount: byPaytm, modeofpayment: 'paytm', inandout: given > final2 ? (way === '1' ? '0' : '1') : way, comment: entry.comment + ' (change by Paytm)' }
@@ -5909,7 +5915,7 @@ router.get('/generaloutall', async (req, res) => {
         io.emit('receiptCleared', {
           receiptId: productEdit.receiptChallannumber,
           clientName,
-          amount: req.body.Finalamount,
+          amount: pay ? Math.abs(pay.net) : req.body.Finalamount,
           time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
         });
       }

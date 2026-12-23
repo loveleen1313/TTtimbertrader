@@ -102,18 +102,23 @@
     });
   }
 
-  btn.addEventListener('click', () => {
-    const phone = String(btn.dataset.wa || '').replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(phone)) return alert('This customer has no proper mobile number. Please add it first.');
-    const m = location.pathname.match(/^\/(print|print3|printsale)\/([0-9a-f]{24})\/?$/i);
-    if (!m) return void window.open('https://wa.me/91' + phone, '_blank', 'noopener');
+  // Page, number and look of this paper; also used by "Print at shop" (bill-shop-print.js)
+  window.ttBill = () => {
+    const m = location.pathname.match(/^\/(print|print3|printsale)\/([0-9a-f]{24})\/?$/i); if (!m) return null;
     const paper = document.querySelector('.receipt');
     const look = (paper && paper.lang === 'hi' ? 'h1' : '') + ($('runningBill') && $('runningBill').checked ? 'r1' : '') + ($('toggleSecurity') && !$('toggleSecurity').checked ? 's0' : '') +
       [1, 2, 3].filter(n => { const ad = $('ad' + n); return ad && ad.style.display === 'block'; }).map(n => 'a' + n).join('');
-    const no = String(btn.dataset.no || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'receipt';
-    if (!/Windows/.test(navigator.userAgent)) return sheet(phone, look || 'x', no);
+    return { page: m[1].toLowerCase(), id: m[2].toLowerCase(), look: look || 'x', no: String(btn.dataset.no || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'receipt' };
+  };
+
+  btn.addEventListener('click', () => {
+    const phone = String(btn.dataset.wa || '').replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(phone)) return alert('This customer has no proper mobile number. Please add it first.');
+    const b = window.ttBill();
+    if (!b) return void window.open('https://wa.me/91' + phone, '_blank', 'noopener');
+    if (!/Windows/.test(navigator.userAgent)) return sheet(phone, b.look, b.no);
     const site = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'local' : 'live';
     tip(phone);
-    location.href = 'ttbill:' + [site, m[1].toLowerCase(), m[2].toLowerCase(), phone, no, look || 'x'].join('/');
+    location.href = 'ttbill:' + [site, b.page, b.id, phone, b.no, b.look].join('/');
   });
 })();

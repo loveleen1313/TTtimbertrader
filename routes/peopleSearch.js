@@ -113,13 +113,15 @@ function itemsOf(r, left) {
 
 // What was taken and given back on one receipt. The entry made at closing is "recipt clear …".
 function moneyOf(r) {
-  const o = { advance: 0, more: 0, back: 0, closedOn: null };
+  const o = { advance: 0, more: 0, back: 0, closedOn: null }; let closing = 0;
   (r.moneyreceipt || []).filter(m => m && !require('./receiptMoney').isPending(m)).forEach(m => {
     const atClosing = /cle?ar/i.test(S(m.comment));
-    if (m.inandout === 0) o.back += num(m.amount);
-    else if (m.inandout === 1) o[atClosing ? 'more' : 'advance'] += num(m.amount);
+    if (atClosing) closing += m.inandout === 1 ? num(m.amount) : m.inandout === 0 ? -num(m.amount) : 0;   // 1,500 given and 50 got = 1,450 given
+    else if (m.inandout === 0) o.back += num(m.amount);
+    else if (m.inandout === 1) o.advance += num(m.amount);
     if (atClosing) o.closedOn = m.Dateandtimeinandout;
   });
+  if (closing > 0) o.more = closing; else o.back -= closing;
   o.paid = o.advance + o.more - o.back;                                    // what stayed with us
   o.known = o.advance > 0 || (o.more > 0 && !o.back);                      // some old receipts lost their money entries
   return o;
