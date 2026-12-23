@@ -720,10 +720,10 @@
                                 
                               <!-- 🛻 Clickable Transport Info -->
 <% if (product.transportinfo && product.transportinfo !== "on" && product.transportinfo !== "off") { %>
-  <div class="item-container" onclick="openTransportModal('<%= product._id %>')" style="cursor: pointer;">
+  <div class="item-container" onclick="openTransportModal('<%= product._id %>', this)" style="cursor: pointer;">
     <div class="item-header">
       <div style="font-size: 15px;  text-decoration: underline;">
-        Transport : <%= product.transportinfo %>
+        Transport : <span class="js-transport"><%= product.transportinfo %></span>
       </div>
     </div>
   </div>
@@ -1583,14 +1583,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
 
 <!-- 🛻 Transport Modal -->
-<div id="transportModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:9999; background:#fff; padding:20px; border-radius:10px; max-width:400px; width:90%;">
-  <h3 style="text-align:center;">🚚 Select Transport</h3>
+<div id="transportModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:9999; background:#fff; padding:20px; border-radius:10px; max-width:480px; width:92%; max-height:90vh; overflow-y:auto; box-shadow:0 10px 40px rgba(0,0,0,.35);">
+  <h3 style="text-align:center; margin-bottom:10px;">🚚 Select Transport</h3>
   
   <select id="transportSelect" style="width:100%; padding:10px; margin-bottom:10px; font-size:14px;">
     <option value="Self">Self</option> <!-- ✅ Add manual option -->
   </select>
   
-  <div style="display:flex; justify-content: space-between; gap:10px;">
+  <div style="display:flex; justify-content: space-between; gap:10px; margin-top:12px;">
     <button onclick="saveTransportSelection()" style="flex:1; background:#28a745; color:white; padding:10px; border:none; border-radius:6px;">✅ Save</button>
     <button onclick="closeTransportModal()" style="flex:1; background:#dc3545; color:white; padding:10px; border:none; border-radius:6px;">❌ Cancel</button>
   </div>
@@ -2083,28 +2083,34 @@ i.fa-trash-can {
 
 
 
+<script src="/javascripts/transport-pick.js"></script>
 <script>
   let currentReceiptId = '';
 
-  function openTransportModal(receiptId) {
-    currentReceiptId = receiptId;
+  let currentTransportText = null;   // the "Transport : …" line of that receipt
+
+  function openTransportModal(receiptId, line) {
     fetch('/api/transports')
-      .then(res => res.json())
-      .then(data => {
+      .then(res => { if (!res.ok) throw new Error(); return res.json(); })
+      .then(({ kinds, transports }) => {
+        currentReceiptId = receiptId;
+        currentTransportText = line.querySelector('.js-transport');
+        const now = currentTransportText.textContent.trim();
         const select = document.getElementById('transportSelect');
 
-        // Start with "Self" option
-        let optionsHTML = `<option value="Self">Self</option>`;
-
-        // Add all transport options in formatted way
-        optionsHTML += data.map(t => {
-          const label = `${t.name} - ${t.phoneNumber}${t.plateNumber ? ' - ' + t.plateNumber : ''}`;
-          return `<option value="${label}">${label}</option>`;
-        }).join('');
-
-        select.innerHTML = optionsHTML;
+        // "Self", then everyone in the transport list
+        select.replaceChildren(new Option('Self', 'Self'), ...transports.map(t => {
+          const o = new Option(t.info, t.info);
+          Object.assign(o.dataset, { kind: t.kind, name: t.name || '', more: [t.phoneNumber, t.plateNumber].filter(Boolean).join(' - ') });
+          return o;
+        }));
+        // Someone who is not in the list any more stays chosen until another one is picked
+        if (![...select.options].some(o => o.value === now)) select.add(new Option(now, now));
+        select.value = now;
+        ttTransportPick(select, kinds);
         document.getElementById('transportModal').style.display = 'block';
-      });
+      })
+      .catch(() => alert('❌ Could not load the transport list. Please try again.'));
   }
 
   function closeTransportModal() {
@@ -2119,14 +2125,10 @@ i.fa-trash-can {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transportinfo: selectedTransport })
     }).then(res => {
-      if (res.ok) {
-        alert('✅ Transport info updated!');
-        closeTransportModal(); // ✅ Close modal on success
-        // Optional: Reload or update the UI dynamically
-      } else {
-        alert('❌ Failed to update transport info');
-      }
-    });
+      if (!res.ok) throw new Error();
+      currentTransportText.textContent = selectedTransport;
+      closeTransportModal();
+    }).catch(() => alert('❌ Failed to update transport info'));
   }
 </script>
 

@@ -46,6 +46,7 @@ const Daybook = require('./daybook');
 const returnitem = require('./returnitem');
 const todo = require('./todo');
 const transport = require('./transport');
+const transportKinds = require('./transportKinds');
 const deliverychallan = require('./deliverychallan')
 const itembuy = require('./itembuy');
 const scaffoldingin = require('./scaffoldingin');
@@ -101,8 +102,11 @@ router.post("/receipt/:id/toggle-pin", async (req, res) => {
 // Get all transport entries
 router.get('/api/transports', async (req, res) => {
   try {
-    const transports = await transport.find({});
-    res.json(transports);
+    const transports = await transport.find({}).lean();
+    res.json({
+      kinds: transportKinds.LIST,
+      transports: transports.map(t => ({ ...t, kind: transportKinds.kindOf(t), info: transportKinds.infoOf(t) }))
+    });
   } catch (err) {
     res.status(500).json({ error: 'Failed to load transports' });
   }
@@ -2390,7 +2394,7 @@ router.get('/transportinfo', isLoggedIn, async (req, res) => {
     const transportData = await transport.find();
 
     // Render the transport info page with the retrieved transport data
-    res.render('transportinfo', { transport: transportData });
+    res.render('transportinfo', { transport: transportData, kinds: transportKinds });
   } catch (error) {
     console.error("Error fetching transport information:", error);
     res.status(500).send('Internal Server Error');
@@ -3273,7 +3277,7 @@ router.post('/savetransport', async (req, res) => {
 
     
       console.log(req.body);
-      const generalEdit = await transport.create({ name: req.body.transportName , phoneNumber: req.body.phoneNumber , plateNumber : req.body.plateNumber});
+      const generalEdit = await transport.create({ name: req.body.transportName , phoneNumber: req.body.phoneNumber , plateNumber : req.body.plateNumber, kind: transportKinds.KEYS.includes(req.body.kind) ? req.body.kind : ''});
 
    
     res.redirect(`/transportinfo`);
@@ -3287,6 +3291,19 @@ router.post('/savetransport', async (req, res) => {
     res.status(500).send('Internal Server Error');
   }
 });
+// Kind of a transport (rickshaw, auto, tractor…), set by hand on the Transport page
+router.post('/transport/:id/kind', async (req, res) => {
+  try {
+    if (!transportKinds.KEYS.includes(req.body.kind) || !mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Unknown type' });
+    const saved = await transport.findByIdAndUpdate(req.params.id, { kind: req.body.kind });
+    if (!saved) return res.status(404).json({ error: 'Transport not found' });
+    res.json({ success: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not save the type' });
+  }
+});
+
 router.post('/transport/:id/toggle', async (req, res) => {
   try {
        console.log(req.body);
@@ -6351,7 +6368,7 @@ router.get('/newtransportchallan/:id', async (req, res) => {
   const transportData = await transport.find();
   const allproducts = await productModel.find();
   const godowns = (await require('./stockModels').Godown.find({ active: true }).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
-  res.render('receipt1234', { allproducts,nextSerialNumber,transport: transportData, godowns});
+  res.render('receipt1234', { allproducts,nextSerialNumber,transport: transportData, transportKinds, godowns});
  
 });
 router.get('/quotation', (req, res) => {

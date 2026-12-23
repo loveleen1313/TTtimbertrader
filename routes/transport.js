@@ -10,6 +10,10 @@ const transportSchema = new mongoose.Schema({
   },
   plateNumber: {
     type: String,
+  },
+  // rickshaw, auto, tractor… Empty = read from the name (routes/transportKinds.js)
+  kind: {
+    type: String,
   }
 });
 

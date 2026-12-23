@@ -184,6 +184,7 @@ const A = {
 
   // Transport list
   'POST /savetransport': { text: 'Transport added', ctx: async req => [req.body.transportName, req.body.phoneNumber, req.body.plateNumber].filter(Boolean).join(' · ') },
+  'POST /transport/:id/kind': { text: 'Transport type set', ctx: async req => (await nameOf(transport, 'name')(req.params.id)) + ' → ' + (req.body.kind || '') },
   'GET /deletetransportoffice/:id/': { text: 'Transport deleted', before: true, ctx: req => nameOf(transport, 'name')(req.params.id) },
 
   // To-do

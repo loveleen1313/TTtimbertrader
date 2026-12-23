@@ -129,7 +129,11 @@
                        style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
               </td>
               <td style="padding: 10px;">
-                <!-- Extra field can go here if needed -->
+                <label for="kind" style="display: block; font-weight: bold; margin-bottom: 5px;">Type</label>
+                <select id="kind" name="kind" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; background: #fff;">
+                  <option value="">Take it from the name</option>
+                  <% kinds.LIST.forEach(k => { %><option value="<%= k.key %>"><%= k.label %></option><% }) %>
+                </select>
               </td>
             </tr>
             <tr>
@@ -153,11 +157,23 @@
       
     </form>
     <section class="table__body">
-        <table>
+        <style>
+          .tk-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+          .tk-bar button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 12px; border: 1px solid #c9d1da; border-radius: 8px; background: #fff; color: #22303c; font-size: 14px; cursor: pointer; }
+          .tk-bar button[aria-pressed="true"] { background: #1565c0; border-color: #1565c0; color: #fff; }
+          .tk-kind { min-height: 34px; padding: 4px 6px; border: 1px solid #c9d1da; border-radius: 6px; background: #fff; color: #22303c; font-size: 14px; }
+          tr[hidden], .tk-bar button[hidden] { display: none !important; }
+        </style>
+        <div class="tk-bar" id="tkBar" role="group" aria-label="Show one type">
+          <button type="button" data-kind="" aria-pressed="true"><i class="fa-solid fa-list"></i>All <span></span></button>
+          <% kinds.LIST.forEach(k => { %><button type="button" data-kind="<%= k.key %>" aria-pressed="false"><i class="fa-solid <%= k.icon %>"></i><%= k.label %> <span></span></button><% }) %>
+        </div>
+        <table id="tkTable">
             <thead>
                 <tr>
                     <th data-sort-type="numeric"> #<span class="icon-arrow">&UpArrow;</span> </th>
                     <th data-sort-type="string"> Name <span class="icon-arrow">&UpArrow;</span></th>
+                    <th data-sort-type="string"> Type <span class="icon-arrow">&UpArrow;</span></th>
                     <th data-sort-type="numeric"> Ph no <span class="icon-arrow">&UpArrow;</span></th>
                     <th data-sort-type="numeric"> plate no <span class="icon-arrow">&UpArrow;</span></th>
               
@@ -168,9 +184,10 @@
             <tbody>
                 <% let serialNumber = 1; %>
                 <% transport.forEach(function(post) { %>
-                    <tr>
+                    <tr data-id="<%= post._id %>">
                         <td><%= serialNumber++ %></td>
                         <td><%= post.name %></td>
+                        <td><select class="tk-kind" aria-label="Type of <%= post.name %>"><% kinds.LIST.forEach(k => { %><option value="<%= k.key %>" <%= kinds.kindOf(post) === k.key ? 'selected' : '' %>><%= k.label %></option><% }) %></select></td>
                         <td><%= post.phoneNumber %></td>
                         <td><%= post.plateNumber %></td>
                         <td><%= post.comment %></td>
@@ -182,6 +199,38 @@
                 <% }); %>
             </tbody>
         </table>
+        <script>
+          (function () {
+            const bar = document.getElementById('tkBar'), rows = [...document.querySelectorAll('#tkTable tbody tr')];
+            const kind = r => r.querySelector('.tk-kind').value;
+            let show = '';
+            function draw() {
+              bar.querySelectorAll('button').forEach(b => {
+                const n = b.dataset.kind ? rows.filter(r => kind(r) === b.dataset.kind).length : rows.length;
+                b.querySelector('span').textContent = n;
+                b.hidden = !n && b.dataset.kind !== show;
+                b.setAttribute('aria-pressed', String(b.dataset.kind === show));
+              });
+              rows.forEach(r => { r.hidden = !!show && kind(r) !== show; });
+            }
+            bar.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show = b.dataset.kind; draw(); } });
+            rows.forEach(r => {
+              const s = r.querySelector('.tk-kind');
+              let saved = s.value;
+              s.addEventListener('change', async () => {
+                s.disabled = true;
+                try {
+                  const res = await fetch('/transport/' + r.dataset.id + '/kind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: s.value }) });
+                  if (!res.ok || res.redirected) throw new Error();
+                  saved = s.value;
+                } catch (e) { s.value = saved; alert('Type not saved. Please try again.'); }
+                s.disabled = false;
+                draw();
+              });
+            });
+            draw();
+          })();
+        </script>
     </section>
 
   </section>

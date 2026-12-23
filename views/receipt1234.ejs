@@ -1290,13 +1290,12 @@ document.addEventListener("input", function (e) {
               <div id="transport-row">
                 <select name="transport" id="transport-select" style="width: 100%; padding: 5px; border: 1px solid #ccc; border-radius: 4px;">
                   <option value="Self" selected>Self</option>
-                  <% transport.forEach(transport => { %>
-                    <option value="<%= transport.name %> - <%= transport.phoneNumber %><% if (transport.plateNumber) { %> - <%= transport.plateNumber %><% } %>">
-                      <%= transport.name %> - <%= transport.phoneNumber %>
-                      <% if (transport.plateNumber) { %> - <%= transport.plateNumber %><% } %>
-                    </option>
+                  <% transport.forEach(t => { %>
+                    <option value="<%= transportKinds.infoOf(t) %>" data-kind="<%= transportKinds.kindOf(t) %>" data-name="<%= t.name %>" data-more="<%= [t.phoneNumber, t.plateNumber].filter(Boolean).join(' - ') %>"><%= transportKinds.infoOf(t) %></option>
                   <% }) %>
                 </select>
+                <script src="/javascripts/transport-pick.js"></script>
+                <script>ttTransportPick(document.getElementById('transport-select'), <%- JSON.stringify(transportKinds.LIST) %>);</script>
               </div>
             </td>
             <td><input type="text" name="Additionalchargesname[]" placeholder="Enter Additional charges name"></td>
