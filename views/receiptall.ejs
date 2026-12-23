@@ -744,77 +744,8 @@
                                 </div>
                                 <div>
                                   <% 
-  let finalAmount = 0;
-
-  // Rent for general and farma items, worked out exactly like the bill (print3):
-  // each part runs from its start day to its end day (both days counted);
-  // after a return the next part starts the next day, or the same day if the return is marked MT.
-  const DAY_MS = 24 * 60 * 60 * 1000;
-  const IST_MS = 5.5 * 60 * 60 * 1000;
-  function billRent(outDate, qty, rent, returns, retQtyKey) {
-    qty = Number(qty) || 0; rent = Number(rent) || 0; returns = returns || [];
-    if (!outDate || isNaN(new Date(outDate))) return 0;
-    const totalIn = returns.reduce((s, r) => s + (parseInt(r && r[retQtyKey], 10) || 0), 0);
-    if (totalIn === 0) {
-      const d = new Date(outDate); d.setUTCHours(0, 0, 0, 0);
-      return qty * rent * (Math.floor((Date.now() + IST_MS - d.getTime()) / DAY_MS) + 1);
-    }
-    const parts = totalIn == qty ? returns.length : returns.length + 1;
-    let working = qty, total = 0;
-    for (let i = 0; i < parts; i++) {
-      let start;
-      if (i === 0) start = new Date(outDate);
-      else {
-        start = new Date(returns[i - 1].returndateAt);
-        if (returns[i - 1].mtTick != 'on') start = new Date(start.getTime() + DAY_MS);
-      }
-      if (isNaN(start)) continue;
-      start.setUTCHours(0, 0, 0, 0);
-      const end = returns[i] && returns[i].returndateAt ? new Date(returns[i].returndateAt) : new Date();
-      const days = Math.floor((end.getTime() - start.getTime()) / DAY_MS);
-      total += rent * working * (returns[i] && returns[i].mtTick == 'on' ? days : days + 1);
-      if (returns[i]) working -= Number(returns[i][retQtyKey]) || 0;
-    }
-    return total;
-  }
-
-  (product.generalitemreceipt || []).forEach(item => {
-    if (item) finalAmount += billRent(item.Dateandtime, item.Quantity, item.rent, item.onngoing, 'quantity');
-  });
-  (product.farmaitemreceipt || []).forEach(item => {
-    if (item) finalAmount += billRent(item.Dateandtimefarma, item.noofsetsfarma, item.rentpersetfarma, item.onngoing || item.ongoing, 'noofsetsfarma');
-  });
-
-  // =========================
-  // Process Scaffolding (same rule as the bill):
-  // package rate x sets covers the package days (minimum charge),
-  // each extra day = per-day rate x sets; stops at the return date if returned
-  // =========================
-  if (product.scaffoldingitemreceipt && Array.isArray(product.scaffoldingitemreceipt)) {
-    product.scaffoldingitemreceipt.forEach(item => {
-      if (!item || !item.Dateandtimescaffolding || isNaN(new Date(item.Dateandtimescaffolding))) return;
-      const sets = Number(item.quantityscaffolding) || 0;
-      const packageRate = Number(item.rentmultipledayscaffolding) || 0;
-      const perDay = Number(item.rateafterdayscaffolding) || 0;
-      const packageDays = Number(item.numberofdayscaffolding) || 0;
-
-      const start = new Date(item.Dateandtimescaffolding);
-      start.setUTCHours(0, 0, 0, 0);
-      const ret = item.returnscaffolding && item.returnscaffolding[0] && item.returnscaffolding[0].Dateandtimescaffoldingreturn;
-
-      let daysUsed;
-      if (ret && !isNaN(new Date(ret))) {
-        const end = new Date(ret); end.setUTCHours(0, 0, 0, 0);
-        daysUsed = Math.round((end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000)) + 1;
-      } else {
-        const istOffset = 5.5 * 60 * 60 * 1000;
-        daysUsed = Math.floor((new Date().getTime() + istOffset - start.getTime()) / (24 * 60 * 60 * 1000)) + 1;
-      }
-
-      finalAmount += packageRate * sets;                                   // package (minimum)
-      if (daysUsed > packageDays) finalAmount += perDay * sets * (daysUsed - packageDays);   // extra days
-    });
-  }
+  // Rent so far, worked out exactly like the bill (print3)
+  const finalAmount = receiptRent.summarise(product).rent;
 %>
 
                                 

@@ -602,7 +602,8 @@
            const returned = !!ret && !isNaN(new Date(ret));
            const start = sDay(item.Dateandtimescaffolding);
            const end = returned ? sDay(ret) : sToday;
-           const daysUsed = Math.round((end - start) / sDAY) + 1;
+           const backMt = returned && item.returnscaffolding[0].mtTick === 'on';   // came before 10 am: that day is not counted
+           const daysUsed = Math.max(1, Math.round((end - start) / sDAY) + (backMt ? 0 : 1));
            const name = 'Scaffolding ' + item.lengthoutscaffolding + "'X" + item.heightoutscaffolding + "'";
            const extDays = daysUsed - pkgDays;
       %>

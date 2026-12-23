@@ -11,7 +11,7 @@ const express = require('express');
 const JointBill = require('./jointBillModel');
 const Client = require('./client');
 const ttreceipt = require('./reciept');
-const { summarise } = require('./receiptRent');
+const { summarise, lastDayRent } = require('./receiptRent');
 const receiptMoney = require('./receiptMoney');
 const { typed } = require('./receiptNumber');
 const people = require('./peopleSearch');
@@ -166,7 +166,7 @@ async function toClose(res, group) {
     const no = S(r.receiptChallannumber), rent = totalOf(await render(res, 'print3', { receiptEdit: r }), no), advance = advanceOf(r);
     const general = new Set((r.generalitemreceipt || []).filter(Boolean).map(g => S(g.itemoutname).trim()));
     const out = receiptLines(r).filter(l => l.pending > 0).map(l => ({ name: l.name, qty: l.pending, general: general.has(l.name) }));
-    rows.push({ r, id: S(r._id), no, date: r.receiptdate, rent, advance, pending: receiptMoney.pending(r), balance: paise(rent - advance), out });
+    rows.push({ r, id: S(r._id), no, date: r.receiptdate, rent, advance, pending: receiptMoney.pending(r), balance: paise(rent - advance), lastDay: lastDayRent(r), out });
   }
   return rows;
 }
@@ -191,7 +191,8 @@ router.post('/joint/:id/close', wrap(async (req, res) => {
   if (!typed || !(amount >= 0) || amount > 1e8) return again('amount');
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(S(req.body.when)) || isNaN(new Date(req.body.when + 'Z'))) return again('when');
   const when = new Date(req.body.when + 'Z'), mode = req.body.modeofpayment === 'paytm' ? 'paytm' : 'cash';   // India clock time, like all money entries
-  const shares = jointSplit(rows.map(x => x.balance), req.body.way === 'out' ? -paise(amount) : paise(amount));
+  const early = !!(req.body.mtTick && req.body.returnAll);   // came before 10 am: today is not counted
+  const shares = jointSplit(rows.map(x => paise(x.balance - (early ? x.lastDay : 0))), req.body.way === 'out' ? -paise(amount) : paise(amount));
 
   // All together or nothing: a receipt is never left half closed
   const session = await mongoose.startSession();
@@ -204,7 +205,7 @@ router.post('/joint/:id/close', wrap(async (req, res) => {
         const [m] = await moneyinandout.create([{ inandout: shares[i] > 0 ? 1 : 0, amount: Math.abs(shares[i]), receipt: x.id, Dateandtimeinandout: when, modeofpayment: mode, transactionType: 'Rent',
           comment: 'recipt clear ' + x.no + ' ' + S(c.clientName).trim() + (rows.length > 1 ? ' (joint bill)' : '') }], { session });
         await ttreceipt.updateOne({ _id: x.id }, { $push: { moneyreceipt: m._id } }, { session });
-        if (req.body.returnAll) await returnAllGeneral(x.r._id, (x.r.generalitemreceipt || []).filter(Boolean).map(g => g._id), when, session);
+        if (req.body.returnAll) await returnAllGeneral(x.r._id, (x.r.generalitemreceipt || []).filter(Boolean).map(g => g._id), when, session, early);
       }
     });
   } catch (e) { if (e.again) return again('changed'); throw e; } finally { await session.endSession(); }

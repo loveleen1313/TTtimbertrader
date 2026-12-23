@@ -12,6 +12,7 @@
   const cleared = Number(receiptEdit.final) === 1;
   const known = rent != null;
   const balance = known ? Math.round((advance - rent) * 100) / 100 : 0;   // > 0: we give back, < 0: customer pays
+  const lessToday = known && !cleared && typeof lastDay !== 'undefined' ? Number(lastDay) || 0 : 0;   // today's rent of what comes back by closing
   const giveBack = balance > 0, collect = balance < 0;
   const generalOut = stillOut.filter(x => x.general);
   const otherOut = stillOut.filter(x => !x.general);
@@ -61,6 +62,7 @@
   .pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
   .ret { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: 13px; cursor: pointer; }
   .ret input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); flex: 0 0 auto; }
+  .ret[hidden], .mt-note[hidden] { display: none; } .mt-note { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--good-soft); color: var(--good); font-size: 13px; }
   .ret small { display: block; color: var(--ink-3); font-size: 12px; margin-top: 2px; }
   .warnbox { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 12.5px; }
   .warnbox ul { margin: 4px 0 0; padding-left: 18px; }
@@ -110,16 +112,16 @@
   <%- include('pendingmoney', { back: 'close' }) %>
   <div class="cl-sum">
     <div class="card stat">
-      <span class="lb"><i class="fa-solid fa-receipt"></i>Rent till today</span>
-      <div class="val num"><%= known ? money(rent) : '–' %></div>
+      <span class="lb"><i class="fa-solid fa-receipt"></i><span id="rentLb">Rent till today</span></span>
+      <div class="val num" id="rentVal"><%= known ? money(rent) : '–' %></div>
     </div>
     <div class="card stat">
       <span class="lb"><i class="fa-solid fa-vault"></i>Security / advance held</span>
       <div class="val num"><%= advance < 0 ? '−' : '' %><%= money(advance) %></div>
     </div>
-    <div class="card stat result <%= giveBack ? 'give' : collect ? 'take' : '' %>">
-      <span class="lb"><i class="fa-solid <%= giveBack ? 'fa-hand-holding-dollar' : collect ? 'fa-sack-dollar' : 'fa-scale-balanced' %>"></i><%= giveBack ? 'Give back to customer' : collect ? 'Collect from customer' : 'Settled' %></span>
-      <div class="val num"><%= known ? money(balance) : '–' %></div>
+    <div id="resBox" class="card stat result <%= giveBack ? 'give' : collect ? 'take' : '' %>">
+      <span class="lb"><i class="fa-solid <%= giveBack ? 'fa-hand-holding-dollar' : collect ? 'fa-sack-dollar' : 'fa-scale-balanced' %>"></i><span id="resLb"><%= giveBack ? 'Give back to customer' : collect ? 'Collect from customer' : 'Settled' %></span></span>
+      <div class="val num" id="resVal"><%= known ? money(balance) : '–' %></div>
     </div>
   </div>
 
@@ -131,6 +133,7 @@
       <% if (table) { %>
         <div class="tbl-wrap"><%- table %></div>
         <div class="legend"><span>Red end date</span> = still with the customer; rent is counted till today.</div>
+        <% if (lessToday) { %><div class="mt-note" id="mtNote" hidden><i class="fa-solid fa-clock"></i> Came before 10 am: today's rent of <b><%= money(lessToday) %></b> is taken off.</div><% } %>
       <% } else { %>
         <div class="empty"><i class="fa-solid fa-triangle-exclamation"></i>The bill could not be worked out. <a href="/print3/<%= receiptEdit._id %>" style="text-decoration:underline">Open the bill</a> to check.</div>
       <% } %>
@@ -140,7 +143,7 @@
   <div class="card cl-costs">
     <span><i class="fa-solid fa-helmet-safety" style="color:var(--ink-3)"></i> Our costs on this job (not on the bill):
       <b class="num"><%= OC.list.length ? money(OC.total) : 'none' %></b><% if (OC.due) { %> <span class="tag late"><%= money(OC.due) %> still to pay</span><% } %></span>
-    <% if (known && OC.list.length) { %><span>Earned after our costs: <b class="num" style="color:<%= rent - OC.total < 0 ? 'var(--bad)' : 'var(--good)' %>"><%= rent - OC.total < 0 ? '−' : '' %><%= money(rent - OC.total) %></b></span><% } %>
+    <% if (known && OC.list.length) { %><span>Earned after our costs: <b class="num" id="earned" style="color:<%= rent - OC.total < 0 ? 'var(--bad)' : 'var(--good)' %>"><%= rent - OC.total < 0 ? '−' : '' %><%= money(rent - OC.total) %></b></span><% } %>
     <a class="btn btn-sm" href="/receipt/<%= receiptEdit._id %>/costs" style="margin-left:auto"><i class="fa-solid fa-pen"></i><%= OC.list.length ? 'See / add costs' : 'Add a cost' %></a>
   </div>
   </div>
@@ -168,7 +171,7 @@
           </div>
         </div>
         </div>
-        <p class="help" id="amountHelp"><% if (known) { %>From the bill: <b><%= giveBack ? 'give back ' + money(balance) : collect ? 'collect ' + money(balance) : 'nothing to settle' %></b>. Change it if you settled on another amount (discount, damage…).<% } %></p>
+        <p class="help" id="amountHelp"><% if (known) { %>From the bill: <b id="helpAmt"><%= giveBack ? 'give back ' + money(balance) : collect ? 'collect ' + money(balance) : 'nothing to settle' %></b>. Change it if you settled on another amount (discount, damage…).<% } %></p>
 
 
         <div class="cl-two">
@@ -186,6 +189,11 @@
             <span>Return all items still out into stock
               <small><%= generalOut.map(x => x.name + ' × ' + x.qty).join(', ') %></small></span>
           </label>
+          <% if (lessToday) { %>
+          <label class="ret" id="mtRow"><input type="checkbox" id="mtTick" name="mtTick">
+            <span>Came before 10 am, no rent today (MT)<small>Takes <%= money(lessToday) %> off. Ticks by itself before 10 am.</small></span>
+          </label>
+          <% } %>
         <% } %>
         <% if (otherOut.length) { %>
           <div class="warnbox"><i class="fa-solid fa-triangle-exclamation"></i> Still with the customer and <b>not</b> returned by clearing. Enter their return first if they came back:
@@ -200,6 +208,7 @@
 </div>
 </main>
 
+<script src="/javascripts/mt-tick.js"></script>
 <script>
 (function () {
   const f = document.getElementById('clearForm');
@@ -232,6 +241,31 @@
     if (c && /^You send/.test(c.text)) say.textContent = c.text + '.';
   }
   f.addEventListener('input', draw); f.addEventListener('change', draw); draw();
+  // Came before 10 am: today's rent of what comes back by closing is taken off
+  const mt = document.getElementById('mtTick'), all = document.getElementById('addinitem');
+  if (mt) {
+    const bill = <%- JSON.stringify({ rent: known ? rent : 0, advance, less: lessToday, costs: OC.total || 0 }) %>, $ = id => document.getElementById(id);
+    const rs0 = n => '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
+    let shown = f.Finalamount.value;   // an amount typed by hand is never changed
+    const bal = () => { const on = mt.checked && all.checked; return { on, rent: bill.rent - (on ? bill.less : 0) }; };
+    const figures = () => {
+      $('mtRow').hidden = !all.checked;
+      const x = bal(), b = Math.round((bill.advance - x.rent) * 100) / 100;
+      $('rentLb').textContent = x.on ? 'Rent, today not counted' : 'Rent till today'; $('rentVal').textContent = rs0(x.rent);
+      $('resBox').className = 'card stat result ' + (b > 0 ? 'give' : b < 0 ? 'take' : ''); $('resVal').textContent = rs0(b);
+      $('resLb').textContent = b > 0 ? 'Give back to customer' : b < 0 ? 'Collect from customer' : 'Settled';
+      $('helpAmt').textContent = b > 0 ? 'give back ' + rs0(b) : b < 0 ? 'collect ' + rs0(b) : 'nothing to settle';
+      $('mtNote') && ($('mtNote').hidden = !x.on);
+      if ($('earned')) { const e = x.rent - bill.costs; $('earned').textContent = (e < 0 ? '−' : '') + rs0(e); $('earned').style.color = e < 0 ? 'var(--bad)' : 'var(--good)'; }
+      if (f.Finalamount.value === shown) {
+        shown = f.Finalamount.value = String(Math.abs(Math.round(b)));
+        f.querySelector('[name=moneydeborcre][value="' + (b < 0 ? 1 : 0) + '"]').checked = true;
+      }
+      draw();
+    };
+    all.addEventListener('change', figures);
+    ttMt(mt, when, figures);
+  }
   f.addEventListener('submit', e => {
     const amt = Number(f.Finalamount.value) || 0, c = change();
     const out = f.querySelector('[name=moneydeborcre]:checked').value === '0';

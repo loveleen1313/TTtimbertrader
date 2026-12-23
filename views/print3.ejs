@@ -801,9 +801,9 @@ const formattedReturnDate = returnDate.toLocaleString('en-GB', {
     hour12: false
 });
 
-const msDifference = returnDate.getTime() - dateObject1.getTime();
-
-const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
+const backMt = item.returnscaffolding[0].mtTick === 'on';   // came before 10 am: that day is not counted
+const dayNumber = d => Math.floor(d.getTime() / (24 * 60 * 60 * 1000));   // whole dates, the clock time does not matter
+const totalDays = Math.max(1, dayNumber(returnDate) - dayNumber(dateObject1) + (backMt ? 0 : 1));
 %>
 
 <tr>
@@ -822,7 +822,7 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
     <% if(totalDays <= item.numberofdayscaffolding){ %>
 
         <td>
-            <%= formattedReturnDate %>
+            <%= formattedReturnDate %><%= backMt ? ' MT' : '' %>
         </td>
 
         <td>
@@ -902,42 +902,20 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
         const start = new Date(item.Dateandtimescaffolding);
         const days = Number(item.numberofdayscaffolding);
 
-        start.setDate(start.getDate() + days);
+        start.setUTCDate(start.getUTCDate() + days);
 
         const extensionStartFormatted =
-            start.toLocaleDateString('en-GB');
+            start.toLocaleDateString('en-GB', { timeZone: 'UTC' });
     %>
 
     <%= extensionStartFormatted %>
 </td>
     <td>
-        <%= formattedReturnDate %>
+        <%= formattedReturnDate %><%= backMt ? ' MT' : '' %>
     </td>
 <td>
     <%
-        const startDateText = extensionStartFormatted;
-        const returnDateText = formattedReturnDate;
-
-        const [sd, sm, sy] = startDateText.split('/');
-        const [rd, rm, ry] = returnDateText.split('/');
-
-        const startDate = new Date(
-            Number(sy),
-            Number(sm) - 1,
-            Number(sd)
-        );
-
-        const returnDate = new Date(
-            Number(ry),
-            Number(rm) - 1,
-            Number(rd)
-        );
-
-        const extensionDays =
-            Math.round(
-                (returnDate - startDate) /
-                (1000 * 60 * 60 * 24)
-            ) + 1;
+        const extensionDays = totalDays - Number(item.numberofdayscaffolding);
     %>
 
     <%= extensionDays %> days

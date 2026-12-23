@@ -93,7 +93,7 @@ const ITEMS = [
   { path: 'receiptclientname', select: 'clientName address phone', options: lean },
   { path: 'generalitemreceipt', options: lean, populate: { path: 'onngoing', model: 'returnitem', select: 'quantity returndateAt mtTick', options: lean } },
   { path: 'farmaitemreceipt', options: lean, populate: { path: 'onngoing', model: 'farmain', select: 'noofsetsfarma returndateAt mtTick', options: lean } },
-  { path: 'scaffoldingitemreceipt', options: lean, populate: { path: 'returnscaffolding', model: 'scaffoldingin', select: 'Dateandtimescaffoldingreturn quantityscaffolding', options: lean } }
+  { path: 'scaffoldingitemreceipt', options: lean, populate: { path: 'returnscaffolding', model: 'scaffoldingin', select: 'Dateandtimescaffoldingreturn quantityscaffolding mtTick', options: lean } }
 ];
 const MONEY = [
   { path: 'moneyreceipt', select: 'inandout amount comment Dateandtimeinandout modeofpayment', options: lean },

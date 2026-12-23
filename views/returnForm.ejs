@@ -10,8 +10,9 @@
   .sr .top label.d { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
   .sr input.field { height: 42px; padding: 0 12px; border: 1px solid #cfd4dc; border-radius: 9px; background: #fff; font: inherit; font-size: 15px; color: #111; margin: 0; box-sizing: border-box; }
   .sr input.field:focus { outline: 2px solid #1f6f3f; outline-offset: 1px; }
-  .sr .mt { display: inline-flex; align-items: center; gap: 8px; height: 42px; font-weight: 600; cursor: pointer; }
-  .sr .mt input { width: 20px; height: 20px; accent-color: #1f6f3f; margin: 0; }
+  .sr .mt small { display: block; font-weight: 400; font-size: 12.5px; color: #5b6472; }
+  .sr .mt { display: inline-flex; align-items: center; gap: 10px; min-height: 42px; font-weight: 600; cursor: pointer; }
+  .sr .mt input { flex: none; width: 20px; height: 20px; accent-color: #1f6f3f; margin: 0; }
   .sr .scaff { margin-top: 14px; }
   .sr .shead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #e6e8ec; }
   .sr .shead h2 { margin: 0; font-size: 17px; }
@@ -54,7 +55,7 @@
       <label class="d">Date and time it came back
         <input class="field" type="datetime-local" name="datetimeshow" value="<%= when %>" required>
       </label>
-      <label class="mt"><input type="checkbox" name="mtTick" <%= mt ? 'checked' : '' %>> MT</label>
+      <label class="mt"><input type="checkbox" id="mtTick" name="mtTick" <%= mt ? 'checked' : '' %> <%= mtOwn ? 'data-own=1' : '' %>><span>Came before 10 am, no rent today (MT)<small>Ticks by itself when the time is before 10 am</small></span></label>
     </section>
     <% } %>
 
@@ -98,7 +99,9 @@
   </form>
 </div>
 </main>
+<script src="/javascripts/mt-tick.js"></script>
 <script>
+  ttMt(document.getElementById('mtTick'), document.querySelector('[name=datetimeshow]'));
   (function () {
     const form = document.getElementById('srForm'), save = document.getElementById('srSave');
     const mark = i => i.classList.toggle('over', Number(i.value) > Number(i.dataset.out));

@@ -825,7 +825,7 @@ else {
                                       <% const date = new Date(ongoingItemId.returndateAt); %>
                                       <% const formattedDatee = fmtDT(ongoingItemId.returndateAt); %>
                                     <td>
-                                      <%= formattedDatee %>
+                                      <%= formattedDatee %><%= ongoingItemId.mtTick === 'on' ? ' MT' : '' %>
                                     </td>
                                     <td>
                                       <%= ongoingItemId.
@@ -1010,7 +1010,7 @@ else {
         <% const returnDate = new Date(returnItem.Dateandtimescaffoldingreturn); %>
 
         <td>
-          <%= fmtDT(returnItem.Dateandtimescaffoldingreturn) %>
+          <%= fmtDT(returnItem.Dateandtimescaffoldingreturn) %><%= returnItem.mtTick === 'on' ? ' MT' : '' %>
         </td>
 
         <td>

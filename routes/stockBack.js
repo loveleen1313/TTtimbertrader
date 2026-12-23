@@ -12,6 +12,7 @@ const farmain = require('./farmain');
 const scaffoldingout = require('./scaffoldingout');
 const scaffoldingin = require('./scaffoldingin');
 const ttreceipt = require('./reciept');
+const { mtFor } = require('./receiptRent');
 
 const num = v => Number(v) || 0;
 
@@ -24,14 +25,14 @@ async function addStock(find, qty, session) {
 }
 
 // Closing an account with "return all": what is still out on each general item comes back into stock
-async function returnAllGeneral(receiptId, generalIds, when, session) {
+async function returnAllGeneral(receiptId, generalIds, when, session, early) {   // early: came before 10 am (MT)
   for (const id of generalIds || []) {
     const line = await generalout.findById(id).session(session || null);
     if (!line) continue;
     const back = await returnitem.find({ _id: { $in: line.onngoing || [] } }).select('quantity').session(session || null).lean();
     const left = num(line.Quantity) - back.reduce((s, r) => s + num(r.quantity), 0);
     if (!(left > 0)) continue;
-    const [ret] = await returnitem.create([{ Itemname: line.itemoutname, comment: 'account clear ', quantity: left, returndateActual: when, returndateAt: when, ongoing: id, receipt: receiptId }], { session });
+    const [ret] = await returnitem.create([{ Itemname: line.itemoutname, comment: 'account clear ', quantity: left, returndateActual: when, returndateAt: when, mtTick: mtFor(line.Dateandtime, when, early), ongoing: id, receipt: receiptId }], { session });
     await addStock({ itemName: line.itemoutname }, left, session);
     await ttreceipt.updateOne({ _id: receiptId }, { $push: { generalinreceipt: ret._id } }, { session });
     await generalout.updateOne({ _id: id }, { $push: { onngoing: ret._id } }, { session });

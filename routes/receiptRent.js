@@ -3,7 +3,8 @@
 //  - general / farma: each part runs from its start day to its end day (both days counted);
 //    after a return the next part starts the next day, or the same day if the return is marked MT.
 //  - scaffolding: package rate x sets covers the package days (minimum charge), then the
-//    per-day rate x sets for each extra day; it stops at the return date once returned.
+//    per-day rate x sets for each extra day; it stops at the return date once returned
+//    (the day before, if the return is marked MT).
 // Dates are stored as Indian time written as UTC, so "today" is now + 5:30.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -35,6 +36,20 @@ function billRent(outDate, qty, rent, returns, retQtyKey) {
     if (returns[i]) working -= num(returns[i][retQtyKey]);
   }
   return total;
+}
+
+// Came back before 10 am (MT): that day is not counted. Material given that same day still pays one day.
+const dayNo = d => Math.floor(new Date(d).getTime() / DAY_MS);
+const mtFor = (givenAt, when, ticked) => (ticked && !(dayNo(givenAt) >= dayNo(when)) ? 'on' : undefined);
+
+// What closing before 10 am takes off: today's rent of the general items still out
+function lastDayRent(receipt) {
+  const today = dayNo(Date.now() + IST_MS);
+  return (receipt.generalitemreceipt || []).reduce((sum, item) => {
+    if (!item || !(dayNo(item.Dateandtime) < today)) return sum;
+    const out = num(item.Quantity) - (item.onngoing || []).reduce((s, r) => s + num(r && r.quantity), 0);
+    return out > 0 ? sum + out * num(item.rent) : sum;
+  }, 0);
 }
 
 // Days counted so far for a date (the out day counts as day 1)
@@ -77,6 +92,7 @@ function summarise(receipt) {
       const start = new Date(item.Dateandtimescaffolding); start.setUTCHours(0, 0, 0, 0);
       const end = new Date(ret); end.setUTCHours(0, 0, 0, 0);
       daysUsed = Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1;
+      if (item.returnscaffolding[0].mtTick === 'on') daysUsed = Math.max(1, daysUsed - 1);
     } else {
       daysUsed = daysSince(item.Dateandtimescaffolding);
       scaff.push({ sets, perDay, daysLeftInPackage: Math.max(0, packageDays - daysUsed) });
@@ -111,4 +127,4 @@ function summarise(receipt) {
   return { rent, extra, due, advance, remaining, dailyNow, dailyLater, runway, coveredTill };
 }
 
-module.exports = { summarise, billRent };
+module.exports = { summarise, billRent, mtFor, lastDayRent };

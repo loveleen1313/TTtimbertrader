@@ -9,6 +9,7 @@
   const rs = n => '₹' + Math.abs(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const day = d => new Date(d).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
   const net = Math.round(rows.reduce((s, x) => s + x.balance, 0) * 100) / 100;
+  const less = Math.round(rows.reduce((s, x) => s + (Number(x.lastDay) || 0), 0) * 100) / 100;   // today's rent of what comes back by closing
   const back = rows.flatMap(x => x.out.filter(o => o.general).map(o => o.name + ' × ' + o.qty)), stay = rows.flatMap(x => x.out.filter(o => !o.general).map(o => x.no + ': ' + o.name + ' × ' + o.qty));
 %>
 <main class="table eq-frame">
@@ -24,8 +25,8 @@
     <input type="hidden" name="stamp" value="<%= stamp %>">
     <div class="tbl-wrap"><table class="tbl jc-tbl">
       <thead><tr><th>Receipt</th><th class="r">Rent</th><th class="r">Advance</th><th class="r">Balance</th><th class="r">Goes to money in and out</th></tr></thead>
-      <tbody><% rows.forEach(x => { %><tr><td><a href="/print3/<%= x.id %>" target="_blank" rel="noopener"><%= x.no %></a><br><small class="muted"><%= day(x.date) %></small></td><td class="r num"><%= rs(x.rent) %></td><td class="r num"><%= x.advance < 0 ? '−' : '' %><%= rs(x.advance) %><% if (x.pending) { %><br><small style="color:#b45309"><%= rs(x.pending) %> pending, not counted</small><% } %></td><td class="r num"><%= x.balance > 0 ? rs(x.balance) + ' to take' : x.balance < 0 ? rs(x.balance) + ' to give' : 'Settled' %></td><td class="r num jc-share"></td></tr><% }) %></tbody>
-      <tfoot><tr><td>Total</td><td class="r num"><%= rs(rows.reduce((s, x) => s + x.rent, 0)) %></td><td class="r num"><%= rs(rows.reduce((s, x) => s + x.advance, 0)) %></td><td class="r num"><%= net > 0 ? rs(net) + ' to take' : net < 0 ? rs(net) + ' to give' : 'Settled' %></td><td class="r num" id="jcNet"></td></tr></tfoot>
+      <tbody><% rows.forEach(x => { %><tr><td><a href="/print3/<%= x.id %>" target="_blank" rel="noopener"><%= x.no %></a><br><small class="muted"><%= day(x.date) %></small></td><td class="r num jc-rent"><%= rs(x.rent) %></td><td class="r num"><%= x.advance < 0 ? '−' : '' %><%= rs(x.advance) %><% if (x.pending) { %><br><small style="color:#b45309"><%= rs(x.pending) %> pending, not counted</small><% } %></td><td class="r num jc-bal"><%= x.balance > 0 ? rs(x.balance) + ' to take' : x.balance < 0 ? rs(x.balance) + ' to give' : 'Settled' %></td><td class="r num jc-share"></td></tr><% }) %></tbody>
+      <tfoot><tr><td>Total</td><td class="r num" id="jcRent"><%= rs(rows.reduce((s, x) => s + x.rent, 0)) %></td><td class="r num"><%= rs(rows.reduce((s, x) => s + x.advance, 0)) %></td><td class="r num" id="jcBal"><%= net > 0 ? rs(net) + ' to take' : net < 0 ? rs(net) + ' to give' : 'Settled' %></td><td class="r num" id="jcNet"></td></tr></tfoot>
     </table></div>
 
     <div class="jc-form">
@@ -40,11 +41,13 @@
     </div>
     <p class="jc-diff" id="jcDiff" role="status"></p>
     <% if (back.length) { %><label class="jc-ret"><input type="checkbox" name="returnAll" value="1" checked><span>Return all items still out into stock<small><%= back.join(', ') %></small></span></label><% } %>
+    <% if (back.length && less) { %><label class="jc-ret" id="jcMtRow"><input type="checkbox" name="mtTick" id="jcMt" value="on"><span>Came before 10 am, no rent today (MT)<small>Takes <%= rs(less) %> off. Ticks by itself before 10 am.</small></span></label><% } %>
     <% if (stay.length) { %><div class="jc-warn">Still with the customer and <b>not</b> returned by closing. Enter their return first if they came back: <%= stay.join(', ') %></div><% } %>
     <div class="jp-foot"><span></span><button class="btn btn-primary" id="jcGo">Close <%= rows.length === 1 ? 'the receipt' : 'all ' + rows.length + ' receipts' %></button></div>
   </form>
-  <script type="application/json" id="jcData"><%- JSON.stringify({ balances: rows.map(x => x.balance), name, nos: rows.map(x => x.no) }).replace(/</g, '\\u003c') %></script>
+  <script type="application/json" id="jcData"><%- JSON.stringify({ balances: rows.map(x => x.balance), rents: rows.map(x => x.rent), less: rows.map(x => Number(x.lastDay) || 0), name, nos: rows.map(x => x.no) }).replace(/</g, '\\u003c') %></script>
   <script src="/javascripts/joint-split.js"></script>
+  <script src="/javascripts/mt-tick.js"></script>
   <script src="/javascripts/joint-close.js"></script>
   <script src="/javascripts/once.js"></script>
   <% } %>

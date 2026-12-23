@@ -6,7 +6,8 @@ router.use(require('./currentUser').middleware);   // lets new money entries rec
 router.use(require('./daybookLogger'));
 const access = require('./access');
 const receiptMoney = require('./receiptMoney');
-router.use((req, res, next) => { res.locals.receiptMoney = receiptMoney; next(); });   // received and pending money, for slips and bills
+const receiptRent = require('./receiptRent');
+router.use((req, res, next) => { res.locals.receiptMoney = receiptMoney; res.locals.receiptRent = receiptRent; next(); });   // received and pending money, and rent, for slips, bills and lists
 router.use(access.locals);   // canMoneyChart / canHardware for the menu (lists in routes/access.js)
 // Labour: workers, attendance, salary, payments (all behind login)
 router.use(require('./labourRoutes'));
@@ -1316,7 +1317,7 @@ function populateReceiptList(query) {
     .populate({
       path: 'scaffoldingitemreceipt',
       options: lean,
-      populate: { path: 'returnscaffolding', model: 'scaffoldingin', select: 'Dateandtimescaffoldingreturn', options: lean }
+      populate: { path: 'returnscaffolding', model: 'scaffoldingin', select: 'Dateandtimescaffoldingreturn mtTick', options: lean }
     })
     .populate({
       path: 'generalitemreceipt',
@@ -2641,7 +2642,7 @@ router.get('/seebill/:id', isLoggedIn, async (req, res) => {
 
     const ourCosts = await require('./receiptCostRoutes').costsFor(receiptEdit._id).catch(() => null);
     const joint = await require('./jointBillModel').findOne({ receipts: receiptEdit._id }).lean().catch(() => null);
-    res.render('seebill', { receiptEdit, joint, table, rent, advance: Math.round(advance * 100) / 100, stillOut, ourCosts });
+    res.render('seebill', { receiptEdit, joint, table, rent, advance: Math.round(advance * 100) / 100, stillOut, ourCosts, lastDay: receiptRent.lastDayRent(receiptEdit) });
   } catch (error) {
     console.error(error);
     res.status(500).send('Could not open the clear page');
@@ -2705,7 +2706,7 @@ router.get('/printall', async (req, res) => {
     const [allCount, allproducts] = await Promise.all([ttreceipt.countDocuments({}), ttreceipt.find(wanted)
       .populate('receiptclientname')
       .populate('receiptclientsitename')
-      .populate('scaffoldingitemreceipt')
+      .populate({ path: 'scaffoldingitemreceipt', populate: { path: 'returnscaffolding', model: 'scaffoldingin' } })
       .populate({
         path: 'generalitemreceipt',
         populate: {
@@ -2715,7 +2716,7 @@ router.get('/printall', async (req, res) => {
     })
       .populate('moneyreceipt')
             .populate('additionalcharges')
-      .populate('farmaitemreceipt')]);
+      .populate({ path: 'farmaitemreceipt', populate: { path: 'onngoing', model: 'farmain' } })]);
     const filteredProducts = allproducts;
     const totalNonFiltered = allCount - filteredProducts.length;
 
@@ -5933,6 +5934,7 @@ router.get('/generaloutall', async (req, res) => {
               quantity: stillOut,
               returndateActual: clearedAt,
               returndateAt: clearedAt,
+              mtTick: receiptRent.mtFor(generalin.Dateandtime, clearedAt, req.body.mtTick),   // came before 10 am
               ongoing: generalid,
               receipt: receiptId,
             });

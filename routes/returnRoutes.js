@@ -14,6 +14,7 @@ const additionalcharge = require('./additionalcharges');
 const returnitem = require('./returnitem');
 const generalout = require('./generalout');
 const S = require('./stockBack');
+const { mtFor } = require('./receiptRent');
 
 const router = express.Router();
 const num = v => Number(v) || 0;
@@ -61,7 +62,7 @@ async function showForm(kind, req, res, next, extra) {
     lines: (r[kind.onReceipt] || []).filter(s => s && s._id).map(s => status(kind, s)),
     message: x.message || '', askMore: !!x.askMore,
     when: (x.body && x.body.datetimeshow) || moment.tz('Asia/Kolkata').format('YYYY-MM-DDTHH:mm'),
-    mt: !!(x.body && x.body.mtTick), entered: x.entered || {},
+    mt: !!(x.body && x.body.mtTick), mtOwn: !!x.body, entered: x.entered || {},
   });
 }
 
@@ -107,7 +108,7 @@ async function saveReturn(kind, req, res, next) {
         if (n > st.setsOut) tooMany.push(st.name + ': ' + n + ' sets (only ' + st.setsOut + ' out)');
         st.parts.forEach((p, k) => { if (qty[k] > p.out) tooMany.push(st.name + ' ' + p.label + ': ' + qty[k] + ' (only ' + p.out + ' out)'); });
 
-        const doc = { comment: String(notes[i] || '').trim(), [kind.at]: when.toDate(), mtTick: b.mtTick, [kind.sets]: n, stockBack: true, ...kind.link(line, req.params.id) };
+        const doc = { comment: String(notes[i] || '').trim(), [kind.at]: when.toDate(), mtTick: mtFor(line[kind.given], when.toDate(), b.mtTick), [kind.sets]: n, stockBack: true, ...kind.link(line, req.params.id) };
         kind.parts.forEach((p, k) => { doc[p.back] = qty[k]; });
         const [ret] = await kind.In.create([doc], { session });
         await kind.Out.updateOne({ _id: line._id }, { $push: { [kind.returns]: ret._id } }, { session });
@@ -141,8 +142,9 @@ router.post('/savereturngeneralitem/:id', isId, async (req, res, next) => {
       for (let i = 0; i < ids.length; i++) {
         const quantity = parseInt(qtys[i], 10);
         if (!(quantity > 0) || !mongoose.isValidObjectId(ids[i])) continue;
+        const line = await generalout.findById(ids[i]).select('Dateandtime').session(session).lean();
         const [ret] = await returnitem.create([{
-          Itemname: names[i], comment: notes[i], quantity, returndateAt: when.toDate(), receipt: req.params.id, ongoing: ids[i], mtTick: b.mtTick,
+          Itemname: names[i], comment: notes[i], quantity, returndateAt: when.toDate(), receipt: req.params.id, ongoing: ids[i], mtTick: mtFor(line && line.Dateandtime, when.toDate(), b.mtTick),
         }], { session });
         await generalout.updateOne({ _id: ids[i] }, { $push: { onngoing: ret._id } }, { session });
         await ttreceipt.updateOne({ _id: req.params.id }, { $push: { generalinreceipt: ret._id } }, { session });

@@ -159,7 +159,8 @@ function build(raw) {
       const sets = num(c.quantityscaffolding), N = Math.max(1, num(c.numberofdayscaffolding));
       const rr = retsOf(c, cIn, 'returnscaffolding').sort((a, b) => new Date(a.Dateandtimescaffoldingreturn) - new Date(b.Dateandtimescaffoldingreturn));
       const firstRet = rr.length ? dayOf(rr[0].Dateandtimescaffoldingreturn) : null;
-      const sc = { rec, s, N, P: num(c.rentmultipledayscaffolding) * sets, A: num(c.rateafterdayscaffolding) * sets, e: firstRet != null ? firstRet : endOpen,
+      const sc = { rec, s, N, P: num(c.rentmultipledayscaffolding) * sets, A: num(c.rateafterdayscaffolding) * sets,
+        e: firstRet != null ? firstRet - (rr[0].mtTick === 'on' ? 1 : 0) : endOpen,
         label: 'Scaffolding ' + num(c.lengthoutscaffolding) + "'×" + num(c.heightoutscaffolding) + "'" };
       scaffs.push(sc);
       if (open && firstRet == null) rec.scaffEnds.push({ day: s + N - 1, label: sc.label });

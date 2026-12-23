@@ -206,7 +206,7 @@ margin: 10px;
      
         <table>
           <h3 style="margin: 8px 0 5px 15px; font-weight: 600;">Date & Time</h3>
-          <div style="display: flex; align-items: center; gap: 15px; margin-left: 15px;">
+          <div style="display: flex; align-items: center; gap: 15px; margin-left: 15px; flex-wrap: wrap;">
             <input type="datetime-local" name="datetimeshow" id="datetimeshow" 
                    style="padding: 8px; width: 360px; border: 1px solid #ccc; border-radius: 5px; font-size: 14px; 
                           box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
@@ -215,12 +215,13 @@ margin: 10px;
             <label for="tick-checkbox" style="display: flex; align-items: center; cursor: pointer; user-select: none;">
               <input type="checkbox" id="tick-checkbox" name="mtTick" style="display: none;">
               <span class="custom-checkbox"></span>
-              <span style="margin-left: 8px; font-weight: 500; color: #333; font-size: 14px;">MT</span>
+              <span style="margin-left: 8px; font-weight: 500; color: #333; font-size: 14px;">Came before 10 am, no rent today (MT)<small style="display:block;font-weight:400;font-size:12.5px;color:#5b6472">Ticks by itself when the time is before 10 am</small></span>
             </label>
           </div>
           
           <style>
             .custom-checkbox {
+              flex: none;
               width: 24px;
               height: 24px;
               border: 2px solid #007bff;
@@ -312,6 +313,7 @@ margin: 10px;
 </main>
 
 
+<script src="/javascripts/mt-tick.js"></script>
 <script>
     // Function to update the input with current date and time
     function updateDateTime() {
@@ -328,6 +330,7 @@ margin: 10px;
         document.getElementById('datetimeshow').value = formattedDateTime;
     }
     updateDateTime();
+    ttMt(document.getElementById('tick-checkbox'), document.getElementById('datetimeshow'));
 
     (function () {
         const form = document.querySelector('form[action^="/savereturngeneralitem/"]');
