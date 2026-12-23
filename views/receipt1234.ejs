@@ -2554,87 +2554,9 @@ document.addEventListener("input", function (e) {
            }
          }
      
- function calculateAmountt(input) {
-           const row = input.closest('.form-rowss');
-           const heightInput = row.querySelector('#Wrapper input[name="height[]"]');
-           const lengthInput = row.querySelector('input[name="length[]"]');
-           const Cuplock10ftInput = row.querySelector('input[name="Cuplock10ftscaffolding[]"]');
-           const Cuplock5ftInput = row.querySelector('input[name="Cuplock5ftscaffolding[]"]');
-           const ledger5ftInput = row.querySelector('input[name="ledger5ftscaffolding[]"]');
-           const ledger3ftInput = row.querySelector('input[name="ledger3ftscaffolding[]"]');
-           const pinInput = row.querySelector('input[name="pinscaffolding[]"]');
-     
-           // Check if both height and length inputs have values
-           if (heightInput.value && lengthInput.value) {
-             const height = parseFloat(heightInput.value);
-             const length = parseFloat(lengthInput.value);
-     
-             var lastDigit = length % 10;
-             var lastDigit2 = parseFloat(height) - 5;
-     
-             let cuplock10ft, cuplock5ft, ledger5ft, ledger3ft, pin;
-     
-             if (length % 5 == 0 && height % 5 == 0) {
-               if (height % 10 == 0) 
-               {
-                 cuplock10ft = (((parseFloat(length) / 5) + 1) * 2) * (height / 10);
-                 pin = (((parseFloat(length) / 5) + 1) * 2) * ((height / 10) - 1);
-                 console.log(1);
-               } 
-              
-               else if (height % 5 == 0 && height % 10 !== 0) 
-               {
-                 cuplock10ft = (((parseFloat(length) / 5) + 1) * 2) * ((height-5) / 10);
-                 cuplock5ft = (((parseFloat(length) / 5) + 1) * 2);
-               }
-               ledger5ft = ((parseFloat(length) / 5) * 4) * (height / 10);
-               ledger3ft = (((parseFloat(length) / 5) * 2) * (height / 10)) + ((height / 10) * 2);
-             }   
-             else if ((lastDigit == 3 || lastDigit == 8) && height % 5 == 0) {
-               if (height % 10 == 0) {
-                 cuplock10ft = ((((parseFloat(length) + 2) / 5) + 1) * 2) * (height / 10);
-                 pin = (((parseFloat(length) / 5) + 1) * 2) * ((height - 10) / 10);
-               } 
-              
-               else if (height % 5 == 0 && height % 10 !== 0)
-               {
-                 cuplock10ft = ((((parseFloat(length) + 2) / 5) + 1) * 2) * ((height - 5) / 10);
-                 pin = cuplock10ft;
-                 cuplock5ft = ((((parseFloat(length) + 2) / 5) + 1) * 2);
-               }
-               ledger5ft = (((parseFloat(length) - 3) / 5) * 4) * (height / 10);
-               var diffe = ((((parseFloat(length) + 2)) / 5) * 4) * (height / 10) - ledger5ft;
-               ledger3ft = ((((parseFloat(length) - 3) / 5) * 2) * (height / 10)) + ((height / 10) * 2) + ((height / 10) * 6);
-             } 
-             else if (length % 6.5 == 0 && length !== 65) {
-               cuplock10ft = (((parseFloat(length) / 6.5) + 1) * 2) * (lastDigit2 / 10);
-             }
-     
-             Cuplock10ftInput.value = isNaN(cuplock10ft) ? '' : cuplock10ft;
-     Cuplock5ftInput.value = isNaN(cuplock5ft) ? '' : cuplock5ft;
-     ledger5ftInput.value = isNaN(ledger5ft) ? '' : ledger5ft;
-     ledger3ftInput.value = isNaN(ledger3ft) ? '' : ledger3ft;
-     pinInput.value = isNaN(pin) ? '' : pin;
-   }
-    else {
-    
-     Cuplock10ftInput.value = '';
-     Cuplock5ftInput.value = '';
-     ledger5ftInput.value = '';
-     ledger3ftInput.value = '';
-     pinInput.value = '';
-   }
- }
- 
- document.addEventListener('input', function(event) {
-           const target = event.target;
-           if (target.tagName.toLowerCase() === 'input' && target.type === 'text') {
-             calculateAmountt(target);
-           }
-         });
- 
- 
+
  </script>
+ <script src="/javascripts/scaff-parts.js"></script>
 
     
 
