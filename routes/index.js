@@ -5,6 +5,8 @@ router.use(require('./loginGate'));                // every page needs a login (
 router.use(require('./currentUser').middleware);   // lets new money entries record who made them
 router.use(require('./daybookLogger'));
 const access = require('./access');
+const receiptMoney = require('./receiptMoney');
+router.use((req, res, next) => { res.locals.receiptMoney = receiptMoney; next(); });   // received and pending money, for slips and bills
 router.use(access.locals);   // canMoneyChart / canHardware for the menu (lists in routes/access.js)
 // Labour: workers, attendance, salary, payments (all behind login)
 router.use(require('./labourRoutes'));
@@ -1326,7 +1328,7 @@ function populateReceiptList(query) {
       options: lean,
       populate: { path: 'onngoing', model: 'farmain', select: 'noofsetsfarma returndateAt mtTick', options: lean }
     })
-    .populate({ path: 'moneyreceipt', select: 'inandout amount', options: lean })
+    .populate({ path: 'moneyreceipt', select: 'inandout amount modeofpayment Dateandtimeinandout', options: lean })
     .populate({ path: 'additionalcharges', select: 'additionalchargesName additionalchargesCost', options: lean })
     .populate({ path: 'phone', select: '_id', options: lean })
     .lean();
@@ -2630,8 +2632,7 @@ router.get('/seebill/:id', isLoggedIn, async (req, res) => {
     const rent = fm ? Number(fm[1]) : null;
 
     // Security / advance held = money in minus money out on this receipt (same as the bill)
-    let advance = 0;
-    (receiptEdit.moneyreceipt || []).forEach(m => { if (!m) return; if (Number(m.inandout) === 1) advance += Number(m.amount) || 0; else if (Number(m.inandout) === 0) advance -= Number(m.amount) || 0; });
+    const advance = receiptMoney.held(receiptEdit.moneyreceipt);
 
     // What is still with the customer
     const lines = require('./stockCalc').receiptLines(receiptEdit).filter(l => l.pending > 0);
@@ -5244,6 +5245,27 @@ router.get('/itemname/:itemname', async (req, res) => {
 
 
 
+
+// Pending money on a receipt has come: it becomes normal money of today, with the person who took it
+router.post('/money/:id/received', isLoggedIn, async (req, res) => {
+  try {
+    const mode = req.body.mode, stop = (code, text) => { res.locals.skipDaybook = true; return res.status(code).send(text); };
+    if (!['cash', 'paytm'].includes(mode) || !mongoose.isValidObjectId(req.params.id)) return stop(400, 'Please choose cash or Paytm.');
+    const m = await moneyinandout.findById(req.params.id).lean();
+    const receipt = m && await ttreceipt.findOne({ moneyreceipt: m._id }).select('final').lean();
+    if (!receipt) return stop(404, 'This money entry was not found.');
+    if (receipt.final === 1) return stop(409, 'This receipt is already closed.');
+    const now = new Date();
+    // Only if it is still pending: pressed twice, or on two phones, counts once
+    const done = await moneyinandout.updateOne({ _id: m._id, modeofpayment: /^\s*pending\s*$/i },
+      { $set: { modeofpayment: mode, Dateandtimeinandout: new Date(now.getTime() + 19800000), by: req.user._id, enteredAt: now } });
+    if (!done.modifiedCount) res.locals.skipDaybook = true;
+    res.redirect(({ close: '/seebill/', edit: '/return/', money: '/addmoney/' }[req.body.back] || '/addmoney/') + receipt._id);
+  } catch (error) {
+    console.error('Pending money received:', error);
+    res.status(500).send('Could not save. Please try again.');
+  }
+});
 
 router.post('/moneytransaction/:moneytransaction', isLoggedIn , async (req, res) => {
   try {

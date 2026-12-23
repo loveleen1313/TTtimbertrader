@@ -868,13 +868,7 @@
                     <p><span id="result">Result will be displayed here</span></p>
                     <% var finalsecurity = 0 %>
 
-                    <% receiptEdit.moneyreceipt.forEach(item => { %>
-                        <% if (item.inandout === 1) { %>
-                            <% totalAmount += item.amount; %>
-                        <% } else if (item.inandout === 0) { %>
-                            <% totalAmount -= item.amount; %>
-                        <% } %>
-                    <% }); %>
+                    <% totalAmount += receiptMoney.held(receiptEdit.moneyreceipt); %>
                      <!-- Toggle Checkbox -->
 <!-- Toggle Checkbox -->
 <div class="no-print" style="margin-bottom: 10px;">
@@ -885,6 +879,7 @@
 <!-- Security/Advance Section -->
 <div id="securitySection" style="display: none;">
   <h3>Security/Advance: <%= totalAmount %></h3>
+  <% if (receiptMoney.pending(receiptEdit)) { %><h3>Security pending: <%= receiptMoney.pending(receiptEdit) %> (not received yet)</h3><% } %>
 </div>
 
 <!-- CSS to Hide Elements during Print -->

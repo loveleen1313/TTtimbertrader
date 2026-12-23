@@ -569,13 +569,7 @@
 
                                 <% let totalAmount = 0; %>
 
-                                <% product.moneyreceipt.forEach(item => { %>
-                                    <% if (item.inandout === 1) { %>
-                                        <% totalAmount += item.amount; %>
-                                    <% } else if (item.inandout === 0) { %>
-                                        <% totalAmount -= item.amount; %>
-                                    <% } %>
-                                <% }); %>
+                                <% totalAmount += receiptMoney.held(product.moneyreceipt); %>
                                   <div>
                                       <h3>Security:<%= totalAmount %></h3>
                                       <%  finalsecurity += totalAmount; %>

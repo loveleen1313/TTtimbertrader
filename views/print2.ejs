@@ -351,13 +351,7 @@
         </table>
         <% let totalAmount = 0; %>
 
-        <% receiptEdit.moneyreceipt.forEach(item => { %>
-            <% if (item.inandout === 1) { %>
-                <% totalAmount += item.amount; %>
-            <% } else if (item.inandout === 0) { %>
-                <% totalAmount -= item.amount; %>
-            <% } %>
-        <% }); %>
+        <% totalAmount += receiptMoney.held(receiptEdit.moneyreceipt); %>
         <style>
             .flex {
                 display: flex;
@@ -390,6 +384,9 @@
                 <% } else { %>
                     <p><strong>TOTAL :</strong> Rs<%= totalAmount %></p>
                     <p><span id="result">Result will be displayed here</span></p>
+                <% } %>
+                <% const moneyPending = receiptMoney.pending(receiptEdit); if (moneyPending) { %>
+                    <p><strong>Pending :</strong> <span>Rs <%= moneyPending %> (not received yet)</span></p>
                 <% } %>
 
             </div>

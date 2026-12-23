@@ -19,7 +19,7 @@
     'Description of material': 'सामान', 'Item Name': 'सामान', 'Quantity': 'संख्या', 'Unit Price': 'रेट', 'Rate': 'रेट', 'Total': 'कुल', 'Total:': 'कुल:',
     'Start date': 'कब से', 'End date': 'कब तक', 'Total days': 'कुल दिन', 'Sub Total:': 'जोड़:', 'Grand Total:': 'कुल जोड़:', 'Additional Charges :': 'अन्य खर्च :', 'Transport:': 'ट्रांसपोर्ट:',
     'Red end date': 'लाल तारीख', '= item is still with the customer; rent is counted till today.': '= सामान अभी ग्राहक के पास है; किराया आज तक का जुड़ा है।',
-    'Final Bill :': 'फाइनल बिल :', 'Advance / Security :': 'एडवांस / सिक्योरिटी :', 'TOTAL :': 'कुल :', 'TOTAL Rent till date :': 'आज तक का कुल किराया :', 'N.I.L': 'कुछ नहीं',
+    'Final Bill :': 'फाइनल बिल :', 'Advance / Security :': 'एडवांस / सिक्योरिटी :', 'TOTAL :': 'कुल :', 'Pending :': 'बाकी :', '(not received yet)': '(अभी नहीं मिला)', 'TOTAL Rent till date :': 'आज तक का कुल किराया :', 'N.I.L': 'कुछ नहीं',
     'No Pending Amount. All Settled': 'कुछ बाकी नहीं। पूरा हिसाब साफ।',
     'Terms & Conditions:': 'नियम और शर्तें:',
     'Items must be returned to the same godown they were taken from.': 'सामान जिस गोदाम से लिया है, उसी गोदाम में वापस करना होगा।',
@@ -33,7 +33,7 @@
   const LABELS = [
     [/^Customer's Name:/, 'ग्राहक का नाम:'], [/^Phone no:/, 'फोन नं:'], [/^Address:/, 'पता:'], [/^Serial no:/, 'रसीद नं:'],
     [/^Bill Date:/, 'बिल की तारीख:'], [/^Receipt Date:/, 'रसीद की तारीख:'], [/^Receipts:/, 'रसीदें:'], [/^Date:/, 'तारीख:'], [/^Issued By:/, 'किसने दिया:'], [/^Mob :/, 'मोबाइल :'], [/^Office Ph\.:/, 'ऑफिस फोन:'],
-    [/^Security\/Advance:/, 'सिक्योरिटी / एडवांस:'], [/^Amount Payable \(after Advance\):/, 'देने वाली रकम (एडवांस काटकर):'], [/^Refundable Balance to Customer:/, 'ग्राहक को वापस मिलेगा:'],
+    [/^Security pending:/, 'सिक्योरिटी बाकी:'], [/^Security\/Advance:/, 'सिक्योरिटी / एडवांस:'], [/^Amount Payable \(after Advance\):/, 'देने वाली रकम (एडवांस काटकर):'], [/^Refundable Balance to Customer:/, 'ग्राहक को वापस मिलेगा:'],
   ];
   const DATES = {
     Mon: 'सोम', Tue: 'मंगल', Wed: 'बुध', Thu: 'गुरु', Fri: 'शुक्र', Sat: 'शनि', Sun: 'रवि',
@@ -71,7 +71,7 @@
       .replace(/Rs\s*([\d.,]+) for (\d+) days then Rs\s*([\d.,]+) per day/, '₹$1 में $2 दिन, फिर ₹$3 रोज')
       .replace(/Rs\s*([\d.,]+) per day/, '₹$1 रोज')
       .replace(/\bRs\s*(?=[\d-])/g, '₹')
-      .replace(/ back to customer$/, ' ग्राहक को वापस').replace(/No's/g, 'नग')
+      .replace(/ back to customer$/, ' ग्राहक को वापस').replace(/\(not received yet\)$/, '(अभी नहीं मिला)').replace(/No's/g, 'नग')
       .replace(/\bWheel jack\b/i, 'व्हील जैक').replace(/\bM\/C\b/gi, 'मशीन').replace(/\bCut Off\b/i, 'कट ऑफ').replace(/\bNut bolt\b/i, 'नट-बोल्ट')
       .replace(/\bwith ([A-Za-z][A-Za-z ]*[A-Za-z]|[A-Za-z])/i, '$1 सहित'));   // "Compressor With Gun"
   }

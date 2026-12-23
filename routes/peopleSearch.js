@@ -96,7 +96,7 @@ const ITEMS = [
   { path: 'scaffoldingitemreceipt', options: lean, populate: { path: 'returnscaffolding', model: 'scaffoldingin', select: 'Dateandtimescaffoldingreturn quantityscaffolding', options: lean } }
 ];
 const MONEY = [
-  { path: 'moneyreceipt', select: 'inandout amount comment Dateandtimeinandout', options: lean },
+  { path: 'moneyreceipt', select: 'inandout amount comment Dateandtimeinandout modeofpayment', options: lean },
   { path: 'additionalcharges', select: 'additionalchargesCost', options: lean }
 ];
 const size = (...a) => { const s = a.filter(Boolean).join(' × '); return s && ' (' + s + ')'; };   // brackets, so the size is not read as the quantity
@@ -114,7 +114,7 @@ function itemsOf(r, left) {
 // What was taken and given back on one receipt. The entry made at closing is "recipt clear …".
 function moneyOf(r) {
   const o = { advance: 0, more: 0, back: 0, closedOn: null };
-  (r.moneyreceipt || []).filter(Boolean).forEach(m => {
+  (r.moneyreceipt || []).filter(m => m && !require('./receiptMoney').isPending(m)).forEach(m => {
     const atClosing = /cle?ar/i.test(S(m.comment));
     if (m.inandout === 0) o.back += num(m.amount);
     else if (m.inandout === 1) o[atClosing ? 'more' : 'advance'] += num(m.amount);

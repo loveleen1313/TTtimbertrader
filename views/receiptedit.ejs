@@ -466,15 +466,10 @@ else {
 
                           <% let totalAmount = 0; %>
 
-                          <% receiptEdit.moneyreceipt.forEach(item => { %>
-                              <% if (item.inandout === 1) { %>
-                                  <% totalAmount += item.amount; %>
-                              <% } else if (item.inandout === 0) { %>
-                                  <% totalAmount -= item.amount; %>
-                              <% } %>
-                          <% }); %>
+                          <% totalAmount += receiptMoney.held(receiptEdit.moneyreceipt); %>
 
                                 <% const S = rentSummary || { rent: 0, extra: 0, due: 0, remaining: totalAmount, runway: null, dailyNow: 0, dailyLater: 0 }; %>
+                                <%- include('pendingmoney', { back: 'edit' }) %>
                                 <h2> Total Advance : <%= rs(totalAmount) %> <a href="/addmoney/<%= receiptEdit._id %>"><button type="button" class="advance-button">ADD PAYMENT <i class="fa-solid fa-pen-to-square"></i></button></a></h2>
                                 <h2 title="Rent worked out the same way as the bill"> Total Rent till date : <%= rs(S.rent) %>
                                   <% if (S.extra) { %><span class="re-sub">+ <%= rs(S.extra) %> charges = <%= rs(S.due) %></span><% } %></h2>

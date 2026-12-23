@@ -182,6 +182,9 @@ const A = {
   'POST /edit/:id': { text: 'Product edited', ctx: async req => (req.body.itemName || (await nameOf(productModel, 'itemName')(req.params.id))) + (req.body.WorkingQuantity !== undefined ? ' · working qty ' + req.body.WorkingQuantity : '') },
   'GET /deleteitem/:id': { text: 'Product deleted', before: true, ctx: req => nameOf(productModel, 'itemName')(req.params.id) },
 
+  // Money
+  'POST /money/:id/received': { text: 'Pending money received', ctx: async req => (await receiptWith('moneyreceipt')(req.params.id)) + ' · ' + inr(((await moneyinandout.findById(req.params.id).select('amount').lean()) || {}).amount) + ' ' + (req.body.mode || '') },
+
   // Transport list
   'POST /savetransport': { text: 'Transport added', ctx: async req => [req.body.transportName, req.body.phoneNumber, req.body.plateNumber].filter(Boolean).join(' · ') },
   'POST /transport/:id/kind': { text: 'Transport type set', ctx: async req => (await nameOf(transport, 'name')(req.params.id)) + ' → ' + (req.body.kind || '') },

@@ -92,6 +92,7 @@
         <p><span id="result" data-amount="<%= rent %>">Rupees <%= inWords(rent) %> Only</span></p>
         <div id="securitySection" class="print-visible">
           <h3>Security/Advance: ₹ <%= money(advance) %></h3>
+          <% if (moneyPending) { %><h3><span>Security pending: ₹ <%= money(moneyPending) %></span> <span>(not received yet)</span></h3><% } %>
           <% if (left > 0) { %><h3>Amount Payable (after Advance): ₹ <%= money(left) %></h3>
           <% } else if (left < 0) { %><h3>Refundable Balance to Customer: ₹ <%= money(-left) %></h3>
           <% } else { %><h3>No Pending Amount. All Settled</h3><% } %>

@@ -86,7 +86,7 @@ function summarise(receipt) {
   });
 
   const extra = (receipt.additionalcharges || []).reduce((s, c) => s + num(c && c.additionalchargesCost), 0);
-  const advance = (receipt.moneyreceipt || []).reduce((s, m) => s + (m && m.inandout === 1 ? num(m.amount) : m && m.inandout === 0 ? -num(m.amount) : 0), 0);
+  const advance = require('./receiptMoney').held(receipt.moneyreceipt);   // pending money is not counted
   const due = rent + extra;
   const remaining = advance - due;
 

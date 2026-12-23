@@ -12,6 +12,7 @@ const JointBill = require('./jointBillModel');
 const Client = require('./client');
 const ttreceipt = require('./reciept');
 const { summarise } = require('./receiptRent');
+const receiptMoney = require('./receiptMoney');
 const { typed } = require('./receiptNumber');
 const people = require('./peopleSearch');
 const moneyinandout = require('./moneyinandout');
@@ -47,7 +48,7 @@ function inWords(n) {
   return out.join(' ');
 }
 
-const advanceOf = r => paise((r.moneyreceipt || []).reduce((s, m) => s + (m && m.inandout === 1 ? Number(m.amount) || 0 : m && m.inandout === 0 ? -(Number(m.amount) || 0) : 0), 0));
+const advanceOf = r => paise(receiptMoney.held(r.moneyreceipt));   // pending money is not counted
 const totalOf = (html, no) => { const t = html.match(/<!--bill-final:(-?[\d.]+)-->/); if (!t) throw new Error('No total on the bill of ' + no); return Number(t[1]); };   // never go on with a part missing
 const between = (html, a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i + a.length); return i >= 0 && j > i ? html.slice(i, j) : ''; };
 
@@ -73,7 +74,7 @@ router.get('/print3/:id', wrap(async (req, res, next) => {
     head = head || between(html, '<div class="header1">', '<div class="info">');
     const c = r.receiptclientname || {}, site = r.receiptclientsitename;
     parts.push({
-      id: S(r._id), no, date: r.receiptdate, table, rent: totalOf(html, no), advance: advanceOf(r),
+      id: S(r._id), no, date: r.receiptdate, table, rent: totalOf(html, no), advance: advanceOf(r), pending: receiptMoney.pending(r),
       name: S(c.clientName).trim(), phone: S(c.phone).trim(), address: S(c.address).trim(),
       site: site ? [site.clientNamesite, site.addresssite].map(x => S(x).trim()).filter(Boolean).join(', ') : ''
     });
@@ -83,7 +84,7 @@ router.get('/print3/:id', wrap(async (req, res, next) => {
     group: { id: S(group._id) }, parts, style, head, phone, deleted, closed,
     anyOpen: open.length > 0,
     names: people.uniq(parts.map(p => p.name)), phones: people.uniq(parts.map(p => p.phone)), addresses: people.uniq(parts.map(p => p.address)),
-    rent: parts.reduce((s, p) => s + p.rent, 0), advance: paise(parts.reduce((s, p) => s + p.advance, 0)), inWords
+    rent: parts.reduce((s, p) => s + p.rent, 0), advance: paise(parts.reduce((s, p) => s + p.advance, 0)), moneyPending: paise(parts.reduce((s, p) => s + p.pending, 0)), inWords
   });
 }));
 
@@ -165,7 +166,7 @@ async function toClose(res, group) {
     const no = S(r.receiptChallannumber), rent = totalOf(await render(res, 'print3', { receiptEdit: r }), no), advance = advanceOf(r);
     const general = new Set((r.generalitemreceipt || []).filter(Boolean).map(g => S(g.itemoutname).trim()));
     const out = receiptLines(r).filter(l => l.pending > 0).map(l => ({ name: l.name, qty: l.pending, general: general.has(l.name) }));
-    rows.push({ r, id: S(r._id), no, date: r.receiptdate, rent, advance, balance: paise(rent - advance), out });
+    rows.push({ r, id: S(r._id), no, date: r.receiptdate, rent, advance, pending: receiptMoney.pending(r), balance: paise(rent - advance), out });
   }
   return rows;
 }

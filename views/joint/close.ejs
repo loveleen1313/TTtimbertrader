@@ -24,7 +24,7 @@
     <input type="hidden" name="stamp" value="<%= stamp %>">
     <div class="tbl-wrap"><table class="tbl jc-tbl">
       <thead><tr><th>Receipt</th><th class="r">Rent</th><th class="r">Advance</th><th class="r">Balance</th><th class="r">Goes to money in and out</th></tr></thead>
-      <tbody><% rows.forEach(x => { %><tr><td><a href="/print3/<%= x.id %>" target="_blank" rel="noopener"><%= x.no %></a><br><small class="muted"><%= day(x.date) %></small></td><td class="r num"><%= rs(x.rent) %></td><td class="r num"><%= x.advance < 0 ? '−' : '' %><%= rs(x.advance) %></td><td class="r num"><%= x.balance > 0 ? rs(x.balance) + ' to take' : x.balance < 0 ? rs(x.balance) + ' to give' : 'Settled' %></td><td class="r num jc-share"></td></tr><% }) %></tbody>
+      <tbody><% rows.forEach(x => { %><tr><td><a href="/print3/<%= x.id %>" target="_blank" rel="noopener"><%= x.no %></a><br><small class="muted"><%= day(x.date) %></small></td><td class="r num"><%= rs(x.rent) %></td><td class="r num"><%= x.advance < 0 ? '−' : '' %><%= rs(x.advance) %><% if (x.pending) { %><br><small style="color:#b45309"><%= rs(x.pending) %> pending, not counted</small><% } %></td><td class="r num"><%= x.balance > 0 ? rs(x.balance) + ' to take' : x.balance < 0 ? rs(x.balance) + ' to give' : 'Settled' %></td><td class="r num jc-share"></td></tr><% }) %></tbody>
       <tfoot><tr><td>Total</td><td class="r num"><%= rs(rows.reduce((s, x) => s + x.rent, 0)) %></td><td class="r num"><%= rs(rows.reduce((s, x) => s + x.advance, 0)) %></td><td class="r num"><%= net > 0 ? rs(net) + ' to take' : net < 0 ? rs(net) + ' to give' : 'Settled' %></td><td class="r num" id="jcNet"></td></tr></tfoot>
     </table></div>
 

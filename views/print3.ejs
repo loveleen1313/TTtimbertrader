@@ -1257,16 +1257,11 @@ const totalDays = Math.floor(msDifference / (24 * 60 * 60 * 1000)) + 1;
                     <p><span id="result">Result will be displayed here</span></p>
                     <% var finalsecurity = 0 %>
 
-                    <% receiptEdit.moneyreceipt.forEach(item => { %>
-                        <% if (item.inandout === 1) { %>
-                            <% totalAmount += item.amount; %>
-                        <% } else if (item.inandout === 0) { %>
-                            <% totalAmount -= item.amount; %>
-                        <% } %>
-                    <% }); %>
+                    <% totalAmount += receiptMoney.held(receiptEdit.moneyreceipt); %>
 
 <div id="securitySection" class="print-visible">
   <h3>Security/Advance: ₹ <%= money(totalAmount) %></h3>
+  <% const moneyPending = receiptMoney.pending(receiptEdit); if (moneyPending) { %><h3><span>Security pending: ₹ <%= money(moneyPending) %></span> <span>(not received yet)</span></h3><% } %>
   <% let pendingAmount = final - totalAmount; %>
 
   <% if (pendingAmount > 0) { %>

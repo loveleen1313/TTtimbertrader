@@ -10,6 +10,7 @@
 // Receipts that were cleared (final = 1) with pieces never returned are treated as ended on
 // their last return day (their rent stops there).
 const { keyOf, PLATES, SCAFF_PARTS } = require('./stockCalc');
+const { isPending } = require('./receiptMoney');
 
 const DAY = 86400000;
 const S = v => String(v == null ? '' : v);
@@ -76,6 +77,7 @@ function build(raw) {
     };
     for (const id of r.moneyreceipt || []) { const m = moneyById.get(S(id)); if (m) addMoney(rid, m); }
     for (const m of (moneyByReceipt.get(rid) || new Map()).values()) {
+      if (isPending(m)) continue;   // promised, not received
       if (m.inandout == 1) { rec.moneyIn += num(m.amount); const d = dayOf(m.Dateandtimeinandout); if (d != null && (rec.lastPay == null || d > rec.lastPay)) rec.lastPay = d; }
       else rec.moneyOut += num(m.amount);
     }
@@ -380,7 +382,7 @@ async function fetchAll() {
     m('scaffoldingout').find({}).select('-onngoing -labourfitting -labourremoving -transportgoing -transportcoming -__v').lean(),
     m('scaffoldingin').find({}).select('-onngoing -comment -labourfitting -labourremoving -transportgoing -transportcoming -__v').lean(),
     m('additionalcharges').find({}).select('additionalchargesCost').lean(),
-    m('moneyinandout').find({}).select('inandout amount Dateandtimeinandout receipt transactionType').lean(),
+    m('moneyinandout').find({}).select('inandout amount Dateandtimeinandout receipt transactionType modeofpayment').lean(),
     m('product').find({}).select('itemName totalQuantity rentPrice').lean(),
   ]);
   const clientIds = [...new Set(receipts.map(r => r.receiptclientname).filter(Boolean).map(String))];

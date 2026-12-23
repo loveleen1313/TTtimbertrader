@@ -1,0 +1,14 @@
+<%# Money still pending on an open receipt, with one press to mark it as received. Needs receiptEdit and back ('close', 'edit' or 'money'). %>
+<% const waitingMoney = receiptMoney.pending(receiptEdit) ? receiptMoney.waiting(receiptEdit.moneyreceipt) : []; %>
+<% waitingMoney.forEach(m => { const amt = '₹' + Number(m.amount).toLocaleString('en-IN'); %>
+<form method="post" action="/money/<%= m._id %>/received" class="pm-box" onsubmit="return confirm('Did you get <%= amt %> now?')">
+  <input type="hidden" name="back" value="<%= back %>">
+  <span><b><%= amt %> pending</b> – not received yet, so it is not counted.</span>
+  <span class="pm-btns"><button name="mode" value="cash">Received cash</button><button name="mode" value="paytm">Received Paytm</button></span>
+</form>
+<% }) %>
+<% if (waitingMoney.length) { %><style>
+  .pm-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid #e0a800; border-radius: 10px; background: #fff6d9; color: #4a3800; font-size: 15px; line-height: 1.35; text-align: left; }
+  .pm-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pm-box button { min-height: 38px; width: auto; margin: 0; padding: 6px 14px; border: 0; border-radius: 8px; background: #1f6f3f; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+</style><% } %>
