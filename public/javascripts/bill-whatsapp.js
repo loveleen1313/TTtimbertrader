@@ -9,27 +9,15 @@
   const holdPrint = () => { window.print = () => {}; };   // the pages open the print window by themselves on load
 
   if (query.get('pdf') === '1') {
-    holdPrint(); let fit = null;
+    holdPrint();
     const o = query.get('o') || '';
-    if (!/^\/print3\//.test(location.pathname)) {   // the challan and sale receipt: one A4 page in the PDF (printing on paper is as before)
-      fit = document.createElement('style');
-      fit.textContent = '@page{size:A4;margin:10mm}@media print{body{margin:0!important;padding:0!important}.receipt{zoom:.74;margin:0!important;max-width:none!important;width:auto!important}}';
-      document.head.append(fit);
-    }
     const flip = (id, want) => { const c = $(id); if (c && c.checked !== want) { c.checked = want; c.dispatchEvent(new Event('change')); } };
     addEventListener('load', () => {
       if (/h1/.test(o) && $('hindi-button')) $('hindi-button').click();
       if ($('runningBill')) flip('runningBill', /r1/.test(o));
       if ($('toggleSecurity')) flip('toggleSecurity', !/s0/.test(o));
       (o.match(/a[1-3]/g) || []).forEach(a => { const ad = $('ad' + a[1]); if (ad) ad.style.display = 'block'; });
-      // A little too long for one page: made smaller, not a second sheet for two lines (page: 718 x 1047 px inside the margins)
-      const paper = fit && document.querySelector('.receipt');
-      if (paper) {
-        document.querySelectorAll('link[href*="bill-phone"]').forEach(l => { l.disabled = true; });   // paper, not a phone, also when Chrome's hidden window is narrow
-        const was = paper.style.cssText; paper.style.cssText += ';max-width:none!important;width:970px!important';
-        const over = paper.offsetHeight * 0.74 / 990; paper.style.cssText = was;
-        if (over > 1 && over <= 1.3) fit.textContent = fit.textContent.replace('zoom:.74', 'zoom:' + (0.74 / over).toFixed(3));
-      }
+      if (window.ttPaper) window.ttPaper.fit();   // the size of the paper and the letters: bill-paper.js
     });
     return;
   }

@@ -18,10 +18,11 @@
       await ready;
       const d = f.contentDocument, w = f.contentWindow, paper = d && d.querySelector('.receipt');
       if (!paper) throw new Error('The receipt could not be opened. Please log in again.');
+      const page = w.ttPaper.screen();   // as wide as on paper, so a short bill fills the page here too (bill-paper.js)
       const css = d.createElement('style');
       // Letter spacing breaks joined Hindi letters in the picture. html2canvas measures text with a 1px image:
       // a page rule like img{width:70px} would move all the text up.
-      css.textContent = 'body{padding:0!important;margin:0!important;background:#fff!important}.receipt{width:830px!important;max-width:none!important;margin:0!important}.receipt *{letter-spacing:0!important}' +
+      css.textContent = 'body{padding:0!important;margin:0!important;background:#fff!important}' + page.css + '.receipt *{letter-spacing:0!important}' +
         'img[width="1"]{width:1px!important;height:1px!important;margin:0!important}';
       d.head.append(css);
       const s = d.createElement('script'); s.src = '/javascripts/html2canvas-1.4.1.min.js';
