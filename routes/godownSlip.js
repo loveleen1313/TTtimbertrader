@@ -1,10 +1,12 @@
-// The slip for the people who hand the material out and drive it: one A5 page in two parts, no rent and no money on it.
+// The slip for the people who hand the material out and drive it: one A5 page in two parts, no rent and no prices on it.
+// The driver's part says how much money to bring from the site: what is pending on the receipt, and the fare when he has to take it there.
 //   GET /print/:id?slip=1        what was given last (one day)      ?slip=2   everything on the receipt
 // It has the address of the challan, so "Print at shop" prints it too: there the look says g1 or g2 (public/javascripts/slip-paper.js).
 const express = require('express');
 const ttreceipt = require('./reciept');
+const receiptMoney = require('./receiptMoney');
 const { PLATES, SCAFF_PARTS } = require('./stockCalc');
-require('./generalout'); require('./farmaout'); require('./scaffoldingout'); require('./additionalcharges'); require('./transport'); require('./clientsite'); require('./client');
+require('./moneyinandout'); require('./generalout'); require('./farmaout'); require('./scaffoldingout'); require('./additionalcharges'); require('./transport'); require('./clientsite'); require('./client');
 
 const router = express.Router();
 const S = v => String(v == null ? '' : v).trim();
@@ -37,11 +39,16 @@ function slipOf(r, all) {
   const mine = all || days.length < 2 ? lines : lines.filter(l => l.day === last);
   const c = r.receiptclientname || {}, s = r.receiptclientsitename;
   const trip = (r.additionalcharges || []).filter(x => x && x.kind === 'transport' && x.driver && x.driver.name && (all || days.length < 2 || dayIn(x.addedAt) >= last)).pop();
+  // fares written for this trip: on the day the material went or up to 3 days later (a later one is for bringing it back)
+  const late = x => (Date.parse(dayIn(x.addedAt)) - Date.parse(last)) / 864e5, sum = l => l.reduce((n, x) => n + num(x.additionalchargesCost), 0);
+  const fares = (r.additionalcharges || []).filter(x => x && x.kind === 'transport' && x.addedAt && num(x.additionalchargesCost) > 0 && (all || !last || (late(x) >= 0 && late(x) <= 3)));
+  const pending = Number(r.final) === 1 ? 0 : receiptMoney.pending(r), site = Number(r.final) === 1 ? 0 : sum(fares.filter(x => x.got === 'site'));
   const phones = [...new Set([s && s.phonesite, c.phone].map(S).filter(Boolean))];
   return {
     id: S(r._id), no: S(r.receiptChallannumber), all: !!all, days: days.length, day: all ? dayOf(r.receiptdate) : last || dayOf(r.receiptdate), lines: mine,
     pieces: mine.flatMap(l => (l.parts.length ? l.parts : [l])).reduce((n, p) => n + (p.small ? 0 : p.qty), 0), bolts: mine.some(l => l.small || l.parts.some(p => p.small)),   // nobody counts nut bolts one by one
     godown: r.godown && r.godown.name ? S(r.godown.name) : '', name: S(c.clientName), site: s ? S(s.clientNamesite) : '', phones,
+    money: { pending, site, take: pending + site, got: sum(fares.filter(x => x.got === 'got')), bill: sum(fares.filter(x => x.got === 'bill')), ask: sum(fares.filter(x => !x.got)) },
     address: S(s && s.addresssite) || S(c.address), driver: trip ? S(trip.driver.name) : '', driverPhone: trip ? S(trip.driver.phoneNumber) : '', vehicle: trip ? S(trip.driver.plateNumber) : '', transport: S(r.transportinfo)
   };
 }
@@ -51,7 +58,7 @@ router.get('/print/:id', async (req, res, next) => {
   if (look !== '1' && look !== '2') return next();
   if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(404).send('This receipt was not found.');
   try {
-    const r = await ttreceipt.findById(req.params.id).populate([{ path: 'receiptclientname', select: 'clientName phone address' }, { path: 'receiptclientsitename' }, { path: 'godown', select: 'name' },
+    const r = await ttreceipt.findById(req.params.id).populate([{ path: 'receiptclientname', select: 'clientName phone address' }, { path: 'receiptclientsitename' }, { path: 'godown', select: 'name' }, { path: 'moneyreceipt', select: 'inandout amount modeofpayment Dateandtimeinandout' },
       { path: 'generalitemreceipt', select: 'itemoutname Quantity Dateandtime' }, { path: 'farmaitemreceipt' }, { path: 'scaffoldingitemreceipt' }, { path: 'additionalcharges', populate: { path: 'driver' } }]).lean();
     if (!r) return res.status(404).send('This receipt was not found.');
     res.render('godownslip', { slip: slipOf(r, look === '2') });

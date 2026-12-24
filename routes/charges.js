@@ -58,6 +58,7 @@ function readOne(f) {
   const c = { name: name || { transport: 'Transport due', labour: 'Labour', item: 'Item', due: 'Old due', other: 'Charge' }[kind], cost, kind };
   if (kind === 'transport') {
     const d = S(f.driver);
+    if (['got', 'site', 'bill'].includes(S(f.got))) c.got = S(f.got);
     if (d === 'own') return Object.assign(c, { own: true, pay: '' });
     c.driver = isId(d) ? d : undefined;                       // 'other' or empty = the driver is not written
     c.fare = S(f.fare) === '' ? null : amountOf(f.fare);     // empty: the usual part of this driver
@@ -73,10 +74,10 @@ function readOne(f) {
 // All charges of a form (the boxes come as lists of the same length)
 function read(body) {
   const col = n => list(body[n]), names = col('Additionalchargesname[]'), amounts = col('AdditionalchargesAmount[]');
-  const kind = col('chargeKind[]'), driver = col('chargeDriver[]'), fare = col('chargeFare[]'), pay = col('chargePay[]'), qty = col('chargeQty[]');
+  const kind = col('chargeKind[]'), driver = col('chargeDriver[]'), fare = col('chargeFare[]'), pay = col('chargePay[]'), qty = col('chargeQty[]'), got = col('chargeGot[]');
   const rows = [], errors = [];
   for (let i = 0; i < Math.max(names.length, amounts.length); i++) {
-    const c = readOne({ name: names[i], amount: amounts[i], kind: kind[i], driver: driver[i], fare: fare[i], pay: pay[i], qty: qty[i] });
+    const c = readOne({ name: names[i], amount: amounts[i], kind: kind[i], driver: driver[i], fare: fare[i], pay: pay[i], qty: qty[i], got: got[i] });
     if (c && c.error) errors.push(c.error); else if (c) rows.push(c);
   }
   return { rows, error: errors[0] || '' };
@@ -112,7 +113,7 @@ async function add(receipt, rows, user, { key, session, push = true } = {}) {
       const item = c.kind === 'item' && c.qty ? await itemFor(stockName(c)) : null;
       await Charge.create([{ _id, additionalchargesName: c.name, additionalchargesCost: c.cost, recieptt: receipt._id, kind: c.kind,
         own: c.own || undefined, driver: driver ? driver._id : undefined, fare: c.kind === 'transport' && !c.own ? c.fare : undefined,
-        qty: c.qty, item: item ? item._id : undefined, by: user._id, addedAt: new Date() }], { session: s });
+        got: c.got, qty: c.qty, item: item ? item._id : undefined, by: user._id, addedAt: new Date() }], { session: s });
       if (item) await addStock({ _id: item._id }, -c.qty, s);
       if (c.pay && c.fare > 0) await moneyOut({ driver, amount: c.fare, mode: c.pay, number: receipt.receiptChallannumber, charge: _id, user }, s);
       if (push) await ttreceipt.updateOne({ _id: receipt._id }, { $push: { additionalcharges: _id } }, { session: s });
@@ -133,7 +134,7 @@ async function change(id, c) {
     if (old.item && old.qty) await addStock({ _id: old.item }, old.qty, s);
     if (item) await addStock({ _id: item._id }, -c.qty, s);
     const fare = c.kind === 'transport' && !c.own ? c.fare : undefined, set = { additionalchargesName: c.name, additionalchargesCost: c.cost, kind: c.kind }, unset = {};
-    Object.entries({ own: c.own || undefined, driver: driver ? driver._id : undefined, fare, qty: c.qty, item: item ? item._id : undefined }).forEach(([k, v]) => { if (v === undefined) unset[k] = 1; else set[k] = v; });
+    Object.entries({ own: c.own || undefined, driver: driver ? driver._id : undefined, fare, got: c.kind === 'transport' ? c.got || old.got : undefined, qty: c.qty, item: item ? item._id : undefined }).forEach(([k, v]) => { if (v === undefined) unset[k] = 1; else set[k] = v; });
     await Charge.updateOne({ _id: id }, { $set: set, $unset: unset }, { session: s });
     let note = '';
     for (const m of await Money.find({ charge: id }).session(s).lean()) {

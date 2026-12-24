@@ -745,7 +745,7 @@
                                 <div>
                                   <% 
   // Rent so far, worked out exactly like the bill (print3)
-  const finalAmount = receiptRent.summarise(product).rent;
+  const bill = receiptRent.summarise(product), finalAmount = Math.round(bill.due * 100) / 100;   // the whole bill: rent + additional charges
 %>
 
                                 
@@ -1160,6 +1160,7 @@
                               
                                   <% if(product.final != '1'){ %>
                                   <div>Final Amount: <%= finalAmount %></div>
+                                  <% if (bill.extra) { %><div style="font-size: 12px; opacity: .75">Rent <%= Math.round(bill.rent * 100) / 100 %> + charges <%= bill.extra %></div><% } %>
                                   <% if (warningMessage) { %>
                                       <div style="<%= boxColor %>"><%= warningMessage %></div>
                                   <% } %>
@@ -1178,7 +1179,7 @@
 <% }); %>
 
 </tbody>
-                      <h3 id="rlFinalSecurity">Final Security: <span id="finalSecurityDisplay"><%= finalsecurity %></span> <span class="rl-sep">/</span> <span id="finalRentDisplay" title="Total rent so far on these receipts">0</span></h3>
+                      <h3 id="rlFinalSecurity">Final Security: <span id="finalSecurityDisplay"><%= finalsecurity %></span> <span class="rl-sep">/</span> <span id="finalRentDisplay" title="All bills so far on these receipts, with additional charges">0</span></h3>
                       <% if (typeof currentMonth !== 'undefined' && typeof currentYear !== 'undefined') { %>
                         <div style="display: flex; justify-content: center; gap: 20px; margin-bottom: 20px;">
                           <% 
@@ -1271,7 +1272,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 total += parseFloat(securityCell.textContent) || 0;
             }
 
-            // Rent so far on this receipt (its "Final Amount")
+            // The bill of this receipt so far (its "Final Amount")
             const rentCell = row.querySelector('.rent-amount');
             if (rentCell) rent += parseFloat(rentCell.textContent) || 0;
 

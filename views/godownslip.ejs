@@ -35,9 +35,12 @@
     .place { margin: 8px 0 0; font-size: 21px; font-weight: bold; line-height: 1.25; overflow-wrap: anywhere; } .place small { font-size: 13px; font-weight: normal; } .place > span:first-child { margin-right: 14px; }
     .place + .place { font-size: 19px; }
     .list { margin: 8px 0 0; font-size: 14px; line-height: 1.4; } .nb { white-space: nowrap; }
+    .take { margin: 8px 0 0; font-size: 13px; } .take small { display: block; font-size: 13px; line-height: 1.45; } .take i { display: inline-block; width: 13px; height: 13px; border: 2px solid #000; vertical-align: -2px; }
+    .take.yes { padding: 5px 10px; border: 3px solid #000; } .take p { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; font-size: 15px; font-weight: bold; line-height: 1.25; } .take p b { font-size: 29px; white-space: nowrap; }
     /* a long receipt: everything except the items a little smaller, so the items stay readable */
     .tight .part { padding: 6px 10px; } .tight .cut { margin: 5px 0; } .tight .us { margin-bottom: 4px; font-size: 10.5px; line-height: 1.2; } .tight .us img { width: 30px; } .tight .us b { font-size: 14.5px; } .tight .us p { font-size: 11px; line-height: 1.15; }
     .tight .top { padding-bottom: 4px; } .tight .top h1 { font-size: 15px; padding: 3px 8px; } .tight .top b { font-size: 20px; } .tight .top span { font-size: 12px; } .tight .who { margin: 4px 0 2px; } .tight .who b { font-size: 14px; }
+    .tight .take { margin-top: 4px; } .tight .take small { font-size: 11.5px; line-height: 1.3; } .tight .take.yes { padding: 2px 8px; border-width: 2px; } .tight .take p { font-size: 12px; line-height: 1.15; } .tight .take p b { font-size: 22px; }
     .tight .place { margin-top: 4px; font-size: 16px !important; } .tight .list { margin-top: 4px; font-size: 12px; line-height: 1.3; } .tight .foot { margin-top: 5px; font-size: 12.5px; } .tight .foot b { font-size: 14px; }
     @media screen and (max-width: 600px) { .receipt { min-height: 0; } .top { flex-wrap: wrap; } }
   </style>
@@ -76,6 +79,14 @@
       <div class="top"><h1 class="as-is">TRANSPORT · गाड़ी</h1><b class="as-is"><%= slip.no %></b><span class="as-is"><%= date(slip.day) %></span></div>
       <p class="place as-is"><span><%= slip.name %><%= slip.site ? ' / ' + slip.site : '' %></span><% slip.phones.forEach((p, i) => { %><%= i ? ' / ' : ' ' %><span class="nb"><%= p %></span><% }) %></p>
       <p class="place as-is"><small>Address · पता : </small><%= slip.address || '________________________________' %></p>
+      <% const M = slip.money, rs = n => '₹' + q(n); %>
+      <div class="take as-is <%= M.take > 0 ? 'yes' : '' %>">
+        <% if (M.take > 0) { %><p><span>Take from the site<br>साइट से लेना है</span><b><%= rs(M.take) %></b></p><% if (M.pending && M.site) { %><small>Pending · बाकी <%= rs(M.pending) %> + Transport · किराया <%= rs(M.site) %></small><% } else { %><small><%= M.site ? 'Transport · गाड़ी का किराया' : 'Pending amount · बाकी पैसे' %></small><% } %>
+        <% } else if (!M.ask) { %><small>Nothing to take from the site · साइट से कुछ नहीं लेना</small><% } %>
+        <% if (M.got) { %><small>Transport · किराया <%= rs(M.got) %>: <b>received · मिल गया</b></small><% } %>
+        <% if (M.bill) { %><small>Transport · किराया <%= rs(M.bill) %>: <b>do not take, with the bill · बिल में आएगा, मत लेना</b></small><% } %>
+        <% if (M.ask) { %><small>Transport · किराया <%= rs(M.ask) %>: <i></i> received · मिल गया &nbsp; <i></i> take from site · साइट से लेना</small><% } %>
+      </div>
       <p class="list"><% slip.lines.forEach((l, i) => { %><%= i ? ' · ' : '' %><span><%= l.name %></span> <b class="nb"><%= q(l.qty) %><%= unit(l) %></b><% if (l.parts.length) { %> (<% l.parts.forEach((p, j) => { %><%= j ? ', ' : '' %><span><%= p.name %></span> <b><%= q(p.qty) %></b><% }) %>)<% } %><% }) %></p>
       <div class="foot"><span>Total pieces: <b><%= q(slip.pieces) %></b><% if (slip.bolts) { %> <span>+ nut bolt</span><% } %><br>Driver: <b class="as-is"><%= slip.driver || slip.transport %><%= slip.vehicle ? ' · ' + slip.vehicle : '' %></b><% if (!slip.driver && !slip.transport) { %><u></u><% } %></span><span>Received by: <u></u></span></div>
     </section>

@@ -48,15 +48,20 @@
         seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Is the driver paid?');
         [['cash', 'Cash'], ['paytm', 'Paytm'], ['later', 'Later']].forEach(([value, text]) => seg.append(el('label', {}, el('input', { type: 'radio', name: 'cgPay' + n, value, required: true, onchange: () => { pay.value = value; show(); } }), el('span', { textContent: text }))));
         const payBox = el('div', { className: 'cg-f cg-pay' }, el('span', { textContent: 'Pay the driver' }), seg), fareBox = field('Driver gets', fare, 'cg-s');
+        const got = hidden('chargeGot[]', v.got), gotSeg = el('div', { className: 'cg-seg' });
+        gotSeg.setAttribute('role', 'radiogroup'); gotSeg.setAttribute('aria-label', 'Is the fare received from the customer?');
+        [['got', 'Received'], ['site', 'Take at site'], ['bill', 'With the bill']].forEach(([value, text]) => gotSeg.append(el('label', {}, el('input', { type: 'radio', name: 'cgGot' + n, value, required: !opt.single, checked: v.got === value, onchange: () => { got.value = value; show(); } }), el('span', { textContent: text }))));
+        const gotBox = el('div', { className: 'cg-f cg-pay' }, el('span', { textContent: 'Fare from the customer' }), gotSeg);
         const show = () => {
           const d = byId.get(driver.value), own = driver.value === 'own', get = number(fare.value), a = number(amount.value);
           fareBox.hidden = own; fare.disabled = false; if (own) { fare.value = ''; pay.value = ''; }
           const ask = !own && !opt.single && !(get === 0);
           payBox.hidden = !ask; seg.querySelectorAll('input').forEach(r => { r.disabled = !ask; });
           if (!ask) pay.value = ''; else { const c = seg.querySelector('input:checked'); pay.value = c ? c.value : ''; }
-          const who = d ? d.name : 'the driver';
+          const who = d ? d.name : 'the driver', site = got.value === 'site' && a > 0 ? ' The slip tells the driver to take ' + rs(a) + ' at the site.' : '';
           note.textContent = !(a > 0) ? '' : own ? 'Customer pays ' + rs(a) + '. All of it is ours.'
             : !(get >= 0) ? '' : 'Customer pays ' + rs(a) + (a > get ? ', ' + rs(Math.round((a - get) * 100) / 100) + ' is ours' : '') + '. ' + (get === 0 ? '' : pay.value === 'cash' ? rs(get) + ' goes out of your cash now.' : pay.value === 'paytm' ? rs(get) + ' goes out by Paytm now.' : pay.value === 'later' ? rs(get) + ' is added to what we have to give ' + who + '.' : '');
+          note.textContent += site;
         };
         const fill = () => {
           const d = byId.get(driver.value), k = d && page.transports.find(t => t.key === d.kind);
@@ -67,14 +72,14 @@
         driver.addEventListener('change', () => { ownFare = false; fill(); }); amount.addEventListener('input', fill);
         fare.addEventListener('input', () => { ownFare = fare.value.trim() !== ''; show(); }); fare.addEventListener('blur', fill);
         name.addEventListener('input', () => { ownName = name.value.trim() !== ''; });
-        parts.push(field('Driver', driver, 'cg-m'), field('Customer pays', amount, 'cg-s'), fareBox, payBox, field('On the bill', name, 'cg-m'), hidden('chargeQty[]'), pay);
+        parts.push(field('Driver', driver, 'cg-m'), field('Customer pays', amount, 'cg-s'), gotBox, fareBox, payBox, field('On the bill', name, 'cg-m'), hidden('chargeQty[]'), pay, got);
         fill();
       } else {
         const hint = { labour: 'Labour loading, fitting…', item: 'Blade, rope, key…', due: 'Old due of which receipt', other: 'What for' }[kind];
         name.placeholder = hint; if (kind === 'item') name.setAttribute('list', listId);
         const qty = kind === 'item' ? el('input', { type: 'text', name: 'chargeQty[]', inputMode: 'decimal', autocomplete: 'off', placeholder: 'pcs', value: v.qty || '' }) : null;
         if (qty) checkNumber(qty);
-        parts.push(field(kind === 'item' ? 'Item' : 'On the bill', name, 'cg-l'), qty ? field('Pieces', qty, 'cg-s') : hidden('chargeQty[]'), field('Customer pays', amount, 'cg-s'), hidden('chargeDriver[]'), hidden('chargeFare[]'), hidden('chargePay[]'));
+        parts.push(field(kind === 'item' ? 'Item' : 'On the bill', name, 'cg-l'), qty ? field('Pieces', qty, 'cg-s') : hidden('chargeQty[]'), field('Customer pays', amount, 'cg-s'), hidden('chargeDriver[]'), hidden('chargeFare[]'), hidden('chargePay[]'), hidden('chargeGot[]'));
       }
       const x = opt.single ? null : el('button', { type: 'button', className: 'cg-x', title: 'Remove this line', ariaLabel: 'Remove this line', onclick: () => { row.remove(); changed(); } }, icon('fa-xmark'));
       row.append(el('div', { className: 'cg-head' }, el('b', {}, icon(K.icon), ' ' + K.label), x), hidden('chargeKind[]', kind), el('div', { className: 'cg-fields' }, ...parts), note);

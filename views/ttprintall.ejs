@@ -269,7 +269,7 @@
                   <div>
                     <% 
                       // Rent so far, worked out exactly like the bill (print3)
-                      const finalAmount = receiptRent.summarise(product).rent;
+                      const bill = receiptRent.summarise(product), finalAmount = Math.round(bill.due * 100) / 100;   // the whole bill: rent + additional charges
                     %>
                   
                   

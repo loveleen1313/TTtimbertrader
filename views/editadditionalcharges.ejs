@@ -37,7 +37,7 @@
     <% rows.forEach(r => { %>
       <details class="dr-line" name="charge">
         <summary>
-          <span class="what"><b><%= r.name || 'No name' %></b><small><%= kindOf[r.kind].label %><%= r.qty ? ' · ' + r.qty + ' pcs' + (r.stock ? ', taken out of stock' : '') : '' %><%= r.own ? ' · our own vehicle' : r.driverName ? ' · ' + r.driverName : '' %> · <%= r.at %><%= r.by ? ' · ' + r.by : '' %></small></span>
+          <span class="what"><b><%= r.name || 'No name' %></b><small><%= kindOf[r.kind].label %><%= r.qty ? ' · ' + r.qty + ' pcs' + (r.stock ? ', taken out of stock' : '') : '' %><%= r.own ? ' · our own vehicle' : r.driverName ? ' · ' + r.driverName : '' %><%= { got: ' · fare received', site: ' · fare to take at the site', bill: ' · fare with the bill' }[r.got] || '' %> · <%= r.at %><%= r.by ? ' · ' + r.by : '' %></small></span>
           <% if (r.fare > 0) { %>
             <% if (r.due > 0) { %><span class="tag late"><%= rs(r.due) %> to give<%= r.driverName ? '' : ', no driver' %></span>
             <% } else { %><span class="tag won"><%= rs(r.fare) %> given<%= r.mode ? ', ' + r.mode : '' %></span><% } %>
@@ -47,7 +47,7 @@
         </summary>
         <form method="post" action="/charge/<%= r.id %>" autocomplete="off">
           <input type="hidden" name="receipt" value="<%= receipt._id %>">
-          <div class="cgEdit" data-charge="<%= JSON.stringify({ kind: r.old ? 'other' : r.kind, name: r.name, cost: r.cost, driver: r.driver, own: r.own, fare: r.own ? null : r.fare, qty: r.qty }) %>"></div>
+          <div class="cgEdit" data-charge="<%= JSON.stringify({ kind: r.old ? 'other' : r.kind, name: r.name, cost: r.cost, driver: r.driver, own: r.own, fare: r.own ? null : r.fare, qty: r.qty, got: r.got }) %>"></div>
           <div class="dr-save"><button class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i>Save change</button></div>
         </form>
         <form method="post" action="/charge/<%= r.id %>/delete" data-confirm="Delete <%= r.name %> <%= rs(r.cost) %>?<%= r.paid ? ' The ' + rs(r.paid) + ' given to the driver is removed too.' : '' %>">

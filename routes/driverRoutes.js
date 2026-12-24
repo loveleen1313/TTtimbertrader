@@ -44,7 +44,7 @@ router.get('/editadditionalcharges/:id', isLoggedIn, safe(async (req, res) => {
     rows: charges.map(c => {
       const id = S(c._id), here = paid.filter(m => S(m.charge) === id), kind = c.kind || C.kindFromName(c.additionalchargesName || '');
       const fare = c.kind === 'transport' && !c.own ? Number(c.fare) || 0 : 0, due = c.driver ? left.get(id) || 0 : fare && !here.length ? fare : 0;
-      return { id, name: c.additionalchargesName || '', cost: Number(c.additionalchargesCost) || 0, kind, old: !c.kind, own: !!c.own, driver: S(c.driver), driverName: driverName.get(S(c.driver)) || '', fare, due,
+      return { id, name: c.additionalchargesName || '', cost: Number(c.additionalchargesCost) || 0, kind, old: !c.kind, own: !!c.own, got: S(c.got), driver: S(c.driver), driverName: driverName.get(S(c.driver)) || '', fare, due,
         paid: here.reduce((s, m) => s + (Number(m.amount) || 0), 0), mode: here.length ? modeName(here[0].modeofpayment) : '', qty: c.qty || '', stock: !!c.item, by: who.get(S(c.by)) || '', at: when(c.addedAt || c._id.getTimestamp()) };
     }),
   });
