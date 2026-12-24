@@ -190,7 +190,6 @@
     if (d.shop !== null) card('In the shop', n(d.shop), 'from the stock you entered', d.shop < 0 ? 'warn' : '');
     card('Went out', n(d.out), d.first ? 'since ' + day(d.first) : '');
     card('Came back', n(d.back));
-    if (d.missing) card('Return not written', n(d.missing), 'receipt closed without it', 'warn');
     card('Sold', n(d.sold.qty), d.sold.times ? rs(d.sold.amount) + ' · ' + times(d.sold.times, 'time') : '');
     if (d.bought.times) card('Bought', n(d.bought.qty), rs(d.bought.amount) + ' · ' + times(d.bought.times, 'time'));
     if (d.earned) card('Rent earned', rs(d.earned.all), rs(d.earned.month) + ' this month · only owners see this');
@@ -209,7 +208,7 @@
       tb.append(row('th', ['Month', 'Went out', 'Came back', 'Sold', ...(b ? ['Bought'] : [])]), ...d.months.map(m => row('td', [new Date(m.m + '-01').toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }), ...[m.out, m.back, m.sold, ...(b ? [m.bought] : [])].map(v => (v ? n(v) : '–'))])));
       box.append(tb);
     });
-    if (d.moves.length) tab('Out and back', box => cut(box, d.moves.map(m => line([el('b', '', m.name || 'No name'), el('small', '', m.no + ' · ' + day(m.date))], [el('b', m.out ? '' : 'left', m.out ? n(m.out) + ' went out' : n(m.back) + ' came back')], '/return/' + m.id))));
+    if (d.moves.length) tab('Out and back', box => cut(box, d.moves.map(m => line([el('b', '', m.name || 'No name'), el('small', '', m.no + ' · ' + day(m.date) + (m.closing ? ' · receipt closed' : ''))], [el('b', m.out ? '' : 'left', m.out ? n(m.out) + ' went out' : n(m.back) + ' came back')], '/return/' + m.id))));
     const trade = (x, who, href) => box => cut(box, x.rows.map(r => line([el('b', '', r.name || who), el('small', '', day(r.date))], [el('b', '', n(r.qty)), el('div', '', r.price ? 'at ' + rs2(r.price) : '')], href && href + r.id)), x.times);
     if (d.sold.times) tab('Sold', trade(d.sold, 'Cash', '/printsale/'));
     if (d.bought.times) tab('Bought', trade(d.bought, 'Supplier'));

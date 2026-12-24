@@ -7,7 +7,9 @@
 //   scaffolding   package (rent × sets) charged on the issue day for the package days, then the
 //                 rate after × sets for every extra day until the set comes back
 // Dates are stored as Indian wall-clock time marked UTC, so a day = floor(time / 24h).
-// Receipts that were cleared (final = 1) with pieces never returned are treated as ended on
+// A cleared receipt (final = 1) means everything came back, also when nobody entered the return: those pieces
+// count as back on the day it was cleared.
+// Receipts that were cleared with pieces never returned are treated as ended on
 // their last return day (their rent stops there).
 const { keyOf, PLATES, SCAFF_PARTS } = require('./stockCalc');
 const { isPending } = require('./receiptMoney');
@@ -77,7 +79,9 @@ function build(raw) {
       moneyIn: 0, moneyOut: 0, lastPay: null, firstDay: null, scaffEnds: []
     };
     for (const id of r.moneyreceipt || []) { const m = moneyById.get(S(id)); if (m) addMoney(rid, m); }
+    let lastMoney = null;
     for (const m of (moneyByReceipt.get(rid) || new Map()).values()) {
+      const md = dayOf(m.Dateandtimeinandout); if (md != null && md <= today && (lastMoney == null || md > lastMoney)) lastMoney = md;
       if (isPending(m)) continue;   // promised, not received
       if (m.inandout == 1) { rec.moneyIn += num(m.amount); const d = dayOf(m.Dateandtimeinandout); if (d != null && (rec.lastPay == null || d > rec.lastPay)) rec.lastPay = d; }
       else rec.moneyOut += num(m.amount);
@@ -97,6 +101,8 @@ function build(raw) {
     cl2.forEach(c => { bumpLast(dayOf(c.Dateandtimescaffolding)); retsOf(c, cIn, 'returnscaffolding').forEach(x => bumpLast(dayOf(x.Dateandtimescaffoldingreturn))); });
     if (last == null) continue;   // receipt with no dates at all
     const endOpen = open ? null : last;
+    const clearedOn = lastMoney == null ? last : Math.max(last, lastMoney);
+    const allBack = (list, key, n) => { if (!open && n > 0) list.push({ rec, key, day: clearedOn, out: 0, back: n, byClosing: true }); };
     const pend = (k, q) => { if (open && q > 0) rec.pending.set(k, (rec.pending.get(k) || 0) + q); };
     const firstDay = d => { if (d != null && (rec.firstDay == null || d < rec.firstDay)) rec.firstDay = d; };
 
@@ -121,7 +127,7 @@ function build(raw) {
       }
       if (left > 0) {
         blocks.push({ key: k, rec, rate, qty: left, s, e: endOpen });
-        pend(k, left);
+        pend(k, left); allBack(moves, k, left);
         if (!open) { issues.closedUnreturned++; issues.closedUnreturnedPieces += left; }
       }
     }
@@ -150,9 +156,10 @@ function build(raw) {
       }
       if (left > 0) {
         blocks.push({ key: FARMA.key, rec, rate, qty: left, s, e: endOpen });
+        allBack(packs, FARMA.key, left);
         if (!open) { issues.closedUnreturned++; }
       }
-      PLATES.forEach((n, i) => { if (plateLeft[i] > 0) { pend(keyOf('Farma Plate ' + n + '"'), plateLeft[i]); if (!open) issues.closedUnreturnedPieces += plateLeft[i]; } });
+      PLATES.forEach((n, i) => { if (plateLeft[i] > 0) { pend(keyOf('Farma Plate ' + n + '"'), plateLeft[i]); allBack(moves, keyOf('Farma Plate ' + n + '"'), plateLeft[i]); if (!open) issues.closedUnreturnedPieces += plateLeft[i]; } });
     }
 
     // scaffolding (package + extra days; pieces by part)
@@ -169,6 +176,7 @@ function build(raw) {
       if (sets) packs.push({ rec, key: SCAFF.key, day: s, out: sets, back: 0 });
       let setsLeft = sets;
       for (const x of rr) { const q = Math.min(num(x.quantityscaffolding), setsLeft), d = dayOf(x.Dateandtimescaffoldingreturn); if (q > 0 && d != null) { packs.push({ rec, key: SCAFF.key, day: d, out: 0, back: q }); setsLeft -= q; } }
+      allBack(packs, SCAFF.key, setsLeft);
       if (open && firstRet == null) rec.scaffEnds.push({ day: s + N - 1, label: sc.label });
       for (const [f, name] of SCAFF_PARTS) {
         const out = num(c[f]); if (!out) continue;
@@ -176,7 +184,7 @@ function build(raw) {
         moves.push({ rec, key: k, day: s, out, back: 0 });
         let left = out;
         for (const x of rr) { const b = Math.min(retQty(x, f), left); const d = dayOf(x.Dateandtimescaffoldingreturn); if (b > 0 && d != null) { moves.push({ rec, key: k, day: d, out: 0, back: b }); left -= b; } }
-        if (left > 0) { pend(k, left); if (!open) issues.closedUnreturnedPieces += left; }
+        if (left > 0) { pend(k, left); allBack(moves, k, left); if (!open) issues.closedUnreturnedPieces += left; }
       }
     }
 

@@ -314,7 +314,7 @@
                 <li>Old records, estimated where something was missing:
                     <%= s.issues.farmaProRata %> farma returns recorded only sets, so plates back were counted in proportion to the sets;
                     <%= s.issues.approxRate %> old lines had no rent written, so the item list's rent was used<% if (s.issues.noRent) { %> (<%= s.issues.noRent %> lines have no rent at all and count as ₹0)<% } %>;
-                    <%= s.issues.closedUnreturned %> lines on cleared receipts never had their return entered (<%= qty(s.issues.closedUnreturnedPieces) %> pieces), so their rent stops on the receipt's last return day.</li>
+                    <%= s.issues.closedUnreturned %> lines on cleared receipts never had their return entered (<%= qty(s.issues.closedUnreturnedPieces) %> pieces); they count as returned on the day the receipt was cleared, and their rent stops on the receipt's last return day.</li>
                 <li>"Probably forgotten" = open receipts with no issue, return or payment for <%= s.staleDays %> days. They are kept out of "on rent now", "to collect" and the forecast so those stay realistic.</li>
                 <li>"Owned" is the total quantity in the item list; many items have none filled in. Filling it in (Items page or the Stock page) makes the "out of owned" bars work for every item.</li>
             </ul>

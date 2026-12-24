@@ -107,8 +107,8 @@ router.get('/itemsearch/:key', async (req, res, next) => {
     const about = {
       key, name: o.name, pack: !!pack, unit: S((mine[0] || {}).unit), rent: first('rentPrice'), price: first('sellingPrice'), listed: mine.length > 0 || !!pack, at: D.builtAt,
       now, holders: holders.slice(0, 200), holdersAll: holders.length, out, back, first: moves.length ? IC.dayStr(moves[moves.length - 1].day) : '',
-      missing: Math.max(0, out - back - now), shop, months,
-      moves: moves.slice(0, ROWS).map(m => ({ date: IC.dayStr(m.day), out: m.out, back: m.back, id: m.rec.id, no: m.rec.no, name: m.rec.client })),
+      shop, months,
+      moves: moves.slice(0, ROWS).map(m => ({ date: IC.dayStr(m.day), out: m.out, back: m.back, closing: !!m.byClosing, id: m.rec.id, no: m.rec.no, name: m.rec.client })),
       sold: totals(sold), bought: totals(bought)
     };
     if (can(req, 'itemSummary')) {
