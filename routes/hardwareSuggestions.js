@@ -47,7 +47,26 @@ const GROUPS = [
       ['sahul', 'Sahul (plumb bob)', 'pcs', 8, 120, 'For brick work'],
       ['sutli', 'Line Dori (mason thread)', 'roll', 40, 20, 'Cheap and always needed'],
       ['pliers', 'Plier 8 inch', 'pcs', 10, 170, 'For all workers'],
-      ['screwdriver', 'Screwdriver 2 in 1', 'pcs', 15, 60, 'Easy counter sale']
+      ['screwdriver', 'Screwdriver 2 in 1', 'pcs', 15, 60, 'Easy counter sale'],
+      ['spanner-set', 'Spanner Set (chabi, 6 to 22 mm)', 'set', 6, 350, 'For fitting work and machines'],
+      ['allen-set', 'Allen Key Set', 'set', 10, 80, 'Grinders and drills need them'],
+      ['hand-saw', 'Hand Saw (aari) 18 inch', 'pcs', 8, 180, 'For balli, pattie and shuttering'],
+      ['cutter-knife', 'Cutter Knife', 'pcs', 20, 25, 'Easy counter sale'],
+      ['pipe-wrench', 'Pipe Wrench 14 inch', 'pcs', 4, 350, 'For plumbers']
+    ] },
+  { id: 'bolts', title: 'Screws, nut bolts and fixing', icon: 'fa-screwdriver-wrench', phase: 1,
+    why: 'These go with the drills, grinders and scaffolding you rent. Small price, but people come back again and again.',
+    items: [
+      ['nut-bolt', 'Nut Bolt with Washer, Mixed (6 to 12 mm)', 'kg', 40, 95, 'Sell by weight or by piece. Farma customers need them too'],
+      ['washer', 'Washers, Mixed', 'kg', 8, 110, 'Goes with nut bolts'],
+      ['anchor-bolt', 'Anchor Bolt 10 and 12 mm', 'pcs', 100, 12, 'Goes with 12 and 16 mm drill bits'],
+      ['wood-screw', 'Wood Screws, Mixed (pech)', 'box', 20, 90, 'For carpenters'],
+      ['self-tapping', 'Self-tapping Screws for Tin Sheet', 'pkt', 15, 150, 'For sheds and steel work'],
+      ['cable-tie', 'Cable Ties, Mixed', 'pkt', 25, 45, 'For electricians and green net'],
+      ['pipe-clamp', 'Pipe Clamps, Mixed', 'pcs', 150, 5, 'For plumbers'],
+      ['pvc-solvent', 'PVC Pipe Solvent, Small', 'pcs', 20, 45, 'For joining pipes'],
+      ['epoxy-glue', 'Strong Glue, 2 Tubes (like Araldite)', 'pcs', 15, 90, 'For stone, metal and wood'],
+      ['masking-tape', 'Masking Tape 1 inch', 'pcs', 40, 22, 'For paint workers']
     ] },
   { id: 'rope', title: 'Rope and safety', icon: 'fa-helmet-safety', phase: 1,
     why: 'Rope is moving to this shop: sold about 125 times at TT. Zulla customers need belts and helmets too.',
@@ -67,7 +86,11 @@ const GROUPS = [
       ['nails', 'Wire Nails 1.5 to 4 inch', 'kg', 60, 75, 'Buy 4 sizes, 15 kg each'],
       ['binding-wire', 'Binding Wire', 'kg', 50, 72, 'For sariya and shuttering'],
       ['concrete-nails', 'Concrete Nails', 'box', 20, 60, 'For walls'],
-      ['shutter-oil', 'Shuttering Oil 5 litre', 'pcs', 6, 350, 'For the farma plates you rent']
+      ['shutter-oil', 'Shuttering Oil 5 litre', 'pcs', 6, 350, 'For the farma plates you rent'],
+      ['welding-rod', 'Welding Rods 3.15 mm', 'pkt', 15, 260, 'Goes with cutting and grinding discs'],
+      ['wire-mesh', 'Wire Mesh (jali) for Plaster', 'roll', 6, 450, 'For joints of wall and pillar'],
+      ['chain', 'Steel Chain, Loose', 'kg', 15, 120, 'For gates and lifting'],
+      ['bucket', 'Mason Bucket (balti)', 'pcs', 20, 90, 'For mistri and site work']
     ] },
   { id: 'daily', title: 'Daily small items', icon: 'fa-basket-shopping', phase: 1,
     why: 'Homes and small workers buy these every day. They bring people into the shop.',
@@ -86,6 +109,16 @@ const GROUPS = [
       ['roller', 'Paint Roller 9 inch', 'pcs', 15, 90, 'For paint workers'],
       ['lock', 'Lock 50 mm', 'pcs', 15, 150, 'For homes and sites'],
       ['rust-spray', 'Rust Spray, Small (like WD-40)', 'pcs', 12, 110, 'For machines and locks']
+    ] },
+  { id: 'doors', title: 'Door and window fittings, start small', icon: 'fa-door-closed', phase: 2,
+    why: 'For homes and carpenters. They come in many sizes and finishes, so begin with 2 or 3 sizes only.',
+    items: [
+      ['hinge', 'Hinges (kabza) 3 and 4 inch', 'pcs', 60, 25, 'Most common sizes'],
+      ['tower-bolt', 'Tower Bolt (chitkani) 6 and 8 inch', 'pcs', 30, 45, 'For doors and windows'],
+      ['aldrop', 'Aldrop (kundi) 10 inch', 'pcs', 12, 150, 'For main doors'],
+      ['door-handle', 'Door Handle', 'pcs', 20, 70, 'Keep one cheap and one good type'],
+      ['door-stopper', 'Door Stopper', 'pcs', 15, 60, 'For homes'],
+      ['door-closer', 'Door Closer', 'pcs', 3, 650, 'For shops and offices. Keep only a few']
     ] },
   { id: 'later', title: 'Buy later, after 2 to 3 months', icon: 'fa-clock', phase: 2,
     why: 'Buy these only if customers keep asking. They need more money or many sizes.',
