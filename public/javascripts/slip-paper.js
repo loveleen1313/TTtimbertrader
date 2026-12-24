@@ -12,8 +12,9 @@
     test.textContent = '.receipt{width:' + W + 'px!important;max-width:none!important;min-height:0!important}.top{flex-wrap:nowrap!important}';
     const best = (cols, from) => { for (let s = from; s >= 11; s--) { set(s, cols); if (paper.offsetHeight <= H) return s; } return 0; };
     try {   // two columns only when one would make the letters small
-      const one = best(1, 30), two = one < 18 ? best(2, 21) : 0;
-      if (two > one) set(two, 2); else set(one || 13, 1);
+      const pick = () => { const one = best(1, 30), two = one < 18 ? best(2, 21) : 0; return two > one ? [two, 2] : [one, 1]; };
+      paper.classList.remove('tight'); let b = pick(); if (b[0] < 16) { paper.classList.add('tight'); b = pick(); }
+      set(b[0] || 13, b[1]);
     } finally { test.remove(); scrollTo(...at); }
     sheet.textContent = '@page{size:' + PAGE.size + ';margin:' + PAGE.margin + 'mm}@media print{html,body{margin:0!important;padding:0!important;background:#fff!important}.no-print,button{display:none!important}' +
       '.receipt{width:' + W + 'px!important;max-width:none!important;min-height:' + H + 'px!important;margin:0!important;zoom:' + (PAGE.w / W).toFixed(4) + '}.top{flex-wrap:nowrap!important}.it,.foot,.go{break-inside:avoid}}';

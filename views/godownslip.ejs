@@ -18,6 +18,8 @@
     .part { display: flex; flex-direction: column; flex: 1 1 auto; padding: 10px 12px; border: 2px solid #000; }
     .part.go { flex: 0 1 auto; }
     .cut { margin: 9px 0; border-top: 2px dashed #000; }
+    .us { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; font-size: 11.5px; line-height: 1.35; } .us img { flex: none; width: 38px; height: auto; } .us b { display: block; font-size: 16.5px; line-height: 1.2; }
+    .us div { flex: 1; min-width: 0; } .us p { flex: none; margin: 0; font-size: 12.5px; font-weight: bold; text-align: right; }
     .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 7px; border-bottom: 2px solid #000; }
     .top h1 { margin: 0; padding: 4px 10px; background: #000; color: #fff; font-size: 18px; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .top b { font-size: 24px; white-space: nowrap; } .top span { font-size: 14px; font-weight: bold; text-align: right; }
@@ -30,9 +32,13 @@
     .it.set { border-bottom: 2px solid #000; } .it.set b { font-size: 1em; } .it.sub span { padding-left: .5em; font-weight: normal; }
     .foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; margin-top: 10px; font-size: 14px; } .foot b { font-size: 17px; }
     .foot u { display: inline-block; width: 120px; text-decoration: none; border-bottom: 1px solid #000; }
-    .place { margin: 8px 0 0; font-size: 21px; font-weight: bold; line-height: 1.25; overflow-wrap: anywhere; } .place small { display: block; font-size: 13px; font-weight: normal; }
+    .place { margin: 8px 0 0; font-size: 21px; font-weight: bold; line-height: 1.25; overflow-wrap: anywhere; } .place small { font-size: 13px; font-weight: normal; } .place > span:first-child { margin-right: 14px; }
     .place + .place { font-size: 19px; }
     .list { margin: 8px 0 0; font-size: 14px; line-height: 1.4; } .nb { white-space: nowrap; }
+    /* a long receipt: everything except the items a little smaller, so the items stay readable */
+    .tight .part { padding: 6px 10px; } .tight .cut { margin: 5px 0; } .tight .us { margin-bottom: 4px; font-size: 10.5px; line-height: 1.2; } .tight .us img { width: 30px; } .tight .us b { font-size: 14.5px; } .tight .us p { font-size: 11px; line-height: 1.15; }
+    .tight .top { padding-bottom: 4px; } .tight .top h1 { font-size: 15px; padding: 3px 8px; } .tight .top b { font-size: 20px; } .tight .top span { font-size: 12px; } .tight .who { margin: 4px 0 2px; } .tight .who b { font-size: 14px; }
+    .tight .place { margin-top: 4px; font-size: 16px !important; } .tight .list { margin-top: 4px; font-size: 12px; line-height: 1.3; } .tight .foot { margin-top: 5px; font-size: 12.5px; } .tight .foot b { font-size: 14px; }
     @media screen and (max-width: 600px) { .receipt { min-height: 0; } .top { flex-wrap: wrap; } }
   </style>
 </head>
@@ -52,6 +58,7 @@
 
   <div class="receipt" data-look="<%= slip.all ? 'g2' : 'g1' %>">
     <section class="part">
+      <div class="us"><img src="/images/TT-remove.png" alt="TT"><div><b>T.T. TIMBER &amp; SCAFFOLDING TRADERS</b><span>Office : J-324 Adarsh Colony opp. Hanuman mandir, N.I.T Faridabad</span></div><p class="as-is">9971238816<br>9315792003<br>01294018209</p></div>
       <div class="top"><h1 class="as-is">GODOWN · गोदाम</h1><b class="as-is"><%= slip.no %></b><span class="as-is"><%= date(slip.day) %><% if (slip.godown) { %><br><%= slip.godown %><% } %></span></div>
       <p class="who as-is"><b><%= slip.name %></b><%= slip.site ? ' / ' + slip.site : '' %></p>
       <div class="items">
@@ -65,10 +72,10 @@
     </section>
     <div class="cut"></div>
     <section class="part go">
+      <div class="us"><img src="/images/TT-remove.png" alt="TT"><div><b>T.T. TIMBER &amp; SCAFFOLDING TRADERS</b><span>Office : J-324 Adarsh Colony opp. Hanuman mandir, N.I.T Faridabad</span></div><p class="as-is">9971238816<br>9315792003<br>01294018209</p></div>
       <div class="top"><h1 class="as-is">TRANSPORT · गाड़ी</h1><b class="as-is"><%= slip.no %></b><span class="as-is"><%= date(slip.day) %></span></div>
-      <p class="place as-is"><%= slip.name %><%= slip.site ? ' / ' + slip.site : '' %></p>
-      <% if (slip.phones.length) { %><p class="place as-is"><% slip.phones.forEach((p, i) => { %><%= i ? ' / ' : '' %><span class="nb"><%= p %></span><% }) %></p><% } %>
-      <p class="place as-is"><small>Address · पता</small><%= slip.address || '________________________________' %></p>
+      <p class="place as-is"><span><%= slip.name %><%= slip.site ? ' / ' + slip.site : '' %></span><% slip.phones.forEach((p, i) => { %><%= i ? ' / ' : ' ' %><span class="nb"><%= p %></span><% }) %></p>
+      <p class="place as-is"><small>Address · पता : </small><%= slip.address || '________________________________' %></p>
       <p class="list"><% slip.lines.forEach((l, i) => { %><%= i ? ' · ' : '' %><span><%= l.name %></span> <b class="nb"><%= q(l.qty) %><%= unit(l) %></b><% if (l.parts.length) { %> (<% l.parts.forEach((p, j) => { %><%= j ? ', ' : '' %><span><%= p.name %></span> <b><%= q(p.qty) %></b><% }) %>)<% } %><% }) %></p>
       <div class="foot"><span>Total pieces: <b><%= q(slip.pieces) %></b><% if (slip.bolts) { %> <span>+ nut bolt</span><% } %><br>Driver: <b class="as-is"><%= slip.driver || slip.transport %><%= slip.vehicle ? ' · ' + slip.vehicle : '' %></b><% if (!slip.driver && !slip.transport) { %><u></u><% } %></span><span>Received by: <u></u></span></div>
     </section>
