@@ -1,7 +1,6 @@
 // Scaffolding parts filled in from length, height, breadth and quantity (New receipt and Add scaffolding).
 // The formula is for one set; the parts written are for all sets.
 (function () {
-  const ACROSS = { 3: 'ledger3', 5: 'ledger5', 6: 'ledger65', 6.5: 'ledger65' };   // breadth: the ledger that goes across (6 is written for 6.5)
   const PARTS = { cuplock10: 'Cuplock10ftscaffolding[]', cuplock8: 'Cuplock8ftscaffolding[]', cuplock5: 'Cuplock5ftscaffolding[]', ledger5: 'ledger5ftscaffolding[]', ledger3: 'ledger3ftscaffolding[]', ledger65: 'ledger6.5ftscaffolding[]', pin: 'pinscaffolding[]' };
   const OFTEN_BY_HAND = ['cuplock8', 'ledger65'];
 
@@ -18,23 +17,24 @@
     }
     return null;
   }
+  // The breadth is made the same way: 3, 5 or 6.5 is one ledger across, 10 = 5 + 5, 8 = 5 + 3 (6 is written for 6.5)
+  const acrossBays = breadth => bays(breadth === 6 ? 6.5 : breadth);
   const words = b => [[5, b.five], [6.5, b.six], [3, b.three]].filter(x => x[1]).map(([ft, n]) => (n > 4 ? ft + ' × ' + n : Array(n).fill(ft).join(' + '))).join(' + ');
 
   // One set
-  //   Legs are in pairs, one pair more than the bays.
+  //   Legs stand in rows along the length, one leg more than the bays. Two rows; a breadth of 5 + 5 has a third row in the middle, used by both sides.
   //   Height: 10 ft cuplocks with a 5 ft or 8 ft one on top. Ledgers go round at two levels for every 10 ft; an 8 ft cuplock counts like a 10 ft one.
   //   Pins: one on each leg wherever two cuplocks join, so 8 ft long has the same pins as 10 ft, and 18 ft high the same as 20 ft.
   function oneSet(length, height, breadth, with65) {
-    const across = ACROSS[breadth === undefined ? 3 : breadth], b = bays(length, with65), top8 = height % 10 === 8, top5 = height % 10 === 5;
-    if (!across || !b || !(height > 0) || !(height % 5 === 0 || top8)) return {};   // written by hand
-    const p = {}, pairs = b.five + b.three + b.six + 1, legs = pairs * 2, tens = Math.floor(height / 10), levels = top8 ? (tens + 1) * 2 : height / 5;
+    const a = acrossBays(breadth === undefined ? 3 : breadth), b = bays(length, with65), top8 = height % 10 === 8, top5 = height % 10 === 5;
+    if (!a || !b || !(height > 0) || !(height % 5 === 0 || top8)) return {};   // written by hand
+    const p = {}, count = x => x.five + x.three + x.six, inRow = count(b) + 1, rows = count(a) + 1, legs = inRow * rows, tens = Math.floor(height / 10), levels = top8 ? (tens + 1) * 2 : height / 5;
     p.cuplock10 = legs * tens;
     if (top5) p.cuplock5 = legs;
     if (top8) p.cuplock8 = legs;
     p.pin = legs * (tens + (top5 || top8 ? 1 : 0) - 1);
-    // both long sides, then across at every pair of legs
-    p.ledger5 = b.five * 2 * levels; p.ledger3 = b.three * 2 * levels; p.ledger65 = b.six * 2 * levels;
-    p[across] += pairs * levels;
+    // along every row of legs, then across at every leg of a row
+    for (const [k, n] of [['ledger5', 'five'], ['ledger3', 'three'], ['ledger65', 'six']]) p[k] = (b[n] * rows + a[n] * inRow) * levels;
     if (!p.ledger65) delete p.ledger65;
     return p;
   }
@@ -85,7 +85,8 @@
       note.append(btn);
     }
     say(get('height[]'), ready && !(height % 5 === 0 || height % 10 === 8) ? height + ' ft: write the parts by hand' : '', true);
-    say(get('breadthscaffolding[]'), ready && !ACROSS[breadth] ? breadth + ' ft: write the parts by hand' : '', true);
+    const a = acrossBays(breadth), parts = a ? a.five + a.three + a.six : 0;
+    say(get('breadthscaffolding[]'), !ready || parts === 1 ? '' : a ? words(a) + ', ' + (parts + 1) + ' rows of legs' : breadth + ' ft: write the parts by hand', !a);
     say(get('quantityscaffolding[]'), ready && sets > 1 ? 'Parts below are for all ' + sets + ' sets' : '');
     row.ttSize = { ready, length, height, breadth, with65, sets };
     tell(row);
@@ -109,5 +110,6 @@
   const rows = document.querySelector && document.querySelector('#form-rowsss, div#form-rows');
   if (rows) { tidyAll(); new MutationObserver(tidyAll).observe(rows, { childList: true }); }
   window.ttScaffOneSet = oneSet;
+  window.ttScaffAcross = acrossBays;
   window.ttScaffBays = (l, w, raw) => { const b = bays(l, w); return raw || !b ? b : words(b); };
 })();

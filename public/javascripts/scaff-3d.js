@@ -14,15 +14,20 @@
 
   // Where the chalis go: 5 ft and 6.5 ft parts get a full floor first (2 on 3 ft breadth), then the 3 ft part, then the extra ones.
   // Too many to lie side by side: narrower, and after that a second layer.
-  function lay(kinds, bays, xs, wide, y) {
-    const on = bays.map(() => []), full = Math.round(wide / 1.5), most = Math.floor(wide / 0.7), all = bays.map((w, i) => i), order = [];
-    for (const part of [all.filter(i => bays[i] !== 3), all.filter(i => bays[i] === 3)]) for (let r = 0; r < full; r++) order.push(...part);
-    kinds.forEach((k, n) => on[n < order.length ? order[n] : (n - order.length) % bays.length].push(k));
+  // A breadth of 5 + 5 is two such floors side by side; the first is filled before the second.
+  function lay(kinds, bays, xs, across, zs, y) {
+    const places = [], order = [];
+    across.forEach((wide, j) => {
+      const lane = bays.map((w, i) => ({ w, i, wide, z: zs[j], j, list: [] })), full = Math.round(wide / 1.5); places.push(...lane);
+      for (const part of [lane.filter(p => p.w !== 3), lane.filter(p => p.w === 3)]) for (let r = 0; r < full; r++) order.push(...part);
+    });
+    kinds.forEach((k, n) => (n < order.length ? order[n] : places[(n - order.length) % places.length]).list.push(k));
     const out = [];
-    on.forEach((list, i) => {
+    places.forEach(({ list, i, j: lane, wide, z }) => {
+      const most = Math.floor(wide / 0.7);
       for (let layer = 0; layer * most < list.length; layer++) {
-        const row = list.slice(layer * most, (layer + 1) * most), step = Math.min(WIDE + 0.06, (wide - 0.1) / row.length), z0 = (wide - step * row.length) / 2, y0 = y + 0.05 + layer * (THICK + 0.02);
-        row.forEach((k, j) => out.push({ k, layer, x: [xs[i] + 0.08, xs[i + 1] - 0.08], y: [y0, y0 + THICK], z: [z0 + j * step + 0.03, z0 + (j + 1) * step - 0.03], seed: i * 7 + j * 3 + layer }));
+        const row = list.slice(layer * most, (layer + 1) * most), step = Math.min(WIDE + 0.06, (wide - 0.1) / row.length), z0 = z + (wide - step * row.length) / 2, y0 = y + 0.05 + layer * (THICK + 0.02);
+        row.forEach((k, j) => out.push({ k, layer, x: [xs[i] + 0.08, xs[i + 1] - 0.08], y: [y0, y0 + THICK], z: [z0 + j * step + 0.03, z0 + (j + 1) * step - 0.03], seed: i * 7 + j * 3 + layer + lane * 5 }));
       }
     });
     return out;
@@ -30,24 +35,24 @@
 
   // All pieces of one set, in feet: x along the length, y up, z across. A pin is a point.
   function model(s) {
-    const b = window.ttScaffBays(s.length, s.with65, true), wide = s.breadth === 6 ? 6.5 : s.breadth;
-    if (!b || !LEDGER[wide] || !Object.keys(window.ttScaffOneSet(s.length, s.height, s.breadth, s.with65)).length) return null;
-    const bays = [...Array(b.five).fill(5), ...Array(b.six).fill(6.5), ...Array(b.three).fill(3)], xs = [0], pieces = [];
-    bays.forEach(w => xs.push(xs[xs.length - 1] + w));
+    const b = window.ttScaffBays(s.length, s.with65, true), a = window.ttScaffAcross(s.breadth);
+    if (!b || !a || !Object.keys(window.ttScaffOneSet(s.length, s.height, s.breadth, s.with65)).length) return null;
+    const list = n => [...Array(n.five).fill(5), ...Array(n.six).fill(6.5), ...Array(n.three).fill(3)], stand = l => l.reduce((at, w) => [...at, at[at.length - 1] + w], [0]);
+    const bays = list(b), across = list(a), xs = stand(bays), zs = stand(across), wide = zs[zs.length - 1], pieces = [];   // where the legs stand
     const uprights = Array(Math.floor(s.height / 10)).fill(10), top = s.height % 10; if (top) uprights.push(top);
     const levels = top === 8 ? uprights.length * 2 : s.height / 5, ys = Array.from({ length: levels }, (_, i) => (s.height * (i + 1)) / levels - 0.6);
-    for (const x of xs) for (const z of [0, wide]) {
+    for (const x of xs) for (const z of zs) {
       let y = 0;
       uprights.forEach((h, i) => { if (i) pieces.push({ k: 'pin', a: [x, y, z] }); pieces.push({ k: 'cuplock' + h, a: [x, y, z], b: [x, y + h, z] }); y += h; });
     }
     for (const y of ys) {
-      bays.forEach((w, i) => { for (const z of [0, wide]) pieces.push({ k: LEDGER[w], a: [xs[i], y, z], b: [xs[i + 1], y, z] }); });
-      for (const x of xs) pieces.push({ k: LEDGER[wide], a: [x, y, 0], b: [x, y, wide] });
+      bays.forEach((w, i) => { for (const z of zs) pieces.push({ k: LEDGER[w], a: [xs[i], y, z], b: [xs[i + 1], y, z] }); });
+      for (const x of xs) across.forEach((w, i) => pieces.push({ k: LEDGER[w], a: [x, y, zs[i]], b: [x, y, zs[i + 1]] }));
     }
     // chalis are typed for all sets; one set is drawn
     const each = n => Math.min(200, Math.ceil((n || 0) / (s.sets || 1))), deck = ys[ys.length - 1];
-    const chalis = lay([...Array(each(s.wood)).fill('wood'), ...Array(each(s.steel)).fill('steel')], bays, xs, wide, deck);
-    return { pieces, bays, xs, wide, height: s.height, deck, chalis, long: xs[xs.length - 1], bounds: [0, xs[xs.length - 1], 0, wide], left: -4, pad: 4, high: chalis.length > 0 };
+    const chalis = lay([...Array(each(s.wood)).fill('wood'), ...Array(each(s.steel)).fill('steel')], bays, xs, across, zs, deck);
+    return { pieces, bays, xs, across, zs, wide, height: s.height, deck, chalis, long: xs[xs.length - 1], bounds: [0, xs[xs.length - 1], 0, wide], left: -4, pad: 4, high: chalis.length > 0 };
   }
 
   let box, canvas, state = null, from = null, scene = null, yaw = -0.6, pitch = 0.22, zoom = 1, view = '3d';
@@ -136,7 +141,8 @@
     const near = turn([0, 0, 0])[2] > turn([0, 0, scene.wide])[2] ? 0 : scene.wide, endOn = Math.abs(cy) < 0.35;
     if (close) return;
     if (!endOn && scene.bays.length <= 9) scene.bays.forEach((w, i) => label([scene.xs[i] + w / 2, 0, near], w + '', 0, 17)); else if (!endOn) label([long / 2, 0, near], long + ' ft', 0, 17);
-    if (Math.abs(sy) > 0.35) { const x = turn([0, 0, 0])[2] > turn([long, 0, 0])[2] ? 0 : long; label([x, 0, scene.wide / 2], scene.wide + ' ft', endOn ? 0 : x ? 16 : -16, 17); }
+    if (Math.abs(sy) > 0.35) { const x = turn([0, 0, 0])[2] > turn([long, 0, 0])[2] ? 0 : long; const n = scene.across.length, one = at([x, 0, 0]), other = at([x, 0, scene.wide]), side = endOn ? 0 : x ? 16 : -16;
+      if (n > 1 && Math.hypot(one[0] - other[0], one[1] - other[1]) / n > 20) scene.across.forEach((w, i) => label([x, 0, scene.zs[i] + w / 2], w + '', side, 17)); else label([x, 0, scene.wide / 2], scene.wide + ' ft', side, 17); }
     label([long, scene.height, near], scene.height + ' ft', cy >= 0 ? 24 : -24, 4);
   }
 
