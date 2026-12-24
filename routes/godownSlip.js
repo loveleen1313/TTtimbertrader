@@ -6,6 +6,7 @@ const express = require('express');
 const ttreceipt = require('./reciept');
 const receiptMoney = require('./receiptMoney');
 const DriverTrip = require('./driverTripModel');
+const { kindFromName } = require('./charges');
 const { PLATES, SCAFF_PARTS } = require('./stockCalc');
 require('./moneyinandout'); require('./generalout'); require('./farmaout'); require('./scaffoldingout'); require('./additionalcharges'); require('./transport'); require('./clientsite'); require('./client');
 
@@ -40,18 +41,22 @@ function slipOf(r, all, trips = []) {   // trips: fares of this receipt the driv
   const mine = all || days.length < 2 ? lines : lines.filter(l => l.day === last);
   const c = r.receiptclientname || {}, s = r.receiptclientsitename;
   const trip = trips.map(t => ({ kind: 'transport', driver: t.driver, addedAt: t.createdAt })).concat(r.additionalcharges || []).filter(x => x && x.kind === 'transport' && x.driver && x.driver.name && (all || days.length < 2 || dayIn(x.addedAt) >= last)).pop();
-  // fares written for this trip: on the day the material went or up to 3 days later (a later one is for bringing it back)
-  const late = x => (Date.parse(dayIn(x.addedAt)) - Date.parse(last)) / 864e5, sum = l => l.reduce((n, x) => n + num(x.additionalchargesCost), 0);
-  const fares = (r.additionalcharges || []).filter(x => x && x.kind === 'transport' && x.addedAt && num(x.additionalchargesCost) > 0 && (all || !last || (late(x) >= 0 && late(x) <= 3)));
-  const open = Number(r.final) !== 1, his = !open ? [] : trips.filter(t => all || !last || (late({ addedAt: t.createdAt }) >= 0 && late({ addedAt: t.createdAt }) <= 3));
+  // fares written for this trip: from the evening before the material went up to 3 days later (a later one is for bringing it back)
+  const before = days[days.length - 2] || '', forTrip = at => { const d = dayIn(at), late = (Date.parse(d) - Date.parse(last)) / 864e5; return all || !last || (late <= 3 && (late >= 0 || !before || (late >= -1 && d > before))); };
+  const sum = l => l.reduce((n, x) => n + num(x.additionalchargesCost), 0);
+  const fares = (r.additionalcharges || []).filter(x => x && x.kind === 'transport' && x.addedAt && num(x.additionalchargesCost) > 0 && forTrip(x.addedAt));
+  const open = Number(r.final) !== 1, his = !open ? [] : trips.filter(t => forTrip(t.createdAt));
   const keep = his.reduce((n, t) => n + num(t.amount), 0), pending = open ? receiptMoney.pending(r) : 0;                        // his part of the fare stays with him
   const ours = (open ? sum(fares.filter(x => x.got === 'site')) : 0) + his.reduce((n, t) => n + num(t.cost) - num(t.amount), 0);   // our own vehicle: the fare, or our part of it, comes to the shop
+  // a driver is chosen but nobody wrote his fare ("Self" = the customer takes it himself; old charges only have a name)
+  const oldFare = (r.additionalcharges || []).some(x => x && !x.kind && !x.addedAt && kindFromName(S(x.additionalchargesName)) === 'transport');
+  const noFare = open && !!S(r.transportinfo) && !/^self$/i.test(S(r.transportinfo)) && !fares.length && !his.length && !oldFare;
   const phones = [...new Set([s && s.phonesite, c.phone].map(S).filter(Boolean))];
   return {
     id: S(r._id), no: S(r.receiptChallannumber), all: !!all, days: days.length, day: all ? dayOf(r.receiptdate) : last || dayOf(r.receiptdate), lines: mine,
     pieces: mine.flatMap(l => (l.parts.length ? l.parts : [l])).reduce((n, p) => n + (p.small ? 0 : p.qty), 0), bolts: mine.some(l => l.small || l.parts.some(p => p.small)),   // nobody counts nut bolts one by one
     godown: r.godown && r.godown.name ? S(r.godown.name) : '', name: S(c.clientName), site: s ? S(s.clientNamesite) : '', phones,
-    money: { pending, ours, keep, shop: pending + ours, take: pending + ours + keep, got: sum(fares.filter(x => x.got === 'got')), bill: sum(fares.filter(x => x.got === 'bill')), ask: sum(fares.filter(x => !x.got)) },
+    money: { noFare, pending, ours, keep, shop: pending + ours, take: pending + ours + keep, got: sum(fares.filter(x => x.got === 'got')), bill: sum(fares.filter(x => x.got === 'bill')), ask: sum(fares.filter(x => !x.got)) },
     address: S(s && s.addresssite) || S(c.address), driver: trip ? S(trip.driver.name) : '', driverPhone: trip ? S(trip.driver.phoneNumber) : '', vehicle: trip ? S(trip.driver.plateNumber) : '', transport: S(r.transportinfo)
   };
 }
