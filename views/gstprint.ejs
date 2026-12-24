@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="en">
     <head>
+        <script src="/javascripts/print-phone.js"></script>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
@@ -1035,7 +1036,7 @@ function toggleGST() {
             note.append('✔ ' + (d.billNo || '') + ' saved (version ' + d.version + ') · ');
             var link = document.createElement('a'); link.href = d.url; link.textContent = 'open saved copy'; note.append(link);
             btn.textContent = '✔ Save corrected version';
-            if (d.firstTime) setTimeout(function () { window.print(); }, 300);   // print the finalised bill
+            if (d.firstTime && !window.ttPhone) setTimeout(function () { window.print(); }, 300);   // print the finalised bill
           })
           .catch(function (e) { note.classList.add('err'); note.textContent = e.message; btn.textContent = '✔ Finalise & Save bill'; })
           .then(function () { btn.disabled = false; });

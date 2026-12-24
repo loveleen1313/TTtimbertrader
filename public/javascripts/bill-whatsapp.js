@@ -22,6 +22,11 @@
     return;
   }
 
+  // On a phone or tablet the print window opens only when Print is pressed
+  const onPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const notByItself = () => { holdPrint(); addEventListener('load', () => setTimeout(() => { window.print = realPrint; }, 0)); };
+  if (onPhone) notByItself();
+
   const btn = document.querySelector('button[data-wa]');
   if (!btn) return;
   const bar = $('print-button');
@@ -29,8 +34,8 @@
   // "Open print by itself": off = no print window to cancel each time. Remembered on this computer.
   const KEY = 'ttAutoPrint';
   let auto = true; try { auto = localStorage.getItem(KEY) !== '0'; } catch (e) { /* storage blocked */ }
-  if (!auto) { holdPrint(); addEventListener('load', () => setTimeout(() => { window.print = realPrint; }, 0)); }
-  if (bar) {
+  if (!auto && !onPhone) notByItself();
+  if (bar && !onPhone) {
     const l = document.createElement('label'), c = document.createElement('input');
     l.className = 'switch no-print wa-auto'; c.type = 'checkbox'; c.checked = auto;
     c.addEventListener('change', () => { try { localStorage.setItem(KEY, c.checked ? '1' : '0'); } catch (e) { /* only for this page then */ } });
