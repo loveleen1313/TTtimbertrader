@@ -25,6 +25,7 @@ router.use(require('./callRoutes'));        // /calls: whom to call today and wh
 router.use(require('./shopPrintRoutes'));   // /shopprint: bills from a phone come out of the shop's printer
 router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)
 router.use(require('./itemSearch'));        // /itemsearch: items in the same search box
+router.use(require('./godownSlip'));        // /print/:id?slip=1: godown and transport slip without prices (must stay above /print/:id)
 router.use(require('./peopleSearch'));      // /people: the search box in the top bar
 router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
 const { addStock, KINDS } = require('./stockBack');
@@ -5163,7 +5164,7 @@ router.get('/itemname/:itemname', async (req, res) => {
   try {
     const searchText = req.params.itemname;
     const regex = new RegExp(`${searchText}`, 'i');
-    const items = await productModel.find({ itemName: { $regex: regex } });
+    const items = await require('./stockNow').show(await productModel.find({ itemName: { $regex: regex } }));   // counted items: what is really in the shop
 
     if (items.length > 0) {
       res.json(items);
@@ -6289,7 +6290,7 @@ router.get('/newtransportchallan/:id', async (req, res) => {
 
   const nextSerialNumber = await receiptNumber.peek();   // only shown; the real one is given on saving
   const transportData = await transport.find();
-  const allproducts = await productModel.find();
+  const allproducts = await require('./stockNow').show(await productModel.find());
   const godowns = (await require('./stockModels').Godown.find({ active: true }).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
   res.render('receipt1234', { allproducts,nextSerialNumber,transport: transportData, transportKinds, godowns, chargePage: await charges.forPage(), forScript: charges.forScript});
  

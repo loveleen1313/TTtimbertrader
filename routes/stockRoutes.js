@@ -1,15 +1,16 @@
 // ======================================================================
-//  Godown stock: what is in each godown and what is out on rent from it.
+//  Stock: how many of each item are in the shop, with customers, and ours in all.
 //  Mounted from routes/index.js (after the daybook recorder). Every page needs a login.
-//  See stockCalc.js for how the numbers are worked out.
+//  See stockNow.js for how the numbers are worked out.
 // ======================================================================
 const express = require('express');
 const moment = require('moment-timezone');
-const Item = require('./product');
 const ttreceipt = require('./reciept');
 const userModel = require('./users');
 const { Godown, StockMove, KINDS } = require('./stockModels');
 const Calc = require('./stockCalc');
+const stockNow = require('./stockNow');
+const IC = require('./itemCalc');
 
 const router = express.Router();
 const TZ = 'Asia/Kolkata';
@@ -30,6 +31,7 @@ const MESSAGES = {
   deleted: 'Stock entry deleted.',
   assigned: 'Godowns set on the receipts.',
   bad: 'Please check what you entered.',
+  notcounted: 'Count this item first, then broken or found pieces can be entered.',
   notyours: 'Only the person who entered it can delete it.',
 };
 
@@ -38,86 +40,63 @@ async function godownList(all) {
   return g.sort((a, b) => (a.order - b.order) || (new Date(a.createdAt) - new Date(b.createdAt)));
 }
 
-// Open receipts with everything needed to know what is still out.
-// Mongoose populate on 300+ receipts was very slow (6–160 s), so the lines and their returns
-// are fetched directly: one query per collection, run side by side, only the fields needed.
-const generalout = require('./generalout');
-const farmaout = require('./farmaout');
-const scaffoldingout = require('./scaffoldingout');
-const returnitem = require('./returnitem');
-const farmain = require('./farmain');
-const scaffoldingin = require('./scaffoldingin');
-const Client = require('./client');
-const PLATE_FIELDS = Calc.PLATES.map(n => 'plate' + n + 'inchfarma').join(' ');
-const PART_FIELDS = Calc.SCAFF_PARTS.map(p => p[0]).join(' ');
-
-async function openReceipts(extra) {
-  const rs = await ttreceipt.find(Object.assign({ final: { $ne: 1 } }, extra || {}))
-    .select('godown final receiptChallannumber receiptdate receiptclientname generalitemreceipt farmaitemreceipt scaffoldingitemreceipt').lean();
-  const idsOf = (list, k) => list.flatMap(d => d[k] || []);
-  const byId = list => new Map(list.map(d => [S(d._id), d]));
-  const [gl, fl, sl, cl] = await Promise.all([
-    generalout.find({ _id: { $in: idsOf(rs, 'generalitemreceipt') } }).select('itemoutname Quantity onngoing').lean(),
-    farmaout.find({ _id: { $in: idsOf(rs, 'farmaitemreceipt') } }).select(PLATE_FIELDS + ' noofsetsfarma onngoing').lean(),
-    scaffoldingout.find({ _id: { $in: idsOf(rs, 'scaffoldingitemreceipt') } }).select(PART_FIELDS + ' returnscaffolding').lean(),
-    Client.find({ _id: { $in: rs.map(r => r.receiptclientname).filter(Boolean) } }).select('clientName').lean(),
-  ]);
-  const [gr, fr, sr] = await Promise.all([
-    returnitem.find({ _id: { $in: idsOf(gl, 'onngoing') } }).select('quantity').lean(),
-    farmain.find({ _id: { $in: idsOf(fl, 'onngoing') } }).select(PLATE_FIELDS + ' noofsetsfarma').lean(),
-    scaffoldingin.find({ _id: { $in: idsOf(sl, 'returnscaffolding') } }).select(PART_FIELDS + ' currentLedger6ft5in').lean(),
-  ]);
-  const G = byId(gl), F = byId(fl), SC = byId(sl), C = byId(cl), GR = byId(gr), FR = byId(fr), SR = byId(sr);
-  const pick = (ids, M) => (ids || []).map(id => M.get(S(id))).filter(Boolean);
-  gl.forEach(l => { l.onngoing = pick(l.onngoing, GR); });
-  fl.forEach(l => { l.onngoing = pick(l.onngoing, FR); });
-  sl.forEach(l => { l.returnscaffolding = pick(l.returnscaffolding, SR); });
-  rs.forEach(r => {
-    r.generalitemreceipt = pick(r.generalitemreceipt, G);
-    r.farmaitemreceipt = pick(r.farmaitemreceipt, F);
-    r.scaffoldingitemreceipt = pick(r.scaffoldingitemreceipt, SC);
-    r.receiptclientname = C.get(S(r.receiptclientname)) || null;
-  });
-  return rs;
-}
-
-async function loadGrid() {
-  const [godowns, items, moves, receipts] = await Promise.all([godownList(), Item.find({}).select('itemName alertQuantity unit').lean(), StockMove.find({}).lean(), openReceipts()]);
-  moves.forEach(m => { m.key = Calc.canon(m.key); });   // entries saved under another name of the item count for the item
-  return { godowns, items, moves, receipts, ...Calc.grid({ godowns, items, moves, receipts }) };
-}
-
 // ---------- Stock page ----------
+const people = async () => new Map((await userModel.find({}).select('username fullname').lean()).map(u => [S(u._id), S(u.fullname).trim() || u.username]));
+// How often an item went out in the last 90 days, and its pieces on receipts where nothing happened for long
+async function habits() {
+  const D = await IC.load(600000), used = new Map(), quiet = new Map(), add = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+  D.moves.forEach(m => { if (m.out && m.day > D.today - 90) add(used, m.key, 1); });
+  D.recs.forEach(r => { if (r.open && r.stale) r.pending.forEach((n, k) => add(quiet, k, n)); });
+  return { used, quiet };
+}
+
 router.get('/stock', isLoggedIn, safe(async (req, res) => {
-  const G = await loadGrid();
-  const users = await userModel.find({}).select('username fullname').lean();
-  const names = new Map(users.map(u => [S(u._id), S(u.fullname).trim() || u.username]));
-  const allGodowns = await godownList(true);
-  const gName = new Map(allGodowns.map(g => [S(g._id), g.name]));
+  const [G, names, allGodowns] = await Promise.all([stockNow.load(), people(), godownList(true)]);
+  const rows = [...G.rows.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
   const monthAgo = moment.tz(TZ).subtract(30, 'days').toDate();
-  const recent = G.moves.filter(m => new Date(m.createdAt) >= monthAgo).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 40);
-  const usedIds = new Set([...G.receipts.map(r => S(r.godown)), ...(await ttreceipt.distinct('godown', { godown: { $ne: null } })).map(S), ...G.moves.flatMap(m => [S(m.godown), S(m.toGodown)])]);
+  const usedIds = new Set([...(await ttreceipt.distinct('godown', { godown: { $ne: null } })).map(S), ...G.moves.flatMap(m => [S(m.godown), S(m.toGodown)])]);
   res.render('stock', {
-    ...G, allGodowns, usedIds, recent, names, gName, KINDS, when, me: S(req.user._id),
+    rows, allGodowns, usedIds, names, KINDS, when, me: S(req.user._id), openCount: G.receipts.length,
+    recent: G.moves.filter(m => new Date(m.createdAt) >= monthAgo).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 40),
     noGodownReceipts: G.receipts.filter(r => !r.godown && Calc.receiptLines(r).some(l => l.pending)).length,
-    itemNames: [...new Set(G.rows.map(r => r.name))],
     message: MESSAGES[req.query.msg] || '',
-    isError: ['bad', 'notyours', 'exists', 'inuse'].includes(req.query.msg),
+    isError: ['bad', 'notyours', 'exists', 'inuse', 'notcounted'].includes(req.query.msg),
   });
 }));
 
+// ---------- Counting, made for the phone: only what is seen in the shop is entered ----------
+router.get('/stock/count', isLoggedIn, safe(async (req, res) => {
+  const [G, H, names] = await Promise.all([stockNow.load(), habits(), people()]);
+  const items = [...G.rows.values()].filter(r => r.listed || r.count || r.rent)
+    .map(r => ({ key: r.key, name: r.name, rent: r.rent, quiet: H.quiet.get(r.key) || 0, used: H.used.get(r.key) || 0, at: r.count ? +new Date(r.count.createdAt) : 0, last: r.count ? r.count.shop : null, by: r.count ? names.get(S(r.count.by)) || '' : '' }))
+    .sort((a, b) => b.used - a.used || b.rent - a.rent || a.name.localeCompare(b.name));
+  res.render('stockcount', { items, TOP: 20 });
+}));
+
+router.post('/stock/count', isLoggedIn, async (req, res) => {
+  try {
+    const key = Calc.keyOf(text(req.body.name, 80)), raw = S(req.body.shop).trim(), shop = Math.round(Number(raw) * 1000) / 1000;
+    if (!key || raw === '' || !Number.isFinite(shop) || shop < 0 || shop > 1000000) return res.status(400).json({ error: 'Please write how many you see in the shop.' });
+    const r = (await stockNow.load()).rows.get(key);   // read again now: something may have gone out since the page was opened
+    if (!r) return res.status(404).json({ error: 'This item was not found.' });
+    const qty = Math.round((shop + r.rent) * 1000) / 1000, diff = r.shop === null ? null : Math.round((shop - r.shop) * 1000) / 1000;
+    const m = await StockMove.create({ key, name: r.name, kind: 'count', qty, shop, rent: r.rent, expected: r.shop === null ? undefined : r.shop, by: req.user._id });
+    stockNow.forget();
+    res.locals.daybookCtx = r.name + ' · ' + shop + ' in the shop + ' + r.rent + ' with customers = ' + qty + (diff ? ' · ' + Math.abs(diff) + (diff < 0 ? ' fewer' : ' more') + ' than expected' : '');
+    res.json({ shop, rent: r.rent, total: qty, diff, at: +new Date(m.createdAt) });
+  } catch (e) { console.error('stock count', e); res.status(500).json({ error: 'Not saved. Please try again.' }); }
+});
+
 // ---------- One item: where it is ----------
 router.get('/stock/item/:key', isLoggedIn, safe(async (req, res) => {
-  const key = Calc.keyOf(req.params.key);
-  const G = await loadGrid();
-  const row = G.rows.find(r => r.key === key) || G.unlisted.find(u => u.key === key);
+  const [G, names, godowns] = await Promise.all([stockNow.load(), people(), godownList(true)]);
+  const row = G.rows.get(Calc.keyOf(req.params.key));
   if (!row) return res.redirect('/stock');
-  const users = await userModel.find({}).select('username fullname').lean();
-  const names = new Map(users.map(u => [S(u._id), S(u.fullname).trim() || u.username]));
-  const gName = new Map(G.godowns.map(g => [S(g._id), g.name]));
-  const holders = (G.where.get(key) || []).slice().sort((a, b) => b.qty - a.qty);
-  const moves = G.moves.filter(m => m.key === key).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  res.render('stockitem', { row, holders, moves, godowns: G.godowns, gName, names, KINDS, when, me: S(req.user._id) });
+  res.render('stockitem', {
+    row, names, KINDS, when, me: S(req.user._id), gName: new Map(godowns.map(g => [S(g._id), g.name])),
+    holders: (G.where.get(row.key) || []).slice().sort((a, b) => b.qty - a.qty),
+    message: MESSAGES[req.query.msg] || '', isError: ['bad', 'notyours', 'notcounted'].includes(req.query.msg),
+  });
 }));
 
 // ---------- Godowns: add / rename / hide ----------
@@ -162,26 +141,17 @@ router.post('/godowns/:id/delete', isLoggedIn, safe(async (req, res) => {
   res.redirect('/stock?msg=gdeleted');
 }));
 
-// ---------- Stock entry ----------
+// ---------- What no bill tells: broken or lost, found, came in or went out without a bill ----------
 router.post('/stock/move', isLoggedIn, safe(async (req, res) => {
-  const kind = S(req.body.kind);
-  const back = req.body.back ? '/stock/item/' + encodeURIComponent(Calc.keyOf(req.body.back)) : '/stock';   // back to the item page when entered there
-  const name = text(req.body.name, 80);
-  const key = Calc.keyOf(name);
-  let qty = Number(req.body.qty);
-  const godown = S(req.body.godown), toGodown = S(req.body.toGodown);
-  if (!KINDS[kind] || !key || !Number.isFinite(qty) || qty === 0 || !isId(godown)) return refuse(res, back, 'bad');
-  if (kind !== 'adjust' && qty < 0) return refuse(res, back, 'bad');
-  if (kind === 'transfer' && (!isId(toGodown) || toGodown === godown)) return refuse(res, back, 'bad');
-  const ids = kind === 'transfer' ? [godown, toGodown] : [godown];
-  if ((await Godown.find({ _id: { $in: ids } }).select('_id').lean()).length !== ids.length) return refuse(res, back, 'bad');
-  // Use the item list's spelling when the item is in it
-  const listed = (await Item.find({}).select('itemName').lean()).find(i => Calc.keyOf(i.itemName) === key);
-  qty = Math.round(qty * 1000) / 1000;
-  await StockMove.create({ key, name: listed ? S(listed.itemName).trim() : name, kind, godown, toGodown: kind === 'transfer' ? toGodown : undefined, qty, note: text(req.body.note, 200), by: req.user._id });
-  const g = await Godown.find({ _id: { $in: ids } }).select('name').lean();
-  const gn = id => (g.find(x => S(x._id) === id) || {}).name || '';
-  res.locals.daybookCtx = KINDS[kind].label + ' · ' + (listed ? listed.itemName : name) + ' · ' + qty + ' · ' + gn(godown) + (kind === 'transfer' ? ' → ' + gn(toGodown) : '') + (req.body.note ? ' · "' + text(req.body.note, 200) + '"' : '');
+  const kind = S(req.body.kind), key = Calc.keyOf(text(req.body.name, 80)), qty = Math.round(Number(req.body.qty) * 1000) / 1000;
+  const back = '/stock/item/' + encodeURIComponent(key);
+  if (!key) return refuse(res, '/stock', 'bad');
+  if (!KINDS[kind] || !KINDS[kind].form || !Number.isFinite(qty) || qty <= 0) return refuse(res, back, 'bad');
+  const r = (await stockNow.load()).rows.get(key);
+  if (!r || !r.count) return refuse(res, back, 'notcounted');
+  await StockMove.create({ key, name: r.name, kind, qty, note: text(req.body.note, 200), by: req.user._id });
+  stockNow.forget();
+  res.locals.daybookCtx = KINDS[kind].label + ' · ' + r.name + ' · ' + qty + (req.body.note ? ' · "' + text(req.body.note, 200) + '"' : '');
   res.redirect(back + '?msg=move');
 }));
 
@@ -191,14 +161,15 @@ router.post('/stock/move/:id/delete', isLoggedIn, safe(async (req, res) => {
   if (!m) return refuse(res, '/stock', 'bad');
   if (S(m.by) !== S(req.user._id)) return refuse(res, '/stock', 'notyours');
   await StockMove.deleteOne({ _id: m._id });
-  res.locals.daybookCtx = KINDS[m.kind].label + ' · ' + m.name + ' · ' + m.qty;
-  res.redirect('/stock?msg=deleted');
+  stockNow.forget();
+  res.locals.daybookCtx = KINDS[m.kind].label + ' · ' + m.name + ' · ' + (m.kind === 'count' ? m.shop : m.qty);
+  res.redirect('/stock/item/' + encodeURIComponent(Calc.canon(m.key)) + '?msg=deleted');
 }));
 
 // ---------- Receipts without a godown ----------
 router.get('/stock/assign', isLoggedIn, safe(async (req, res) => {
   const godowns = await godownList();
-  const receipts = (await openReceipts({ godown: null })).map(r => ({ r, lines: Calc.receiptLines(r).filter(l => l.pending) }))
+  const receipts = (await stockNow.openReceipts({ godown: null })).map(r => ({ r, lines: Calc.receiptLines(r).filter(l => l.pending) }))
     .filter(x => x.lines.length)
     .sort((a, b) => new Date(b.r.receiptdate || 0) - new Date(a.r.receiptdate || 0));
   res.render('stockassign', { godowns, receipts, when: d => (d ? moment(d).utc().format('D MMM YYYY') : '') });

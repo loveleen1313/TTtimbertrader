@@ -1,10 +1,10 @@
 // Godowns and stock kept in them.
 //  Godown    – a store (4 of them). Each receipt says which godown its material left from,
 //              and returns go back to that same godown.
-//  StockMove – changes to what a godown owns, entered by hand:
-//              opening stock, purchase, transfer to another godown, damaged / lost, sold,
-//              or a correction after a physical count.
-//  Material out on rent is NOT entered here: it is worked out from the open receipts.
+//  StockMove – what is entered by hand, one total for all godowns together:
+//              a count (the pieces seen in the shop), and what no bill tells: broken or lost, found again,
+//              came in or went out without a bill.
+//  Rent, sales and purchases are NOT entered here: they are read from their own bills (stockNow.js).
 const mongoose = require('mongoose');
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -16,21 +16,24 @@ const godownSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 const KINDS = {
-  opening: { label: 'Opening stock', sign: +1 },
-  purchase: { label: 'Purchase', sign: +1 },
-  transfer: { label: 'Transfer', sign: 0 },       // −qty from godown, +qty to toGodown
-  damage: { label: 'Damaged / lost', sign: -1 },
-  sold: { label: 'Sold', sign: -1 },
-  adjust: { label: 'Count correction', sign: 0 }, // qty is signed (+ found, − missing)
+  count: { label: 'Counted' },                                 // qty = seen in the shop + with customers then
+  damage: { label: 'Broken or lost', form: true },             // taken out of the stock
+  adjust: { label: 'Found again', form: true },                // put back (an old entry with a minus takes out)
+  purchase: { label: 'Came in without a bill', form: true },
+  sold: { label: 'Went out without a bill', form: true },
+  opening: { label: 'Opening stock' }, transfer: { label: 'Transfer' },   // no longer entered
 };
 
 const stockMoveSchema = new mongoose.Schema({
   key: { type: String, required: true, index: true },   // cleaned-up item name (see stockCalc.keyOf)
   name: { type: String, required: true, trim: true, maxlength: 80 },
   kind: { type: String, enum: Object.keys(KINDS), required: true },
-  godown: { type: ObjectId, ref: 'Godown', required: true },
+  godown: { type: ObjectId, ref: 'Godown' },            // not asked any more: one total for all godowns
   toGodown: { type: ObjectId, ref: 'Godown' },
   qty: { type: Number, required: true },
+  shop: { type: Number },       // count: pieces seen in the shop
+  rent: { type: Number },       // count: pieces with customers at that moment
+  expected: { type: Number },   // count: what the software had for the shop (empty at the first count)
   note: { type: String, trim: true, maxlength: 200 },
   by: { type: ObjectId, ref: 'User' },
 }, { timestamps: true });

@@ -187,7 +187,7 @@
     const cards = el('div', 'tts-cards'), card = (name, value, note, cls) => { const c = el('div', cls || ''); c.append(el('span', '', name), el('b', '', value), ...(note ? [el('small', '', note)] : [])); cards.append(c); };
     const times = (x, w) => n(x) + ' ' + w + (x === 1 ? '' : 's');
     card('With customers now', n(d.now), d.holdersAll ? 'on ' + times(d.holdersAll, 'receipt') : what, 'main');
-    if (d.shop !== null) card('In the shop', n(d.shop), 'from the stock you entered', d.shop < 0 ? 'warn' : '');
+    if (d.shop !== null) card('In the shop', n(d.shop), 'counted ' + new Date(d.counted).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }), d.shop < 0 ? 'warn' : '');
     card('Went out', n(d.out), d.first ? 'since ' + day(d.first) : '');
     card('Came back', n(d.back));
     card('Sold', n(d.sold.qty), d.sold.times ? rs(d.sold.amount) + ' · ' + times(d.sold.times, 'time') : '');

@@ -1,0 +1,19 @@
+<% const q = v => (Math.round(Number(v) * 1000) / 1000).toLocaleString('en-IN');
+   const icon = { count: 'fa-clipboard-check', damage: 'fa-heart-crack', sold: 'fa-arrow-right-from-bracket', adjust: 'fa-magnifying-glass' }; %>
+<% if (!list.length) { %><p class="op-muted">None yet.</p><% } else { %>
+  <ul class="op-list">
+    <% list.forEach(m => { const by = names.get(String(m.by)), diff = m.kind === 'count' && m.expected != null ? Math.round((m.shop - m.expected) * 1000) / 1000 : 0; %>
+      <li>
+        <span class="op-ic <%= m.kind %>"><i class="fa-solid <%= icon[m.kind] || 'fa-box' %>" aria-hidden="true"></i></span>
+        <div class="op-li-main">
+          <b><%= KINDS[m.kind].label %></b><% if (withName) { %> · <a href="/stock/item/<%= encodeURIComponent(m.key) %>"><%= m.name %></a><% } %> · <b class="lab-num"><%= q(m.kind === 'count' ? m.shop : m.qty) %></b><% if (m.kind === 'count') { %> in the shop<% } %>
+          <% if (diff) { %><span class="op-tag <%= diff < 0 ? 'bad' : '' %>"><%= q(Math.abs(diff)) %> <%= diff < 0 ? 'fewer' : 'more' %> than expected</span><% } %>
+          <small><%= when(m.createdAt) %><%= by ? ' · by ' + by : '' %><%= m.kind === 'count' && m.rent ? ' · ' + q(m.rent) + ' were with customers' : '' %><%= m.note ? ' · ' + m.note : '' %></small>
+        </div>
+        <% if (String(m.by) === me) { %>
+          <form method="post" action="/stock/move/<%= m._id %>/delete" onsubmit="return confirm('Delete this stock entry?')"><button class="op-del" type="submit" title="Delete" aria-label="Delete"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></form>
+        <% } %>
+      </li>
+    <% }) %>
+  </ul>
+<% } %>

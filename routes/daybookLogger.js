@@ -173,6 +173,7 @@ const A = {
   'POST /godowns': { text: 'Godowns added' },
   'POST /godowns/:id': { text: 'Godown changed', ctx: async req => (req.body.name || '') + (req.body.active === '0' ? ' · hidden' : '') },
   'POST /godowns/:id/delete': { text: 'Godown deleted' },
+  'POST /stock/count': { text: 'Stock counted' },
   'POST /stock/move': { text: 'Stock entry' },
   'POST /stock/move/:id/delete': { text: 'Stock entry deleted' },
   'POST /stock/assign': { text: 'Godown set on receipts' },

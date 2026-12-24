@@ -18,6 +18,7 @@
     'FOR RENTAL ONLY': 'सिर्फ किराये के लिए', 'FOR SALE ONLY': 'सिर्फ बिक्री के लिए',
     'Description of material': 'सामान', 'Item Name': 'सामान', 'Quantity': 'संख्या', 'Unit Price': 'रेट', 'Rate': 'रेट', 'Total': 'कुल', 'Total:': 'कुल:',
     'Start date': 'कब से', 'End date': 'कब तक', 'Total days': 'कुल दिन', 'Sub Total:': 'जोड़:', 'Grand Total:': 'कुल जोड़:', 'Additional Charges :': 'अन्य खर्च :', 'Transport:': 'ट्रांसपोर्ट:',
+    'Given by:': 'देने वाला:', 'Received by:': 'लेने वाला:', 'Driver:': 'ड्राइवर:', 'Total pieces:': 'कुल नग:', 'No items on this receipt': 'इस रसीद में कोई सामान नहीं है',
     'Red end date': 'लाल तारीख', '= item is still with the customer; rent is counted till today.': '= सामान अभी ग्राहक के पास है; किराया आज तक का जुड़ा है।',
     'Final Bill :': 'फाइनल बिल :', 'Advance / Security :': 'एडवांस / सिक्योरिटी :', 'TOTAL :': 'कुल :', 'Pending :': 'बाकी :', '(not received yet)': '(अभी नहीं मिला)', 'TOTAL Rent till date :': 'आज तक का कुल किराया :', 'N.I.L': 'कुछ नहीं',
     'No Pending Amount. All Settled': 'कुछ बाकी नहीं। पूरा हिसाब साफ।',

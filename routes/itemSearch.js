@@ -7,9 +7,9 @@ const express = require('express');
 const Item = require('./product');
 const Sale = require('./Sale');
 const Buy = require('./buyitem');
-const { StockMove, Godown } = require('./stockModels');
 const IC = require('./itemCalc');
-const { keyOf, rawKey, aliasMap, owned } = require('./stockCalc');
+const stockNow = require('./stockNow');
+const { keyOf, rawKey, aliasMap } = require('./stockCalc');
 const { can } = require('./access');
 
 const router = express.Router();
@@ -79,7 +79,7 @@ router.get('/itemsearch/:key', async (req, res, next) => {
   try {
     const key = S(req.params.key).toUpperCase(), pack = PACKS.find(p => p.key === key), o = (await names()).find(x => x.key === key);
     if (!o) return res.status(404).json({ error: 'This item was not found.' });
-    const [D, sales, buys, list, stock, godowns] = await Promise.all([IC.load(180000), linesFrom(Sale, o.as), linesFrom(Buy, o.as), Item.find({}).select('itemName rentPrice sellingPrice unit').lean(), StockMove.find({ key: { $in: o.keys } }).lean(), Godown.find({}).select('name').lean()]);
+    const [D, sales, buys, list, stock] = await Promise.all([IC.load(180000), linesFrom(Sale, o.as), linesFrom(Buy, o.as), Item.find({}).select('itemName rentPrice sellingPrice unit').lean(), pack ? null : stockNow.quick()]);
     const mine = list.filter(i => keyOf(i.itemName) === key), first = f => (mine.find(i => num(i[f]) > 0) || {})[f] || 0;
     const moves = (pack ? D.packs : D.moves).filter(m => m.key === key).sort((a, b) => b.day - a.day);
     const sum = (l, f) => l.reduce((s, x) => s + x[f], 0), out = sum(moves, 'out'), back = sum(moves, 'back');
@@ -100,14 +100,13 @@ router.get('/itemsearch/:key', async (req, res, next) => {
     [[sold, 'sold'], [bought, 'bought']].forEach(([l, f]) => l.forEach(x => { if (x.date) put(new Date(x.date).toISOString().slice(0, 7), f, x.qty); }));
     while (months.length > 1 && !['out', 'back', 'sold', 'bought'].some(f => months[months.length - 1][f])) months.pop();
 
-    // in the shop: only when somebody entered a count for this item (Stock page)
-    let shop = null;
-    if (stock.length) { let n = 0; owned(stock.map(m => ({ ...m, key }))).forEach(g => { n += g.get(key) || 0; }); shop = n - now; }
+    // in the shop: only when somebody counted this item (Stock page)
+    const st = stock && stock.rows.get(key), shop = st ? st.shop : null, counted = st && st.count ? st.count.createdAt : null;
 
     const about = {
       key, name: o.name, pack: !!pack, unit: S((mine[0] || {}).unit), rent: first('rentPrice'), price: first('sellingPrice'), listed: mine.length > 0 || !!pack, at: D.builtAt,
       now, holders: holders.slice(0, 200), holdersAll: holders.length, out, back, first: moves.length ? IC.dayStr(moves[moves.length - 1].day) : '',
-      shop, months,
+      shop, counted, months,
       moves: moves.slice(0, ROWS).map(m => ({ date: IC.dayStr(m.day), out: m.out, back: m.back, closing: !!m.byClosing, id: m.rec.id, no: m.rec.no, name: m.rec.client })),
       sold: totals(sold), bought: totals(bought)
     };

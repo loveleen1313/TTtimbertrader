@@ -103,7 +103,7 @@
     const m = location.pathname.match(/^\/(print|print3|printsale)\/([0-9a-f]{24})\/?$/i); if (!m) return null;
     const paper = document.querySelector('.receipt');
     const look = (paper && paper.lang === 'hi' ? 'h1' : '') + ($('runningBill') && $('runningBill').checked ? 'r1' : '') + ($('toggleSecurity') && !$('toggleSecurity').checked ? 's0' : '') +
-      [1, 2, 3].filter(n => { const ad = $('ad' + n); return ad && ad.style.display === 'block'; }).map(n => 'a' + n).join('');
+      [1, 2, 3].filter(n => { const ad = $('ad' + n); return ad && ad.style.display === 'block'; }).map(n => 'a' + n).join('') + (paper && paper.dataset.look || '');   // g1, g2: the godown slip
     return { page: m[1].toLowerCase(), id: m[2].toLowerCase(), look: look || 'x', no: String(btn.dataset.no || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'receipt' };
   };
 

@@ -1,0 +1,100 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Count the shop | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/labour.css">
+    <link rel="stylesheet" href="/stylesheets/ops.css">
+
+<main class="table lab op">
+  <div class="lab-wrap sc">
+    <header class="lab-head">
+      <div>
+        <p class="lab-eyebrow"><a href="/stock">← Stock</a></p>
+        <h1 class="lab-title">Count the shop</h1>
+        <p class="lab-sub">Write only the pieces you <b>see in the shop and godowns</b>, all places together. Pieces with customers are added by themselves.</p>
+      </div>
+    </header>
+
+    <div class="op-banner soft"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i><span>Before you count an item, enter its returns, receipts and sale bills that are still on paper.</span></div>
+
+    <div class="sc-top">
+      <input type="search" id="scSearch" placeholder="Search item…" aria-label="Search item" autocomplete="off">
+      <span id="scDone" aria-live="polite"></span>
+    </div>
+    <div id="scList"></div>
+    <p class="op-muted op-pad" id="scNone" hidden>No item with this name. Add it on the <a href="/ttproductall">All Product</a> page first.</p>
+  </div>
+</main>
+
+<style>
+  .sc { max-width: 720px; margin: 0 auto; }
+  .sc-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 16px; background: #f4f2fb; box-shadow: 0 4px 14px rgba(24, 22, 43, .12); }
+  .sc-top input { flex: 1; min-width: 0; min-height: 46px; padding: 8px 14px; border: 1px solid var(--l-line); border-radius: 12px; background: #fff; color: var(--l-ink); font-size: 16px; }
+  .sc-top span { flex: none; font-size: 13px; font-weight: 600; color: var(--l-P); }
+  .sc h2 { width: fit-content; margin: 16px 0 8px; padding: 4px 12px; border-radius: 999px; background: var(--l-card); font-size: 13.5px; font-weight: 700; color: var(--l-ink-2); }
+  .sc-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px 74px; align-items: center; gap: 4px 8px; padding: 10px 12px; margin-bottom: 8px; border-radius: 14px; background: var(--l-card); box-shadow: 0 3px 10px rgba(24, 22, 43, .06); }
+  .sc-row label { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  .sc-row small { display: block; font-size: 12px; font-weight: 500; color: var(--l-ink-2); }
+  .sc-row input { width: 100%; min-height: 46px; padding: 6px 10px; border: 1px solid #cfcbe2; border-radius: 11px; background: #fff; color: var(--l-ink); font-size: 19px; font-weight: 700; text-align: right; }
+  .sc-row input:focus, .sc-top input:focus { outline: 2px solid rgba(105, 92, 254, .4); border-color: var(--l-accent); }
+  .sc-row button { min-height: 46px; border: 0; border-radius: 11px; background: var(--l-accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .sc-row button:disabled { background: #e6e3f1; color: #77738c; cursor: default; }
+  .sc-row p { grid-column: 1 / -1; margin: 0; font-size: 13px; font-weight: 600; color: var(--l-P); }
+  .sc-row p.bad { color: var(--l-A); } .sc-row p.warn { color: var(--l-H); }
+  .sc-row.ok { outline: 2px solid rgba(5, 150, 105, .35); }
+  .sc .lab-sub { padding: 9px 13px; border-radius: 12px; background: var(--l-card); font-size: 14px; }
+  body.dark .sc-top { background: #22222b; } body.dark .sc-row input, body.dark .sc-top input { background: #2b2b36; color: #ececf3; }
+</style>
+
+<script type="application/json" id="scData"><%- JSON.stringify({ items, TOP }).replace(/</g, '\\u003c') %></script>
+<script>
+(function () {
+  const { items, TOP } = JSON.parse(document.getElementById('scData').textContent), list = document.getElementById('scList'), search = document.getElementById('scSearch');
+  const n = v => Number(v).toLocaleString('en-IN'), DRAFT = 'tt.stockCount';
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  let drafts = {}; try { drafts = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch (e) {}
+  const keep = (k, v) => { if (v === '') delete drafts[k]; else drafts[k] = v; try { localStorage.setItem(DRAFT, JSON.stringify(drafts)); } catch (e) {} };
+  const dayOf = t => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }), today = dayOf(Date.now());
+  const done = () => { const c = items.filter(i => i.at && dayOf(i.at) === today && Date.now() - i.at < 864e5).length; document.getElementById('scDone').textContent = c ? c + ' counted today' : ''; };
+
+  const about = i => (i.rent ? n(i.rent) + ' with customers' : 'none with customers') + (i.quiet ? ' (' + n(i.quiet) + ' on very old receipts)' : '') + (i.at ? ' · counted ' + dayOf(i.at) + ': ' + n(i.last) : '');
+  items.forEach((i, x) => {
+    const row = el('div', 'sc-row'), label = el('label', '', i.name), small = el('small', '', about(i)), box = el('input'), save = el('button', '', 'Save'), note = el('p');
+    label.htmlFor = box.id = 'sc' + x; label.append(small); note.hidden = true; note.setAttribute('role', 'status');
+    box.type = 'number'; box.min = 0; box.step = 'any'; box.inputMode = 'decimal'; box.placeholder = 'in shop'; box.value = drafts[i.key] || ''; save.type = 'button'; save.disabled = box.value === '';
+    const say = (t, c) => { note.textContent = t; note.className = c || ''; note.hidden = !t; };
+    if (box.value !== '') say('Not saved yet', 'warn');
+    box.addEventListener('input', () => { save.disabled = box.value === ''; save.textContent = 'Save'; row.classList.remove('ok'); keep(i.key, box.value); say(''); });
+    box.addEventListener('wheel', () => box.blur(), { passive: true });      // turning the mouse wheel must not change the number
+    const send = async () => {
+      if (box.value === '' || save.disabled) return;
+      save.disabled = true; save.textContent = '…'; const sent = box.value;
+      try {
+        const r = await fetch('/stock/count', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: i.name, shop: sent }) });
+        if (r.redirected) throw new Error('Please log in again. The number stays here.');
+        const d = await r.json(); if (!r.ok) throw new Error(d.error);
+        i.at = d.at; i.last = d.shop; i.rent = d.rent; small.textContent = about(i); if (box.value === sent) { keep(i.key, ''); save.textContent = 'Saved'; } else { save.disabled = false; save.textContent = 'Save'; }
+        row.classList.add('ok'); done();
+        say(n(d.shop) + ' in the shop + ' + n(d.rent) + ' with customers = ' + n(d.total) + ' ours' + (d.diff ? '. That is ' + n(Math.abs(d.diff)) + (d.diff < 0 ? ' fewer' : ' more') + ' than expected.' : ''), d.diff < 0 ? 'warn' : '');
+      } catch (e) { save.disabled = false; save.textContent = 'Save'; say(e instanceof TypeError || e instanceof SyntaxError ? 'Not saved: no internet. The number stays here, press Save again.' : e.message, 'bad'); }
+    };
+    save.addEventListener('click', send);
+    box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+    row.append(label, box, save, note); i.row = row; i.find = i.name.toLowerCase();
+  });
+  const h1 = el('h2', '', 'Most rented: start with these'), h2 = el('h2', '', 'All other items');
+  list.append(h1, ...items.slice(0, TOP).map(i => i.row), h2, ...items.slice(TOP).map(i => i.row));
+  const apply = () => {
+    const w = search.value.toLowerCase().split(/\s+/).filter(Boolean); let shown = 0;
+    items.forEach(i => { const ok = w.every(x => i.find.includes(x)); i.row.hidden = !ok; if (ok) shown++; });
+    h1.hidden = w.length > 0; h2.hidden = w.length > 0 || items.length <= TOP; document.getElementById('scNone').hidden = shown > 0;
+  };
+  search.addEventListener('input', apply);
+  const want = new URLSearchParams(location.search).get('item'); if (want) { search.value = want; apply(); const f = items.find(i => !i.row.hidden); if (f) f.row.querySelector('input').focus(); }
+  done(); if (!want) apply();
+})();
+</script>
+<%- include('nav bar/navbardown.ejs') %>
+</body>
+</html>

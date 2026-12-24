@@ -1,8 +1,4 @@
-// Stock in each godown, worked out from:
-//   owned  – opening stock, purchases, transfers, damage, sales, corrections (StockMove)
-//   on rent – material on open receipts that has not come back yet, counted against the
-//             receipt's godown (returns go back to the godown the material came from)
-//   in godown = owned − on rent
+// Item names and the pieces on receipts. The stock itself is worked out in stockNow.js.
 // Item names are typed in many ways ("BALLI10-FT", "Balli 10 ft"), so items are matched by a
 // cleaned-up key: capitals, letters and digits only.
 
@@ -98,71 +94,4 @@ function onRent(receipts) {
   return { rent, names, where };
 }
 
-// What each godown owns, from the stock entries
-function owned(moves) {
-  const own = new Map();
-  moves.forEach(m => {
-    const q = num(m.qty), g = S(m.godown);
-    if (m.kind === 'transfer') { bump(own, g, m.key, -q); if (m.toGodown) bump(own, S(m.toGodown), m.key, q); }
-    else if (m.kind === 'damage' || m.kind === 'sold') bump(own, g, m.key, -q);
-    else if (m.kind === 'adjust') bump(own, g, m.key, q);
-    else bump(own, g, m.key, q);       // opening, purchase
-  });
-  return own;
-}
-
-// One row per item: per godown owned / on rent / in godown, and totals
-function grid({ godowns, items, moves, receipts }) {
-  const catalog = new Map();
-  (items || []).forEach(i => {
-    const k = keyOf(i.itemName);
-    if (!k) return;
-    const c = catalog.get(k);
-    // duplicates in the item list: keep the first name, the highest alert level
-    if (!c) catalog.set(k, { name: S(i.itemName).trim(), alert: num(i.alertQuantity), unit: i.unit || '' });
-    else c.alert = Math.max(c.alert, num(i.alertQuantity));
-  });
-  const own = owned(moves || []);
-  const { rent, names, where } = onRent(receipts || []);
-  const moveNames = new Map((moves || []).map(m => [m.key, m.name]));
-
-  const gIds = godowns.map(g => S(g._id));
-  const keys = new Set([...catalog.keys(), ...moveNames.keys()]);
-  const rentKeys = new Set();
-  rent.forEach(m => m.forEach((q, k) => rentKeys.add(k)));
-
-  const rows = [];
-  const unlisted = [];       // on rent but not in the item list and never entered: usually a typo
-  rentKeys.forEach(k => { if (!keys.has(k)) unlisted.push({ key: k, name: names.get(k), qty: [...rent.values()].reduce((s, m) => s + (m.get(k) || 0), 0), receipts: (where.get(k) || []).length }); });
-
-  keys.forEach(k => {
-    const per = gIds.map(g => {
-      const o = (own.get(g) && own.get(g).get(k)) || 0;
-      const r = (rent.get(g) && rent.get(g).get(k)) || 0;
-      return { godown: g, owned: o, rent: r, inGodown: o - r };
-    });
-    const noGodown = (rent.get('none') && rent.get('none').get(k)) || 0;
-    const c = catalog.get(k);
-    const row = {
-      key: k,
-      name: (c && c.name) || moveNames.get(k) || names.get(k) || k,
-      unit: c ? c.unit : '',
-      alert: c ? c.alert : 0,
-      listed: !!c,
-      per,
-      owned: per.reduce((s, p) => s + p.owned, 0),
-      rent: per.reduce((s, p) => s + p.rent, 0) + noGodown,
-      rentNoGodown: noGodown,
-      inGodowns: per.reduce((s, p) => s + p.inGodown, 0),
-      entered: (moves || []).some(m => m.key === k),
-    };
-    row.low = row.alert > 0 && row.entered && row.inGodowns <= row.alert;
-    row.negative = per.some(p => p.inGodown < 0);
-    rows.push(row);
-  });
-  rows.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
-  unlisted.sort((a, b) => b.qty - a.qty);
-  return { rows, unlisted, where };
-}
-
-module.exports = { keyOf, rawKey, canon, setAliases, aliasMap, nameMap, listName, receiptLines, onRent, owned, grid, PLATES, SCAFF_PARTS };
+module.exports = { keyOf, rawKey, canon, setAliases, aliasMap, nameMap, listName, receiptLines, onRent, PLATES, SCAFF_PARTS };

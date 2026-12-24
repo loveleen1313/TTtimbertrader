@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Godown slip <%= slip.no %></title>
+  <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0 12px 30px; background: #eef0f4; font-family: Arial, "Nirmala UI", "Noto Sans Devanagari", sans-serif; color: #000; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: 760px; margin: 0 auto 14px; padding: 10px 12px; background: #fff; border: 1px solid #d9dce3; border-top: 0; border-radius: 0 0 12px 12px; }
+    .styled-button { min-height: 40px; padding: 0 14px; border: 1px solid #c9ccd4; border-radius: 8px; background: #f7f8fa; font: inherit; font-size: 14px; color: #111; cursor: pointer; }
+    .styled-button.primary, .styled-button.on { background: #1f6f3f; border-color: #1f6f3f; color: #fff; font-weight: bold; }
+    .switch { font-size: 14px; }
+
+    /* the paper: laid out 540 wide, made as big as the real page by slip-paper.js */
+    .receipt { --s: 20px; display: flex; flex-direction: column; width: 540px; max-width: 100%; min-height: 783px; margin: 0 auto; background: #fff; }
+    .part { display: flex; flex-direction: column; flex: 1 1 auto; padding: 10px 12px; border: 2px solid #000; }
+    .part.go { flex: 0 1 auto; }
+    .cut { margin: 9px 0; border-top: 2px dashed #000; }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 7px; border-bottom: 2px solid #000; }
+    .top h1 { margin: 0; padding: 4px 10px; background: #000; color: #fff; font-size: 18px; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .top b { font-size: 24px; white-space: nowrap; } .top span { font-size: 14px; font-weight: bold; text-align: right; }
+    .who { margin: 7px 0 4px; font-size: 14px; } .who b { font-size: 16px; }
+    .items { display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, 1fr); align-content: start; column-gap: 16px; flex: 1 0 auto; }
+    .it { display: flex; align-items: center; gap: .45em; padding: .2em 0; border-bottom: 1px solid #888; font-size: var(--s); line-height: 1.15; min-width: 0; }
+    .it i { flex: none; width: .95em; height: .95em; border: 2px solid #000; }
+    .it span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: bold; }
+    .it b { flex: none; font-size: 1.25em; white-space: nowrap; }
+    .it.set { border-bottom: 2px solid #000; } .it.set b { font-size: 1em; } .it.sub span { padding-left: .5em; font-weight: normal; }
+    .foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; margin-top: 10px; font-size: 14px; } .foot b { font-size: 17px; }
+    .foot u { display: inline-block; width: 120px; text-decoration: none; border-bottom: 1px solid #000; }
+    .place { margin: 8px 0 0; font-size: 21px; font-weight: bold; line-height: 1.25; overflow-wrap: anywhere; } .place small { display: block; font-size: 13px; font-weight: normal; }
+    .place + .place { font-size: 19px; }
+    .list { margin: 8px 0 0; font-size: 14px; line-height: 1.4; } .nb { white-space: nowrap; }
+    @media screen and (max-width: 600px) { .receipt { min-height: 0; } .top { flex-wrap: wrap; } }
+  </style>
+</head>
+<body>
+  <% const q = n => Number(n).toLocaleString('en-IN'), unit = l => (l.unit ? ' ' + (l.qty === 1 ? 'set' : 'sets') : '');
+     const date = d => (d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }) : ''); %>
+  <div class="toolbar no-print">
+    <button type="button" onclick="window.print()" class="styled-button primary" id="print-button">Print</button>
+    <button type="button" class="styled-button" data-wa="<%= slip.driverPhone %>" data-no="<%= slip.no %>" title="Sends this slip to the driver" <%= slip.driverPhone ? '' : 'hidden' %>>WhatsApp to driver</button>
+    <% if (slip.days > 1) { %>
+      <button type="button" class="styled-button <%= slip.all ? '' : 'on' %>" onclick="location.search='?slip=1'">Given last</button>
+      <button type="button" class="styled-button <%= slip.all ? 'on' : '' %>" onclick="location.search='?slip=2'">Everything on the receipt</button>
+    <% } %>
+    <button type="button" class="styled-button" onclick="location.href='/print/<%= slip.id %>'">Challan</button>
+    <button type="button" class="styled-button" onclick="location.href='/ttreceiptall'">All Receipt</button>
+  </div>
+
+  <div class="receipt" data-look="<%= slip.all ? 'g2' : 'g1' %>">
+    <section class="part">
+      <div class="top"><h1 class="as-is">GODOWN · गोदाम</h1><b class="as-is"><%= slip.no %></b><span class="as-is"><%= date(slip.day) %><% if (slip.godown) { %><br><%= slip.godown %><% } %></span></div>
+      <p class="who as-is"><b><%= slip.name %></b><%= slip.site ? ' / ' + slip.site : '' %></p>
+      <div class="items">
+        <% slip.lines.forEach(l => { %>
+          <div class="it <%= l.parts.length ? 'set' : '' %>"><% if (!l.parts.length) { %><i></i><% } %><span><%= l.name %></span><b><%= q(l.qty) %><%= unit(l) %></b></div>
+          <% l.parts.forEach(p => { %><div class="it sub"><i></i><span><%= p.name %></span><b><%= q(p.qty) %></b></div><% }) %>
+        <% }) %>
+        <% if (!slip.lines.length) { %><div class="it"><span>No items on this receipt</span></div><% } %>
+      </div>
+      <div class="foot"><span>Total pieces: <b><%= q(slip.pieces) %></b><% if (slip.bolts) { %> <span>+ nut bolt</span><% } %></span><span>Given by: <u></u></span></div>
+    </section>
+    <div class="cut"></div>
+    <section class="part go">
+      <div class="top"><h1 class="as-is">TRANSPORT · गाड़ी</h1><b class="as-is"><%= slip.no %></b><span class="as-is"><%= date(slip.day) %></span></div>
+      <p class="place as-is"><%= slip.name %><%= slip.site ? ' / ' + slip.site : '' %></p>
+      <% if (slip.phones.length) { %><p class="place as-is"><% slip.phones.forEach((p, i) => { %><%= i ? ' / ' : '' %><span class="nb"><%= p %></span><% }) %></p><% } %>
+      <p class="place as-is"><small>Address · पता</small><%= slip.address || '________________________________' %></p>
+      <p class="list"><% slip.lines.forEach((l, i) => { %><%= i ? ' · ' : '' %><span><%= l.name %></span> <b class="nb"><%= q(l.qty) %><%= unit(l) %></b><% if (l.parts.length) { %> (<% l.parts.forEach((p, j) => { %><%= j ? ', ' : '' %><span><%= p.name %></span> <b><%= q(p.qty) %></b><% }) %>)<% } %><% }) %></p>
+      <div class="foot"><span>Total pieces: <b><%= q(slip.pieces) %></b><% if (slip.bolts) { %> <span>+ nut bolt</span><% } %><br>Driver: <b class="as-is"><%= slip.driver || slip.transport %><%= slip.vehicle ? ' · ' + slip.vehicle : '' %></b><% if (!slip.driver && !slip.transport) { %><u></u><% } %></span><span>Received by: <u></u></span></div>
+    </section>
+  </div>
+  <script>window.onload = function () { document.getElementById('print-button').click(); };</script>
+  <script src="/javascripts/hindi.js"></script>
+  <script src="/javascripts/slip-paper.js"></script>
+  <script src="/javascripts/bill-whatsapp.js"></script>
+  <script src="/javascripts/bill-shop-print.js"></script>
+</body>
+</html>

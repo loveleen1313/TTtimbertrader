@@ -58,7 +58,7 @@
                   <% if( receiptEdit.Attachorderno){ %> / <%= receiptEdit.Attachorderno %>  <% } %> <a href="/Attachorderno/<%= receiptEdit._id %>"><i class="fa-solid fa-pen-to-square"></i></a></h1>   
                <DIV>   <a href="/print3/<%= receiptEdit._id %>"><i class="fa-solid fa-eye"></i></a>
                                              <a href="/print/<%= receiptEdit._id %>"> <i class="fa-solid fa-file-circle-check"></i></a>
-                <a href="/viewrender/<%= receiptEdit._id %>" target="_blank"><i class="fa-solid fa-question"></i></a>  <a href="/newtransportchallan/<%= receiptEdit._id %>"><i class="fa-solid fa-eye"></i></a></DIV>
+                <a href="/viewrender/<%= receiptEdit._id %>" target="_blank"><i class="fa-solid fa-question"></i></a>  <a href="/print/<%= receiptEdit._id %>?slip=1" title="Godown and transport slip, without prices"><i class="fa-solid fa-dolly"></i></a>  <a href="/newtransportchallan/<%= receiptEdit._id %>"><i class="fa-solid fa-eye"></i></a></DIV>
          
 <button
     type="button"
