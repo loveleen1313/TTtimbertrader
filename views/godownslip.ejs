@@ -81,7 +81,7 @@
       <p class="place as-is"><small>Address · पता : </small><%= slip.address || '________________________________' %></p>
       <% const M = slip.money, rs = n => '₹' + q(n); %>
       <div class="take as-is <%= M.take > 0 ? 'yes' : '' %>">
-        <% if (M.take > 0) { %><p><span>Take from the site<br>साइट से लेना है</span><b><%= rs(M.take) %></b></p><% if (M.pending && M.site) { %><small>Pending · बाकी <%= rs(M.pending) %> + Transport · किराया <%= rs(M.site) %></small><% } else { %><small><%= M.site ? 'Transport · गाड़ी का किराया' : 'Pending amount · बाकी पैसे' %></small><% } %>
+        <% if (M.take > 0) { %><p><span>Take from the site<br>साइट से लेना है</span><b><%= rs(M.take) %></b></p><% if (M.shop) { %><small>Give at the shop · दुकान पर देना: <b><%= rs(M.shop) %></b> (<%= [M.pending && 'pending · बाकी', M.ours && 'transport · किराया'].filter(Boolean).join(' + ') %>)</small><% } %><% if (M.keep) { %><small>Driver keeps his fare · ड्राइवर का किराया, अपने पास रखे: <b><%= rs(M.keep) %></b></small><% } %>
         <% } else if (!M.ask) { %><small>Nothing to take from the site · साइट से कुछ नहीं लेना</small><% } %>
         <% if (M.got) { %><small>Transport · किराया <%= rs(M.got) %>: <b>received · मिल गया</b></small><% } %>
         <% if (M.bill) { %><small>Transport · किराया <%= rs(M.bill) %>: <b>do not take, with the bill · बिल में आएगा, मत लेना</b></small><% } %>

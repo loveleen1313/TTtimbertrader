@@ -19,7 +19,7 @@
 .eq .dr-sheet tr, .eq .dr-sheet tr:hover { background: transparent !important; }
 .dr-sheet { width: 100%; border-collapse: collapse; } .dr-sheet td { padding: 7px 0; border-top: 1px solid var(--border); background: transparent; } .dr-sheet tr:first-child td { border-top: 0; }
 .dr-sheet td:last-child { text-align: right; font-variant-numeric: tabular-nums; } .dr-sheet tr.sum td { font-weight: 650; font-size: 16px; }
-.eq .dr-pay .wide { width: 230px; }
+.eq .dr-pay .wide { width: 230px; } .eq .dr-pay .pay-him { width: 150px; }
 .dr-rest { border-top: 1px solid var(--border); } .dr-rest > summary { padding: 12px 0; cursor: pointer; color: var(--ink-2); }
 .dr-month { display: flex; gap: 6px; align-items: center; }
 .dr-terms { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } .dr-terms label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--ink-2); flex: 1 1 200px; max-width: 320px; } .eq .dr-terms .field, .eq .dr-terms .btn { height: 40px; }

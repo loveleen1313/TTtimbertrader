@@ -11,6 +11,7 @@ const moment = require('moment-timezone');
 const ttreceipt = require('./reciept');
 const moneyinandout = require('./moneyinandout');
 const charges = require('./charges');
+const DriverTrip = require('./driverTripModel');
 const returnitem = require('./returnitem');
 const generalout = require('./generalout');
 const S = require('./stockBack');
@@ -181,6 +182,7 @@ remove('/deletereceipt/:id', async (id, session) => {
   for (const x of r.scaffoldingitemreceipt || []) await S.deleteLine(K.scaffolding, x, session);
   await moneyinandout.deleteMany({ _id: { $in: r.moneyreceipt || [] } }, { session });
   for (const x of r.additionalcharges || []) await charges.remove(x, session);   // with the driver's payment and the stock of an item
+  await DriverTrip.deleteMany({ receipt: r._id }, { session });                   // fares the driver takes at the site
   await ttreceipt.deleteOne({ _id: r._id }, { session });
   return r;
 }, toReceipts);

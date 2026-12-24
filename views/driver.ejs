@@ -69,7 +69,8 @@
         <% if (l.sign > 0 && l.left > 0) { %><span class="tag late"><%= l.left < l.amount ? rs(l.left) + ' left' : 'To pay' %></span><% } else if (l.sign > 0 && l.amount) { %><span class="tag won">Paid</span><% } %>
         <span class="amt num <%= l.sign > 0 ? '' : 'out' %>"><%= l.sign * l.amount > 0 ? '+' : '−' %><%= rs(Math.abs(l.amount)) %></span>
         <span class="run num">to give <%= rs(l.run) %></span>
-        <% if (l.trip === true && l.mine) { %><form method="post" action="/drivers/<%= id %>/trip/<%= l.id %>/delete" data-ask="delete"><button class="btn btn-sm btn-bad" title="Delete"><i class="fa-solid fa-trash"></i><span class="sr">Delete</span></button></form><% } %>
+        <% if (l.trip === true && l.site) { %><form method="post" action="/sitefare/<%= l.id %>/bill" data-ask="site"><input type="hidden" name="back" value="driver"><button class="btn btn-sm">Did not get it</button></form>
+        <% } else if (l.trip === true && l.mine) { %><form method="post" action="/drivers/<%= id %>/trip/<%= l.id %>/delete" data-ask="delete"><button class="btn btn-sm btn-bad" title="Delete"><i class="fa-solid fa-trash"></i><span class="sr">Delete</span></button></form><% } %>
       </div>
     <% }) %>
     <% if (more) { %><p class="muted"><%= more %> older lines are counted but not shown.</p><% } %>
@@ -103,6 +104,7 @@
 </main>
 <script>
 document.querySelectorAll('#eq form').forEach(f => f.addEventListener('submit', e => {
+  if (f.dataset.ask === 'site' && !confirm('He did not get this fare at the site? It goes on the customer\'s bill, and we have to give it to him.')) return e.preventDefault();
   if (f.dataset.ask === 'delete' && !confirm('Delete this line?')) return e.preventDefault();
   if (f.dataset.ask === 'pay' && !confirm((f.way && f.way.value === 'in' ? 'Take ₹' : 'Give ₹') + f.amount.value + (f.mode.value === 'cash' ? ' in cash' : ' by Paytm') + '?')) return e.preventDefault();
   setTimeout(() => f.querySelectorAll('button').forEach(b => { b.disabled = true; }), 0);

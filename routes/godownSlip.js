@@ -1,10 +1,11 @@
 // The slip for the people who hand the material out and drive it: one A5 page in two parts, no rent and no prices on it.
-// The driver's part says how much money to bring from the site: what is pending on the receipt, and the fare when he has to take it there.
+// The driver's part says how much money to take at the site: what is pending on the receipt (for the shop), and his fare (he keeps it).
 //   GET /print/:id?slip=1        what was given last (one day)      ?slip=2   everything on the receipt
 // It has the address of the challan, so "Print at shop" prints it too: there the look says g1 or g2 (public/javascripts/slip-paper.js).
 const express = require('express');
 const ttreceipt = require('./reciept');
 const receiptMoney = require('./receiptMoney');
+const DriverTrip = require('./driverTripModel');
 const { PLATES, SCAFF_PARTS } = require('./stockCalc');
 require('./moneyinandout'); require('./generalout'); require('./farmaout'); require('./scaffoldingout'); require('./additionalcharges'); require('./transport'); require('./clientsite'); require('./client');
 
@@ -34,21 +35,23 @@ function linesOf(r) {
   (r.additionalcharges || []).forEach(c => { if (c && c.kind === 'item' && num(c.qty) > 0) out.push({ day: dayIn(c.addedAt), name: S(c.additionalchargesName), qty: num(c.qty), parts: [] }); });
   return out;
 }
-function slipOf(r, all) {
+function slipOf(r, all, trips = []) {   // trips: fares of this receipt the driver takes at the site
   const lines = linesOf(r), days = [...new Set(lines.map(l => l.day).filter(Boolean))].sort(), last = days[days.length - 1] || '';
   const mine = all || days.length < 2 ? lines : lines.filter(l => l.day === last);
   const c = r.receiptclientname || {}, s = r.receiptclientsitename;
-  const trip = (r.additionalcharges || []).filter(x => x && x.kind === 'transport' && x.driver && x.driver.name && (all || days.length < 2 || dayIn(x.addedAt) >= last)).pop();
+  const trip = trips.map(t => ({ kind: 'transport', driver: t.driver, addedAt: t.createdAt })).concat(r.additionalcharges || []).filter(x => x && x.kind === 'transport' && x.driver && x.driver.name && (all || days.length < 2 || dayIn(x.addedAt) >= last)).pop();
   // fares written for this trip: on the day the material went or up to 3 days later (a later one is for bringing it back)
   const late = x => (Date.parse(dayIn(x.addedAt)) - Date.parse(last)) / 864e5, sum = l => l.reduce((n, x) => n + num(x.additionalchargesCost), 0);
   const fares = (r.additionalcharges || []).filter(x => x && x.kind === 'transport' && x.addedAt && num(x.additionalchargesCost) > 0 && (all || !last || (late(x) >= 0 && late(x) <= 3)));
-  const pending = Number(r.final) === 1 ? 0 : receiptMoney.pending(r), site = Number(r.final) === 1 ? 0 : sum(fares.filter(x => x.got === 'site'));
+  const open = Number(r.final) !== 1, his = !open ? [] : trips.filter(t => all || !last || (late({ addedAt: t.createdAt }) >= 0 && late({ addedAt: t.createdAt }) <= 3));
+  const keep = his.reduce((n, t) => n + num(t.amount), 0), pending = open ? receiptMoney.pending(r) : 0;                        // his part of the fare stays with him
+  const ours = (open ? sum(fares.filter(x => x.got === 'site')) : 0) + his.reduce((n, t) => n + num(t.cost) - num(t.amount), 0);   // our own vehicle: the fare, or our part of it, comes to the shop
   const phones = [...new Set([s && s.phonesite, c.phone].map(S).filter(Boolean))];
   return {
     id: S(r._id), no: S(r.receiptChallannumber), all: !!all, days: days.length, day: all ? dayOf(r.receiptdate) : last || dayOf(r.receiptdate), lines: mine,
     pieces: mine.flatMap(l => (l.parts.length ? l.parts : [l])).reduce((n, p) => n + (p.small ? 0 : p.qty), 0), bolts: mine.some(l => l.small || l.parts.some(p => p.small)),   // nobody counts nut bolts one by one
     godown: r.godown && r.godown.name ? S(r.godown.name) : '', name: S(c.clientName), site: s ? S(s.clientNamesite) : '', phones,
-    money: { pending, site, take: pending + site, got: sum(fares.filter(x => x.got === 'got')), bill: sum(fares.filter(x => x.got === 'bill')), ask: sum(fares.filter(x => !x.got)) },
+    money: { pending, ours, keep, shop: pending + ours, take: pending + ours + keep, got: sum(fares.filter(x => x.got === 'got')), bill: sum(fares.filter(x => x.got === 'bill')), ask: sum(fares.filter(x => !x.got)) },
     address: S(s && s.addresssite) || S(c.address), driver: trip ? S(trip.driver.name) : '', driverPhone: trip ? S(trip.driver.phoneNumber) : '', vehicle: trip ? S(trip.driver.plateNumber) : '', transport: S(r.transportinfo)
   };
 }
@@ -61,7 +64,8 @@ router.get('/print/:id', async (req, res, next) => {
     const r = await ttreceipt.findById(req.params.id).populate([{ path: 'receiptclientname', select: 'clientName phone address' }, { path: 'receiptclientsitename' }, { path: 'godown', select: 'name' }, { path: 'moneyreceipt', select: 'inandout amount modeofpayment Dateandtimeinandout' },
       { path: 'generalitemreceipt', select: 'itemoutname Quantity Dateandtime' }, { path: 'farmaitemreceipt' }, { path: 'scaffoldingitemreceipt' }, { path: 'additionalcharges', populate: { path: 'driver' } }]).lean();
     if (!r) return res.status(404).send('This receipt was not found.');
-    res.render('godownslip', { slip: slipOf(r, look === '2') });
+    const trips = await DriverTrip.find({ receipt: r._id }).sort({ createdAt: 1 }).populate('driver').lean();
+    res.render('godownslip', { slip: slipOf(r, look === '2', trips) });
   } catch (e) { next(e); }
 });
 

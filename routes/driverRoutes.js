@@ -37,10 +37,12 @@ router.get('/editadditionalcharges/:id', isLoggedIn, safe(async (req, res) => {
   const receipt = isId(req.params.id) && await ttreceipt.findById(req.params.id).select('receiptChallannumber receiptclientname transportinfo additionalcharges final').populate('receiptclientname', 'clientName').lean();
   if (!receipt) return res.status(404).send('Receipt not found');
   const charges = await Charge.find({ _id: { $in: receipt.additionalcharges || [] } }).lean();
+  const site = await DriverTrip.find({ receipt: receipt._id }).sort({ createdAt: 1 }).lean();
   const [accounts, page, who, paid] = await Promise.all([C.accounts([...new Set(charges.filter(c => c.driver).map(c => S(c.driver)))]), C.forPage(), names(), Money.find({ charge: { $in: charges.map(c => c._id) } }).select('charge amount modeofpayment').lean()]);
   const driverName = new Map(page.drivers.map(d => [d.id, d.name])), left = new Map([...accounts.values()].flatMap(a => a.fares.map(f => [f.id, f.left])));
   res.render('editadditionalcharges', {
     receipt, label: label(receipt), page, forScript: C.forScript, KINDS: C.KINDS, rs: C.rs, pageKey: new mongoose.Types.ObjectId(), ...pageOf(req),
+    site: site.map(t => ({ id: S(t._id), name: t.name || 'Transport', cost: Number(t.cost) || 0, keeps: Number(t.amount) || 0, driverName: driverName.get(S(t.driver)) || '', by: who.get(S(t.by)) || '', at: when(t.createdAt) })),
     rows: charges.map(c => {
       const id = S(c._id), here = paid.filter(m => S(m.charge) === id), kind = c.kind || C.kindFromName(c.additionalchargesName || '');
       const fare = c.kind === 'transport' && !c.own ? Number(c.fare) || 0 : 0, due = c.driver ? left.get(id) || 0 : fare && !here.length ? fare : 0;
@@ -59,8 +61,20 @@ router.post('/updateadditionalcharges/:id', isLoggedIn, safe(async (req, res) =>
   if (!rows.length) return go(res, back, 'Nothing was written.', true);
   try { await C.add(receipt, rows, req.user, { key: isId(req.body.key) ? req.body.key : '' }); } catch (e) { if (again(e)) return go(res, back, 'This was already saved a moment ago.', true); throw e; }
   const driver = new Map((await Transport.find({ _id: { $in: rows.map(r => r.driver).filter(Boolean) } }).select('name').lean()).map(t => [S(t._id), t.name]));
-  res.locals.daybookCtx = label(receipt) + ' · ' + rows.map(r => r.name + ' ' + C.rs(r.cost) + (r.kind !== 'transport' ? '' : r.own ? ' (own vehicle)' : ' (' + (driver.get(S(r.driver)) || 'driver') + ' ' + (r.pay && r.fare > 0 ? 'paid ' : 'to get ') + C.rs(r.fare) + (r.pay && r.fare > 0 ? ' ' + modeName(r.pay) : '') + ')')).join(', ');
-  go(res, back, 'Saved.' + rows.filter(r => r.pay && r.fare > 0).map(r => ' ' + C.rs(r.fare) + ' given to ' + (driver.get(S(r.driver)) || 'the driver') + ' by ' + modeName(r.pay) + ' is in money out.').join(''));
+  res.locals.daybookCtx = label(receipt) + ' · ' + rows.map(r => r.name + ' ' + C.rs(r.cost) + (r.kind !== 'transport' ? '' : r.own ? ' (own vehicle)' : C.atSite(r) ? ' (' + (driver.get(S(r.driver)) || 'driver') + ' takes it at the site, not on the bill)' : ' (' + (driver.get(S(r.driver)) || 'driver') + ' ' + (r.pay && r.fare > 0 ? 'paid ' : 'to get ') + C.rs(r.fare) + (r.pay && r.fare > 0 ? ' ' + modeName(r.pay) : '') + ')')).join(', ');
+  go(res, back, 'Saved.' + rows.filter(r => r.pay && r.fare > 0).map(r => ' ' + C.rs(r.fare) + ' given to ' + (driver.get(S(r.driver)) || 'the driver') + ' by ' + modeName(r.pay) + ' is in money out.').join('') + rows.filter(C.atSite).map(r => ' ' + (driver.get(S(r.driver)) || 'The driver') + ' takes ' + C.rs(r.cost) + ' at the site; it is not on the bill.').join(''));
+}));
+
+// A fare the driver was to take at the site: he did not get it (goes on the bill, we pay him), or it was a mistake
+router.post('/sitefare/:id/:what', isLoggedIn, safe(async (req, res) => {
+  const t = isId(req.params.id) && await DriverTrip.findOne({ _id: req.params.id, receipt: { $ne: null } }).lean(), what = req.params.what;
+  if (!t || !['bill', 'delete'].includes(what)) return go(res, isId(req.body.receipt) ? '/editadditionalcharges/' + req.body.receipt : '/drivers', 'This fare is not there any more.', true);
+  const back = req.body.back === 'driver' && t.driver ? '/drivers/' + t.driver : '/editadditionalcharges/' + t.receipt, pay = modeOf(req.body.pay);
+  const driver = t.driver && await Transport.findById(t.driver).select('name').lean(), who = driver ? driver.name : 'the driver';
+  if (what === 'delete') await DriverTrip.deleteOne({ _id: t._id });
+  else if (!(await C.toBill(t._id, pay, req.user))) return go(res, back, 'This was already saved a moment ago.', true);
+  res.locals.daybookCtx = label(await receiptOf({ recieptt: t.receipt })) + ' · ' + (t.name || 'Transport') + ' ' + C.rs(t.cost) + ' · ' + who + (what === 'bill' && pay ? ' paid ' + C.rs(t.amount) + ' ' + modeName(pay) : '');
+  go(res, back, what === 'delete' ? 'Deleted.' : C.rs(t.cost) + ' is on the bill now. ' + (!(t.amount > 0) ? '' : pay ? C.rs(t.amount) + ' given to ' + who + ' by ' + modeName(pay) + ' is in money out.' : C.rs(t.amount) + ' is added to what we have to give ' + who + '.'));
 }));
 
 const receiptOf = c => ttreceipt.findById(c.recieptt).select('receiptChallannumber receiptclientname').populate('receiptclientname', 'clientName').lean();
@@ -70,7 +84,7 @@ router.post('/charge/:id', isLoggedIn, safe(async (req, res) => {
   const back = '/editadditionalcharges/' + old.recieptt, { rows, error } = C.read(req.body);
   if (error || rows.length !== 1) return go(res, back, error || 'Nothing was written.', true);
   // A charge from before drivers' accounts: only its name and amount, so nobody's account changes
-  const done = old.kind ? await C.change(old._id, rows[0]) : (await Charge.updateOne({ _id: old._id }, { $set: { additionalchargesName: rows[0].name, additionalchargesCost: rows[0].cost } })).matchedCount && { note: '' };
+  const done = old.kind && C.atSite(rows[0]) ? await C.toSite(old._id, rows[0], req.user) : old.kind ? await C.change(old._id, rows[0]) : (await Charge.updateOne({ _id: old._id }, { $set: { additionalchargesName: rows[0].name, additionalchargesCost: rows[0].cost } })).matchedCount && { note: '' };
   if (!done) return go(res, back, 'This charge is not there any more.', true);
   res.locals.daybookCtx = label(await receiptOf(old)) + ' · ' + old.additionalchargesName + ' ' + C.rs(old.additionalchargesCost) + ' → ' + rows[0].name + ' ' + C.rs(rows[0].cost);
   go(res, back, 'Saved. ' + done.note);

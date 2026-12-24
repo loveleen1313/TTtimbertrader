@@ -131,6 +131,8 @@ const A = {
   'POST /updateadditionalcharges/:id': { text: 'Extra charges added' },
   'POST /charge/:id': { text: 'Extra charge edited' },
   'POST /charge/:id/delete': { text: 'Extra charge deleted' },
+  'POST /sitefare/:id/bill': { text: 'Driver did not get his fare at the site, put on the bill' },
+  'POST /sitefare/:id/delete': { text: 'Fare at the site deleted' },
   'POST /charge/:id/driver': { text: 'Driver of a fare written' },
   'POST /drivers/:id/pay': { text: 'Driver payment' },
   'POST /drivers/:id/trip': { text: 'Added to driver\'s account' },

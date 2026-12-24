@@ -32,12 +32,30 @@
     </form>
   </section>
 
+  <% if (site.length) { %>
+  <h3 class="sec-title">Driver takes at the site · not on the bill</h3>
+  <section class="card">
+    <% site.forEach(t => { %>
+      <div class="dr-row">
+        <span class="what"><b><%= t.driverName || 'Another driver' %></b><small><%= t.name %> · <%= t.keeps < t.cost ? rs(t.keeps) + ' is his, ' + rs(t.cost - t.keeps) + ' is for us' : 'he keeps it' %> · <%= t.at %><%= t.by ? ' · ' + t.by : '' %></small></span>
+        <span class="amt num"><%= rs(t.cost) %></span>
+        <form class="dr-pay" method="post" action="/sitefare/<%= t.id %>/bill" data-confirm="He did not get <%= rs(t.cost) %> at the site? It goes on the customer's bill.">
+          <input type="hidden" name="receipt" value="<%= receipt._id %>">
+          <% if (t.keeps > 0) { %><select class="field pay-him" name="pay" aria-label="Pay the driver"><option value="">Pay him later</option><option value="cash">Pay him cash</option><option value="paytm">Pay him Paytm</option></select><% } %>
+          <button class="btn">Did not get it</button>
+        </form>
+        <form method="post" action="/sitefare/<%= t.id %>/delete" data-confirm="Delete <%= t.name %> <%= rs(t.cost) %>?"><input type="hidden" name="receipt" value="<%= receipt._id %>"><button class="btn btn-sm btn-bad" title="Delete"><i class="fa-solid fa-trash"></i><span class="sr">Delete</span></button></form>
+      </div>
+    <% }) %>
+  </section>
+  <% } %>
+
   <h3 class="sec-title">On this receipt · <%= rs(total) %></h3>
   <section class="card">
     <% rows.forEach(r => { %>
       <details class="dr-line" name="charge">
         <summary>
-          <span class="what"><b><%= r.name || 'No name' %></b><small><%= kindOf[r.kind].label %><%= r.qty ? ' · ' + r.qty + ' pcs' + (r.stock ? ', taken out of stock' : '') : '' %><%= r.own ? ' · our own vehicle' : r.driverName ? ' · ' + r.driverName : '' %><%= { got: ' · fare received', site: ' · fare to take at the site', bill: ' · fare with the bill' }[r.got] || '' %> · <%= r.at %><%= r.by ? ' · ' + r.by : '' %></small></span>
+          <span class="what"><b><%= r.name || 'No name' %></b><small><%= kindOf[r.kind].label %><%= r.qty ? ' · ' + r.qty + ' pcs' + (r.stock ? ', taken out of stock' : '') : '' %><%= r.own ? ' · our own vehicle' : r.driverName ? ' · ' + r.driverName : '' %><%= { got: ' · fare received', site: ' · to take at the site', bill: ' · fare with the bill' }[r.got] || '' %> · <%= r.at %><%= r.by ? ' · ' + r.by : '' %></small></span>
           <% if (r.fare > 0) { %>
             <% if (r.due > 0) { %><span class="tag late"><%= rs(r.due) %> to give<%= r.driverName ? '' : ', no driver' %></span>
             <% } else { %><span class="tag won"><%= rs(r.fare) %> given<%= r.mode ? ', ' + r.mode : '' %></span><% } %>

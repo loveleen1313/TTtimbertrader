@@ -1,6 +1,8 @@
 // Additional charges on a receipt: what the customer pays on top of the rent.
 //   transport – a driver's fare. The driver is paid at once (cash / Paytm) or later, many trips together.
 //               "own" = our own vehicle: nobody has to be paid.
+//               Taken at the site: the fare is the driver's, he keeps it. It is not on the bill and we owe nothing (a
+//               DriverTrip with the receipt). When he did not get it, it goes on the bill and we pay him (toBill).
 //   labour    – loading, fitting…     item – something sold or lost (goes out of the item list's stock)
 //   due       – an old due            other – anything else
 // A driver's account is never stored: it is worked out from the fares and the payments, so deleting or
@@ -63,7 +65,7 @@ function readOne(f) {
     c.driver = isId(d) ? d : undefined;                       // 'other' or empty = the driver is not written
     c.fare = S(f.fare) === '' ? null : amountOf(f.fare);     // empty: the usual part of this driver
     if (c.fare !== null && !(c.fare >= 0)) return { error: 'Please write what the driver gets as a number.' };
-    c.pay = ['cash', 'paytm'].includes(S(f.pay)) ? S(f.pay) : '';
+    c.pay = c.got !== 'site' && ['cash', 'paytm'].includes(S(f.pay)) ? S(f.pay) : '';
   }
   if (kind === 'item' && S(f.qty) !== '') {
     c.qty = amountOf(f.qty);
@@ -82,6 +84,9 @@ function read(body) {
   }
   return { rows, error: errors[0] || '' };
 }
+
+// A fare the driver takes from the customer and keeps
+const atSite = c => c.kind === 'transport' && c.got === 'site' && !c.own;
 
 // ---------- parts ----------
 const payText = (driver, number) => (driver ? driver.name : 'Driver') + ' · Fare' + (number ? ' ' + number : '');
@@ -110,10 +115,11 @@ async function add(receipt, rows, user, { key, session, push = true } = {}) {
       const c = rows[i], _id = key ? onceId('charge', key, receipt._id, i) : new mongoose.Types.ObjectId();
       const driver = c.driver ? await Transport.findById(c.driver).select(DRIVER).session(s).lean() : null;
       if (c.kind === 'transport' && !c.own && c.fare == null) c.fare = fareFor(driver, c.cost);
+      if (atSite(c)) { await DriverTrip.create([{ _id, receipt: receipt._id, driver: driver ? driver._id : undefined, name: c.name, cost: c.cost, amount: c.fare, collected: true, by: user._id, ...(c.at ? { createdAt: c.at } : {}) }], { session: s }); continue; }
       const item = c.kind === 'item' && c.qty ? await itemFor(stockName(c)) : null;
       await Charge.create([{ _id, additionalchargesName: c.name, additionalchargesCost: c.cost, recieptt: receipt._id, kind: c.kind,
         own: c.own || undefined, driver: driver ? driver._id : undefined, fare: c.kind === 'transport' && !c.own ? c.fare : undefined,
-        got: c.got, qty: c.qty, item: item ? item._id : undefined, by: user._id, addedAt: new Date() }], { session: s });
+        got: c.got, qty: c.qty, item: item ? item._id : undefined, by: user._id, addedAt: c.at || new Date() }], { session: s });
       if (item) await addStock({ _id: item._id }, -c.qty, s);
       if (c.pay && c.fare > 0) await moneyOut({ driver, amount: c.fare, mode: c.pay, number: receipt.receiptChallannumber, charge: _id, user }, s);
       if (push) await ttreceipt.updateOne({ _id: receipt._id }, { $push: { additionalcharges: _id } }, { session: s });
@@ -173,6 +179,20 @@ async function remove(id, session) {
   return session ? work(session) : inOne(work);
 }
 
+// The driver did not get his fare at the site: it goes on the bill, and he is paid now or later
+const toBill = (id, pay, user) => inOne(async s => {
+  const t = await DriverTrip.findOneAndDelete({ _id: id, receipt: { $ne: null } }, { session: s }).lean(); if (!t) return null;
+  const receipt = await ttreceipt.findById(t.receipt).select('receiptChallannumber').session(s).lean(); if (!receipt) throw new Error('no receipt');
+  await add(receipt, [{ kind: 'transport', got: 'bill', name: t.name || 'Transport due', cost: t.cost, fare: t.amount, driver: t.driver || undefined, pay, at: t.createdAt }], user, { session: s });
+  return t;
+});
+// A fare on the bill is changed to "taken at the site": it comes off the bill
+const toSite = (id, c, user) => inOne(async s => {
+  const done = await remove(id, s); if (!done) return null;
+  await add({ _id: done.charge.recieptt }, [{ ...c, at: done.charge.addedAt }], user, { session: s });
+  return { note: 'It is not on the bill any more.' + (done.gone ? ' The ' + rs(done.gone) + ' payment to the driver was removed too.' : '') + (done.kept ? ' The ' + rs(done.kept) + ' paid to the driver stays, because that cash was already counted.' : '') };
+});
+
 // ---------- drivers' accounts ----------
 // Money given with a trip settles that trip; other payments settle the oldest trips first.
 // balance > 0 = we have to give the driver this much; < 0 = the driver has taken more.
@@ -207,14 +227,15 @@ async function accounts(ids) {
     Transport.find(ids ? { _id: { $in: ids } } : {}).select('worker workerSince').lean(),
   ]);
   const money = given.concat(await workerPays(drivers));
-  const receipts = new Map((await ttreceipt.find({ _id: { $in: charges.map(c => c.recieptt).filter(Boolean) } }).select('receiptChallannumber receiptclientname').populate('receiptclientname', 'clientName').lean()).map(r => [S(r._id), r]));
+  const receipts = new Map((await ttreceipt.find({ _id: { $in: charges.map(c => c.recieptt).concat(trips.map(t => t.receipt)).filter(Boolean) } }).select('receiptChallannumber receiptclientname').populate('receiptclientname', 'clientName').lean()).map(r => [S(r._id), r]));
   const out = new Map(), of = id => { const k = S(id); if (!out.has(k)) out.set(k, { fares: [], pays: [], balance: 0 }); return out.get(k); };
   (ids || []).forEach(of);
-  charges.forEach(c => { const r = receipts.get(S(c.recieptt)); of(c.driver).fares.push({ id: S(c._id), at: +new Date(c.addedAt || c._id.getTimestamp()), amount: num(c.fare), cost: num(c.additionalchargesCost), what: c.additionalchargesName, by: S(c.by), receipt: r ? { id: S(r._id), number: r.receiptChallannumber, name: (r.receiptclientname || {}).clientName || '' } : null }); });
+  const receiptFor = id => { const r = receipts.get(S(id)); return r ? { id: S(r._id), number: r.receiptChallannumber, name: (r.receiptclientname || {}).clientName || '' } : null; };
+  charges.forEach(c => { of(c.driver).fares.push({ id: S(c._id), at: +new Date(c.addedAt || c._id.getTimestamp()), amount: num(c.fare), cost: num(c.additionalchargesCost), what: c.additionalchargesName, by: S(c.by), receipt: receiptFor(c.recieptt) }); });
   trips.forEach(t => {
-    const at = +new Date(t.createdAt), what = t.note || (t.cost ? 'Trip' : 'Not on a bill');
-    of(t.driver).fares.push({ id: S(t._id), trip: true, at, amount: num(t.amount), cost: num(t.cost), what, by: S(t.by), receipt: null });
-    if (t.collected) of(t.driver).pays.push({ id: S(t._id), trip: S(t._id), collected: true, at, amount: num(t.cost), mode: 'cash', what: 'Customer paid the driver · ' + what, by: S(t.by) });
+    const at = +new Date(t.createdAt), what = t.name || t.note || (t.cost ? 'Trip' : 'Not on a bill'), receipt = receiptFor(t.receipt);
+    of(t.driver).fares.push({ id: S(t._id), trip: true, at, amount: num(t.amount), cost: num(t.cost), what, by: S(t.by), receipt, site: !!t.receipt });
+    if (t.collected) of(t.driver).pays.push({ id: S(t._id), trip: S(t._id), collected: true, at, amount: num(t.cost), mode: 'cash', what: 'Customer paid the driver · ' + what, by: S(t.by), receipt });
   });
   money.forEach(m => of(m.driver).pays.push({ id: S(m._id), trip: S(m.charge), at: +new Date(m.enteredAt || m._id.getTimestamp()), amount: (m.inandout === 1 ? -1 : 1) * num(m.amount), mode: m.modeofpayment, what: m.comment, by: S(m.by) }));
   out.forEach(a => { a.balance = settle(a.fares, a.pays); });
@@ -248,4 +269,4 @@ async function forPage() {
 }
 const forScript = o => JSON.stringify(o).replace(/</g, '\\u003c');
 
-module.exports = { fareFor, vehicleMonth, moneyNow, KINDS, read, readOne, add, change, remove, settle, accounts, unnamed, used, forPage, forScript, moneyOut, amountOf, onceId, kindFromName, rs };
+module.exports = { atSite, toBill, toSite, fareFor, vehicleMonth, moneyNow, KINDS, read, readOne, add, change, remove, settle, accounts, unnamed, used, forPage, forScript, moneyOut, amountOf, onceId, kindFromName, rs };
