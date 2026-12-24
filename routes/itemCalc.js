@@ -62,6 +62,7 @@ function build(raw) {
   for (const m of raw.money || []) if (m.receipt) addMoney(S(m.receipt), m);
 
   const recs = [], blocks = [], scaffs = [], moves = [];
+  const packs = [];   // farma and scaffolding counted in sets, out and back (item search)
   // What had to be estimated for old records (shown on the page)
   const issues = { closedUnreturned: 0, closedUnreturnedPieces: 0, noRent: 0, approxRate: 0, farmaProRata: 0 };
 
@@ -108,13 +109,13 @@ function build(raw) {
       // Old lines with no rent written: use the item list's rent (an estimate)
       let rate = num(g.rent);
       if (!rate && Q) { const c = catalog.get(k); if (c && c.rate) { rate = c.rate; issues.approxRate++; } else issues.noRent++; }
-      moves.push({ key: k, day: s, out: Q, back: 0 });
+      moves.push({ rec, key: k, day: s, out: Q, back: 0 });
       let left = Q;
       const rr = retsOf(g, rets, 'onngoing').sort((a, b) => new Date(a.returndateAt) - new Date(b.returndateAt));
       for (const x of rr) {
         const q = Math.min(num(x.quantity), Math.max(left, 0)); const rdx = dayOf(x.returndateAt);
         if (rdx == null) continue;
-        moves.push({ key: k, day: rdx, out: 0, back: num(x.quantity) });
+        moves.push({ rec, key: k, day: rdx, out: 0, back: num(x.quantity) });
         if (q > 0) blocks.push({ key: k, rec, rate, qty: q, s, e: rdx - (x.mtTick === 'on' ? 1 : 0) });
         left -= q;
       }
@@ -131,19 +132,21 @@ function build(raw) {
       firstDay(s);
       const sets = num(f.noofsetsfarma), rate = num(f.rentpersetfarma);
       const plateOut = PLATES.map(n => num(f['plate' + n + 'inchfarma']));
-      PLATES.forEach((n, i) => { if (plateOut[i]) moves.push({ key: keyOf('Farma Plate ' + n + '"'), day: s, out: plateOut[i], back: 0 }); });
+      PLATES.forEach((n, i) => { if (plateOut[i]) moves.push({ rec, key: keyOf('Farma Plate ' + n + '"'), day: s, out: plateOut[i], back: 0 }); });
+      if (sets) packs.push({ rec, key: FARMA.key, day: s, out: sets, back: 0 });
       let left = sets; const plateLeft = plateOut.slice();
       const rr = retsOf(f, fIn, 'onngoing').sort((a, b) => new Date(a.returndateAt) - new Date(b.returndateAt));
       for (const x of rr) {
         const rdx = dayOf(x.returndateAt); if (rdx == null) continue;
         const q = Math.min(num(x.noofsetsfarma), Math.max(left, 0));
         if (q > 0) blocks.push({ key: FARMA.key, rec, rate, qty: q, s, e: rdx - (x.mtTick === 'on' ? 1 : 0) });
+        if (q > 0) packs.push({ rec, key: FARMA.key, day: rdx, out: 0, back: q });
         left -= q;
         // plates back: as written on the return, else in proportion to the sets returned
         const written = PLATES.map(n => num(x['plate' + n + 'inchfarma']));
         const back = written.some(Boolean) ? written : plateOut.map(p => sets ? Math.round(p * num(x.noofsetsfarma) / sets) : 0);
         if (!written.some(Boolean) && num(x.noofsetsfarma)) issues.farmaProRata++;
-        PLATES.forEach((n, i) => { const b = Math.min(back[i], plateLeft[i]); if (b > 0) { moves.push({ key: keyOf('Farma Plate ' + n + '"'), day: rdx, out: 0, back: b }); plateLeft[i] -= b; } });
+        PLATES.forEach((n, i) => { const b = Math.min(back[i], plateLeft[i]); if (b > 0) { moves.push({ rec, key: keyOf('Farma Plate ' + n + '"'), day: rdx, out: 0, back: b }); plateLeft[i] -= b; } });
       }
       if (left > 0) {
         blocks.push({ key: FARMA.key, rec, rate, qty: left, s, e: endOpen });
@@ -163,13 +166,16 @@ function build(raw) {
         e: firstRet != null ? firstRet - (rr[0].mtTick === 'on' ? 1 : 0) : endOpen,
         label: 'Scaffolding ' + num(c.lengthoutscaffolding) + "'×" + num(c.heightoutscaffolding) + "'" };
       scaffs.push(sc);
+      if (sets) packs.push({ rec, key: SCAFF.key, day: s, out: sets, back: 0 });
+      let setsLeft = sets;
+      for (const x of rr) { const q = Math.min(num(x.quantityscaffolding), setsLeft), d = dayOf(x.Dateandtimescaffoldingreturn); if (q > 0 && d != null) { packs.push({ rec, key: SCAFF.key, day: d, out: 0, back: q }); setsLeft -= q; } }
       if (open && firstRet == null) rec.scaffEnds.push({ day: s + N - 1, label: sc.label });
       for (const [f, name] of SCAFF_PARTS) {
         const out = num(c[f]); if (!out) continue;
         const k = keyOf(name); noteName(k, name);
-        moves.push({ key: k, day: s, out, back: 0 });
+        moves.push({ rec, key: k, day: s, out, back: 0 });
         let left = out;
-        for (const x of rr) { const b = Math.min(retQty(x, f), left); const d = dayOf(x.Dateandtimescaffoldingreturn); if (b > 0 && d != null) { moves.push({ key: k, day: d, out: 0, back: b }); left -= b; } }
+        for (const x of rr) { const b = Math.min(retQty(x, f), left); const d = dayOf(x.Dateandtimescaffoldingreturn); if (b > 0 && d != null) { moves.push({ rec, key: k, day: d, out: 0, back: b }); left -= b; } }
         if (left > 0) { pend(k, left); if (!open) issues.closedUnreturnedPieces += left; }
       }
     }
@@ -187,7 +193,7 @@ function build(raw) {
   for (const b of blocks) if (b.rec.open) b.rec.rentSoFar += b.rate * b.qty * overlap(b.s, b.e == null ? today : b.e, b.s, today);
   for (const c of scaffs) if (c.rec.open) c.rec.rentSoFar += c.P + c.A * overlap(c.s + c.N, c.e == null ? today : c.e, c.s + c.N, today);
 
-  return { builtAt: Date.now(), today, catalog, nameOf, recs, blocks, scaffs, moves, issues };
+  return { builtAt: Date.now(), today, catalog, nameOf, recs, blocks, scaffs, moves, packs, issues };
 }
 
 // ---------- questions asked of the built data ----------
@@ -358,14 +364,16 @@ function history(D) {
 // background: a page only waits when there is nothing yet (first open after a restart).
 let cache = null, pending = null;
 const FRESH_MS = 60000;
-function load() {
-  if (cache && Date.now() - cache.builtAt < FRESH_MS) return Promise.resolve(cache);
+// maxAge: how old it may be before every receipt is read again (it is a lot of reading for a small server)
+function load(maxAge = FRESH_MS) {
+  if (cache && Date.now() - cache.builtAt < maxAge) return Promise.resolve(cache);
   if (!pending) pending = fetchAll().then(d => { cache = d; return d; }).finally(() => { pending = null; });
   if (cache) { pending.catch(e => console.error('itemCalc refresh failed:', e.message)); return Promise.resolve(cache); }
   return pending;
 }
 // Item names were linked or unlinked: work it out again on the next visit (the old result is
 // still shown while the new one is being built)
+const peek = () => cache;   // what is there now, without waiting
 function forget() { if (cache) cache.builtAt = 0; }
 // Get it ready shortly after the server starts, so the first visitor does not wait
 function warm(delayMs) {
@@ -407,4 +415,4 @@ function rentReceivedByMonth(D, months) {
   return { got, back, net: got.map((g, i) => g - back[i]) };
 }
 
-module.exports = { load, warm, forget, build, summary, history, rentReceivedByMonth, rentBetween, futureDaily, dayOf, strDay, dayStr };
+module.exports = { load, peek, warm, forget, build, summary, history, rentReceivedByMonth, rentBetween, futureDaily, dayOf, strDay, dayStr };

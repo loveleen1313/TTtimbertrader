@@ -58,9 +58,19 @@
 .tts-back { display: none; margin: 0 0 10px; padding: 6px 0; border: 0; background: none; color: #4338ca; font: 600 14px/1 Poppins, system-ui, sans-serif; cursor: pointer; }
 .tts-panel.single { grid-template-columns: minmax(0, 1fr); } .tts-panel.single .tts-list { border: 0; }
 
+/* items */
+.tts-kind { margin: 8px 11px 2px; font-size: 12px; font-weight: 600; color: #5d5a72; }
+.tts-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; margin: 0 -8px; padding: 9px 8px; border-top: 1px solid #ebe9f3; border-radius: 6px; color: inherit; text-decoration: none; }
+.tts-line:first-child { border-top: 0; } a.tts-line:hover { background: #f4f3fb; }
+.tts-line b { font-weight: 600; } .tts-line small { display: block; color: #5d5a72; font-size: 12.5px; } .tts-line small.tts-warn { color: #b42318; }
+.tts-months { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; background: none; }
+.tts-months :is(th, td) { position: static; text-transform: none; font-size: 13.5px; padding: 8px 6px; border: 0; border-top: 1px solid #ebe9f3; text-align: right; font-weight: 500; color: inherit; background: none; white-space: nowrap; } .tts-months tr :first-child { text-align: left; }
+.tts-panel .tts-months tr:first-child th { border-top: 0; font-size: 12.5px; font-weight: 600; color: #5d5a72; }
+
 body.dark .tts, body.dark .tts-panel { background: #242526; color: #e6e6ee; }
 body.dark .tts > i, body.dark .tts input::placeholder, body.dark .tts-panel :is(small, .tts-n, .tts-m, .tts-msg, .tts-more, .tts-who p) { color: #b4b2c4; }
 body.dark .tts-panel :is(.tts-list, .tts-r) { border-color: #3a3b3c; }
+body.dark .tts-panel :is(.tts-kind, .tts-line small, .tts-months tr:first-child th) { color: #b4b2c4; } body.dark .tts-panel :is(.tts-line, .tts-months th, .tts-months td) { border-color: #3a3b3c; } body.dark a.tts-line:hover { background: #2f3033; } body.dark .tts-line small.tts-warn { color: #ff9b91; }
 body.dark .tts-p:hover { background: #2f3033; } body.dark .tts-p.on { background: #37355c; }
 body.dark .tts-panel :is(.tts-cards span, .tts-past h3, .tts-trend figcaption, .tts-trend p) { color: #b4b2c4; } body.dark .tts-mat li { border-color: #3a3b3c; } body.dark .tts-link { color: #c7c2ff; }
 body.dark .tts-cards > div { background: #2f3033; } body.dark .tts-cards > .main { background: #37355c; } body.dark .tts-cards .warn b { color: #ff9b91; } body.dark .tts-m b { color: #e6e6ee; }

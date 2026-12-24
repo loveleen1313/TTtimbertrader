@@ -24,6 +24,7 @@ router.use(require('./hardwareRoutes'));    // /hardware: TT Hardware shop (priv
 router.use(require('./callRoutes'));        // /calls: whom to call today and why, what they said, when to call again
 router.use(require('./shopPrintRoutes'));   // /shopprint: bills from a phone come out of the shop's printer
 router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)
+router.use(require('./itemSearch'));        // /itemsearch: items in the same search box
 router.use(require('./peopleSearch'));      // /people: the search box in the top bar
 router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
 const { addStock, KINDS } = require('./stockBack');

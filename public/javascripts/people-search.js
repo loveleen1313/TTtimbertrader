@@ -1,5 +1,6 @@
 // Search box in the top bar: name, phone, address or TT number -> the person, their running
 // receipts, the closed ones on the second tab, and the advance they gave before. Results come from routes/peopleSearch.js.
+// An item name -> how many are with customers, what went out, came back, was sold and bought (routes/itemSearch.js).
 (function () {
   const box = document.getElementById('tts'), input = document.getElementById('ttsInput'), openBtn = document.getElementById('ttsOpen');
   if (!box || !input) return;
@@ -12,7 +13,7 @@
   const panel = el('div', 'tts-panel'); panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Search results');
   const list = el('div', 'tts-list'), body = el('div', 'tts-body'); panel.append(list, body); document.body.append(panel);
 
-  let people = [], picked = -1, turn = 0, person = 0, timer = null, lastQ = null, hitNo = '';
+  let found = [], picked = -1, turn = 0, person = 0, timer = null, lastQ = null, hitNo = '';
 
   function place() {
     const r = box.getBoundingClientRect(), phone = small();
@@ -46,31 +47,36 @@
     const me = ++turn; person++; lastQ = q;
     if (panel.hidden) message('Searching…');
     try {
-      const d = await ask('/people/find?q=' + encodeURIComponent(q));
+      const none = { items: [], more: 0 }, [d, t] = await Promise.all([ask('/people/find?q=' + encodeURIComponent(q)), /[a-z]{2}/i.test(q) ? ask('/itemsearch?q=' + encodeURIComponent(q)).catch(() => none) : none]);
       if (me !== turn) return;          // something newer was typed
-      people = d.people; picked = -1;
-      if (!people.length) return message('Nobody found for “' + q + '”.');
-      list.replaceChildren(...people.map((p, i) => {
-        const b = el('button', 'tts-p'); b.type = 'button';
+      // items come first when the item itself was typed ("chali"), otherwise the people
+      const items = t.items.map(item => ({ item })), people = d.people.map(p => ({ p })), itemsFirst = !!t.sure || !people.length;
+      found = itemsFirst ? items.concat(people) : people.concat(items); picked = -1;
+      if (!found.length) return message('Nothing found for “' + q + '”.');
+      const both = items.length && people.length, more = (n, what) => (n ? [el('p', 'tts-more', n + ' more ' + what)] : []);
+      const moreOf = { item: more(t.more, 'items. Type more of the name.'), p: more(d.more, 'people. Type more letters or the phone number.') };
+      list.replaceChildren(...found.flatMap(({ p, item }, i) => {
+        const b = el('button', 'tts-p'), kind = item ? 'item' : 'p', start = both && (!i || !found[i - 1][kind]), end = !found[i + 1] || !found[i + 1][kind]; b.type = 'button';
+        const wrap = () => [...(start ? [el('h3', 'tts-kind', item ? 'Items' : 'People')] : []), b, ...(end ? moreOf[kind] : [])];
+        b.addEventListener('click', () => pick(i, true));
+        if (item) { b.append(el('b', '', item.name)); const n = el('span', 'tts-n'); n.append(item.out === null ? 'In sets' : item.out ? el('em', '', item.out.toLocaleString('en-IN') + ' with customers') : 'None with customers'); b.append(n); return wrap(); }
         b.append(el('b', '', p.names.join(', ') || 'No name'), el('small', '', [p.phone, p.addresses[0]].filter(Boolean).join(' · ') + (p.addresses.length > 1 ? ' +' + (p.addresses.length - 1) + ' more' : '')));
         const n = el('span', 'tts-n'); n.append(el(p.running ? 'em' : 'span', '', p.running + ' running'), ' · ' + p.closed + ' closed'); b.append(n);
-        b.addEventListener('click', () => pick(i, true));
-        return b;
+        return wrap();
       }));
-      if (d.more) list.append(el('p', 'tts-more', d.more + ' more people. Type more letters or the phone number.'));
       panel.className = 'tts-panel'; list.scrollTop = 0; show();
-      if (!small() || people.length === 1) pick(0); else body.replaceChildren();
+      if (!small() || found.length === 1) pick(0); else body.replaceChildren();
     } catch (e) { if (me === turn) { lastQ = null; message(e.message, true); } }
   }
 
   async function pick(i, focus) {
-    const p = people[i]; if (!p) return;
-    picked = i; hitNo = p.receipt || '';
+    if (!found[i]) return; const { p, item } = found[i];
+    picked = i; hitNo = (p && p.receipt) || '';
     [...list.querySelectorAll('.tts-p')].forEach((b, k) => { b.classList.toggle('on', k === i); if (k === i) b.scrollIntoView({ block: 'nearest' }); });
     panel.classList.add('detail');
     const me = ++person;
-    body.replaceChildren(el('div', 'tts-msg', 'Opening ' + (p.names[0] || 'customer') + '…')); body.scrollTop = 0;
-    try { const d = await ask('/people/' + p.id); if (me === person) draw(d); }
+    body.replaceChildren(el('div', 'tts-msg', 'Opening ' + (item ? item.name : p.names[0] || 'customer') + '…')); body.scrollTop = 0;
+    try { const d = await ask(item ? '/itemsearch/' + encodeURIComponent(item.key) : '/people/' + p.id); if (me === person) (item ? drawItem : draw)(d); }
     catch (e) { if (me === person) body.replaceChildren(back(), el('div', 'tts-msg bad', e.message)); }
   }
   function back() { const b = el('button', 'tts-back', '← All results'); b.type = 'button'; b.addEventListener('click', () => { person++; panel.classList.remove('detail'); }); return b; }
@@ -167,10 +173,55 @@
     const hit = hitNo && body.querySelector('.tts-r.hit'); if (hit) hit.scrollIntoView({ block: 'center' });
   }
 
+  // ---------- one item ----------
+  const n = v => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('en-IN');
+  const line = (left, right, href) => { const r = el(href ? 'a' : 'div', 'tts-line'); if (href) r.href = href; const a = el('div'); a.append(...left); const b = el('div', 'tts-m'); b.append(...right); r.append(a, b); return r; };
+  const cut = (box, rows, all, step = 12) => {   // the first ones, the others after a press
+    rows.forEach((r, i) => { r.hidden = i >= step; box.append(r); });
+    if (rows.length > step) { const b = el('button', 'tts-link', 'Show ' + (rows.length - step) + ' more'); b.type = 'button'; b.addEventListener('click', () => { rows.forEach(r => { r.hidden = false; }); b.remove(); }); box.append(b); }
+    if (all > rows.length) box.append(el('p', 'tts-more', 'Showing ' + rows.length + ' of ' + n(all) + '.'));
+  };
+  function drawItem(d) {
+    const what = d.pack ? 'sets' : 'pieces', who = el('div', 'tts-who'), t = el('div');
+    t.append(el('h2', '', d.name), el('p', '', [d.rent ? 'Rent ' + rs(d.rent) + ' a day' : '', d.price ? 'Selling price ' + rs(d.price) : '', d.listed ? '' : 'Not in the item list'].filter(Boolean).join(' · '))); who.append(t);
+    const cards = el('div', 'tts-cards'), card = (name, value, note, cls) => { const c = el('div', cls || ''); c.append(el('span', '', name), el('b', '', value), ...(note ? [el('small', '', note)] : [])); cards.append(c); };
+    const times = (x, w) => n(x) + ' ' + w + (x === 1 ? '' : 's');
+    card('With customers now', n(d.now), d.holdersAll ? 'on ' + times(d.holdersAll, 'receipt') : what, 'main');
+    if (d.shop !== null) card('In the shop', n(d.shop), 'from the stock you entered', d.shop < 0 ? 'warn' : '');
+    card('Went out', n(d.out), d.first ? 'since ' + day(d.first) : '');
+    card('Came back', n(d.back));
+    if (d.missing) card('Return not written', n(d.missing), 'receipt closed without it', 'warn');
+    card('Sold', n(d.sold.qty), d.sold.times ? rs(d.sold.amount) + ' · ' + times(d.sold.times, 'time') : '');
+    if (d.bought.times) card('Bought', n(d.bought.qty), rs(d.bought.amount) + ' · ' + times(d.bought.times, 'time'));
+    if (d.earned) card('Rent earned', rs(d.earned.all), rs(d.earned.month) + ' this month · only owners see this');
+
+    const tabs = el('div', 'tts-tabs'), boxes = []; tabs.setAttribute('role', 'tablist');
+    const tab = (text, fill) => {
+      const b = el('button', '', text), box = el('div'), i = boxes.length; b.type = 'button'; b.setAttribute('role', 'tab'); box.setAttribute('role', 'tabpanel'); fill(box); boxes.push(box); tabs.append(b);
+      b.addEventListener('click', () => { boxes.forEach((x, k) => { x.hidden = k !== i; tabs.children[k].setAttribute('aria-selected', String(k === i)); }); });
+    };
+    tab('Who has it', box => {
+      if (!d.holders.length) return box.append(el('div', 'tts-msg', 'None is with a customer now.'));
+      cut(box, d.holders.map(h => line([el('b', '', h.name || 'No name'), el('small', '', [h.no, 'since ' + day(h.date), h.phone].filter(Boolean).join(' · ')), ...(h.quiet ? [el('small', 'tts-warn', 'Nothing happened for 90 days. Was it returned?')] : [])], [el('b', '', n(h.qty)), el('div', '', times(h.days, 'day'))], '/return/' + h.id)), d.holdersAll);
+    });
+    tab('Month by month', box => {
+      const b = d.months.some(m => m.bought), tb = el('table', 'tts-months'), row = (tag, cells) => { const r = el('tr'); r.append(...cells.map((c, i) => { const x = el(i ? tag : 'th', '', c); return x; })); return r; };
+      tb.append(row('th', ['Month', 'Went out', 'Came back', 'Sold', ...(b ? ['Bought'] : [])]), ...d.months.map(m => row('td', [new Date(m.m + '-01').toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }), ...[m.out, m.back, m.sold, ...(b ? [m.bought] : [])].map(v => (v ? n(v) : '–'))])));
+      box.append(tb);
+    });
+    if (d.moves.length) tab('Out and back', box => cut(box, d.moves.map(m => line([el('b', '', m.name || 'No name'), el('small', '', m.no + ' · ' + day(m.date))], [el('b', m.out ? '' : 'left', m.out ? n(m.out) + ' went out' : n(m.back) + ' came back')], '/return/' + m.id))));
+    const trade = (x, who, href) => box => cut(box, x.rows.map(r => line([el('b', '', r.name || who), el('small', '', day(r.date))], [el('b', '', n(r.qty)), el('div', '', r.price ? 'at ' + rs2(r.price) : '')], href && href + r.id)), x.times);
+    if (d.sold.times) tab('Sold', trade(d.sold, 'Cash', '/printsale/'));
+    if (d.bought.times) tab('Bought', trade(d.bought, 'Supplier'));
+    body.replaceChildren(back(), who, cards, tabs, ...boxes, el('p', 'tts-more', 'Counted from all receipts at ' + new Date(d.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + (d.shop === null && !d.pack ? '. How many are in the shop is not known: nobody has counted it in Stock yet.' : '.')));
+    tabs.firstChild.click();
+  }
+  const rs2 = v => '₹' + n(v);
+
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 250); });
   input.addEventListener('focus', () => { if (input.value.trim().length > 1 && panel.hidden) { lastQ = null; find(); } });
   input.addEventListener('keydown', e => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (people.length && !panel.hidden) { e.preventDefault(); pick(Math.max(0, Math.min(people.length - 1, picked + (e.key === 'ArrowDown' ? 1 : -1)))); } }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (found.length && !panel.hidden) { e.preventDefault(); pick(Math.max(0, Math.min(found.length - 1, picked + (e.key === 'ArrowDown' ? 1 : -1)))); } }
     else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); if (picked < 0 || input.value.replace(/\s+/g, ' ').trim() !== lastQ) find(); else pick(picked); }
   });
   openBtn.addEventListener('click', () => { box.classList.add('open'); input.focus(); });
