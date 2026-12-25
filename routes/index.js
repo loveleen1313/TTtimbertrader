@@ -3068,6 +3068,12 @@ router.get('/deletetransportoffice/:id/', async (req, res) => {
 });
 
 
+// The receipt an item is on: after editing the item you are back on that receipt
+const receiptPageOf = async (list, itemId) => {
+  const r = await ttreceipt.findOne({ [list]: itemId }).select('_id').lean();
+  return r ? '/return/' + r._id : '/ttreceiptall';
+};
+
 router.get('/correct/:id', async (req, res) => {
   try {
     const receiptId = req.params.id;
@@ -3078,7 +3084,7 @@ router.get('/correct/:id', async (req, res) => {
 
     if (generalEdit) {
       const onReceipt = await ttreceipt.findOne({ generalitemreceipt: receiptId }).select('receiptChallannumber').lean();
-      res.render('updategeneral', { generalEdit, receiptNo: onReceipt ? onReceipt.receiptChallannumber : '' }); // Pass the product information as an object
+      res.render('updategeneral', { generalEdit, receiptNo: onReceipt ? onReceipt.receiptChallannumber : '', receiptId: onReceipt ? onReceipt._id : '' }); // Pass the product information as an object
     } 
     else
      {
@@ -3322,7 +3328,7 @@ router.get('/correctfarma/:id', async (req, res) => {
 console.log('ok');
     if (scaffoldingEdit) {
       const onReceipt = await ttreceipt.findOne({ farmaitemreceipt: receiptId }).select('receiptChallannumber').lean();
-      res.render('updatefarma', { scaffoldingEdit, receiptNo: onReceipt ? onReceipt.receiptChallannumber : '' }); // Pass the product information as an object
+      res.render('updatefarma', { scaffoldingEdit, receiptNo: onReceipt ? onReceipt.receiptChallannumber : '', receiptId: onReceipt ? onReceipt._id : '' }); // Pass the product information as an object
     } 
     else
      {
@@ -3390,7 +3396,7 @@ const updateData = {
       }
     }
     // Redirect after successful update
-    res.redirect(`/ttreceiptall`);
+    res.redirect(await receiptPageOf('farmaitemreceipt', receiptId));
   } catch (error) {
     
     console.error(error);
@@ -3427,7 +3433,7 @@ console.log(req.body);
       await addStock({ itemName: updatedProduct.itemoutname }, -(Number(updatedProduct.Quantity) || 0));
     }
    
-    res.redirect(`/ttreceiptall`);
+    res.redirect(await receiptPageOf('generalitemreceipt', receiptId));
     
 
   } catch (error) {
@@ -4769,7 +4775,7 @@ router.post('/updatescaffolding/:id', isLoggedIn, async (req, res) => {
 
     });
 
-    res.redirect(`/correctscaffolding/${receiptId}?saved=1`);
+    res.redirect(await receiptPageOf('scaffoldingitemreceipt', receiptId));
 
   } catch (error) {
 

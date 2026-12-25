@@ -157,11 +157,12 @@ router.post('/savereturngeneralitem/:id', isId, async (req, res, next) => {
 });
 
 // ---- deleting ----
-const remove = (path, work, to) => router.get(path, isId, async (req, res, next) => {
+const remove = (path, work, to, list) => router.get(path, isId, async (req, res, next) => {
   try {
+    const on = list && await ttreceipt.findOne({ [list]: req.params.id }).select('_id').lean();   // the receipt it is on, to go back there
     const gone = await together(session => work(req.params.id, session));
     if (!gone) return res.status(404).send('This is already deleted.');
-    res.redirect(to(req, gone));
+    res.redirect(on ? '/return/' + on._id : to(req, gone));
   } catch (e) { next(e); }
 });
 const toReceipts = () => '/ttreceiptall';
@@ -169,9 +170,9 @@ const toBack = (req, ret) => (ret.receipt ? '/return/' + ret.receipt : req.get('
 remove('/scaffolding/delete/:id', (id, s) => S.deleteReturn(K.scaffolding, id, s), toBack);
 remove('/deletefarmaitem/:id', (id, s) => S.deleteReturn(K.farma, id, s), toBack);
 remove('/deletegeneralitem/:id', S.deleteGeneralReturn, toBack);
-remove('/deletescaffolding/:id', (id, s) => S.deleteLine(K.scaffolding, id, s), toReceipts);
-remove('/deletefarma/:id', (id, s) => S.deleteLine(K.farma, id, s), toReceipts);
-remove('/deletegeneral/:id', S.deleteGeneral, toReceipts);
+remove('/deletescaffolding/:id', (id, s) => S.deleteLine(K.scaffolding, id, s), toReceipts, 'scaffoldingitemreceipt');
+remove('/deletefarma/:id', (id, s) => S.deleteLine(K.farma, id, s), toReceipts, 'farmaitemreceipt');
+remove('/deletegeneral/:id', S.deleteGeneral, toReceipts, 'generalitemreceipt');
 
 // A whole receipt: its items go back in stock; its money entries and charges are deleted with it, as before
 remove('/deletereceipt/:id', async (id, session) => {

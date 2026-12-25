@@ -327,9 +327,7 @@ input[type="submit"]:hover {
 
 <main class="table">
   <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
-  <section class="table__header">
-      <h1>Receipt No: <%= receiptEdit.receiptChallannumber %></h1>       
-  </section>
+  <%- include('receiptitemhead', { id: receiptEdit._id, no: receiptEdit.receiptChallannumber }) %>
   
   <section class="table__body">
 
@@ -360,7 +358,7 @@ input[type="submit"]:hover {
            <tr>
             <td></td> 
             <td>
-                <%= item.Dateandtimescaffolding %>  
+                <%= item.Dateandtimescaffolding ? new Date(item.Dateandtimescaffolding).toLocaleString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '' %>
             </td> 
             <td>
  Scaffolding <%= item.lengthoutscaffolding %>'X<%= item.heightoutscaffolding %>'X <%= item.breadthscaffolding %>'
@@ -404,7 +402,7 @@ input[type="submit"]:hover {
                                                  <%= item.quantityscaffolding %> Set
                                              </td>
        <td>
-        Rs  <%= item.rentmultipledayscaffolding %> for <%= item.numberofdayscaffolding %> days then Rs <%= item.rateafterdayscaffolding %> per day
+        <% if (item.rentmultipledayscaffolding || item.rateafterdayscaffolding) { %>Rs <%= item.rentmultipledayscaffolding || 0 %> for <%= item.numberofdayscaffolding || 0 %> days then Rs <%= item.rateafterdayscaffolding || 0 %> per day<% } else { %>Rent not written<% } %>
          </td>
          <td>
                  <a href="/correctscaffolding/<%= item._id %>"><i class="fa-solid fa-pen-to-square"></i></a>

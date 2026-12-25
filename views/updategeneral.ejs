@@ -184,9 +184,7 @@ input[type="submit"]:hover {
 
 <main class="table">
   <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
-  <section class="table__header">
-      <h1>Receipt No: <%= receiptNo %></h1>       
-  </section>
+  <%- include('receiptitemhead', { id: receiptId, no: receiptNo }) %>
   
   <section class="table__body">
 

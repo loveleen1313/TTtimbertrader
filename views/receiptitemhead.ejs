@@ -1,0 +1,11 @@
+<%# Top line of the pages that add or edit items of a receipt: its number and the way back. Needs id and no. %>
+<style>
+  .rih { gap: 10px; flex-wrap: wrap; height: auto !important; }
+  .rih h1 { margin: 0; }
+  .rih-back { display: inline-flex; align-items: center; min-height: 42px; padding: 0 16px; border-radius: 10px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #fff !important; font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .rih-back:hover, .rih-back:focus-visible { background: #1e40af; }
+</style>
+<section class="table__header rih">
+  <h1>Receipt No: <%= no %></h1>
+  <% if (id) { %><a class="rih-back" href="/return/<%= id %>">← Back to receipt</a><% } %>
+</section>

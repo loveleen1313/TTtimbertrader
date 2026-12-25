@@ -186,11 +186,7 @@ input[type="submit"]:hover {
 
 <main class="table">
   <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
-  <section class="table__header">
-    <a href="/return/<%= receiptEdit._id %>"> <h1>Receipt No: #<%= receiptEdit.receiptChallannumber %></h1> </a>  <a href="/return/<%= receiptEdit._id %>">
-        <i class="fa-solid fa-xmark" style="font-size: 24px;"></i>
-      </a>    
-  </section>
+  <%- include('receiptitemhead', { id: receiptEdit._id, no: receiptEdit.receiptChallannumber }) %>
   
   <section class="table__body">
 
@@ -221,12 +217,7 @@ input[type="submit"]:hover {
            <tr>
             <td></td> 
             <td>
-              <% const date = new Date(item.Dateandtime); %>
-
-              <% date.setHours(date.getHours() + 18); %> <!-- Add 5 hours -->
-              <% date.setMinutes(date.getMinutes() + 30); %> 
-              
-              <%= date.toLocaleString('en-US') %>  
+              <%= item.Dateandtime ? new Date(item.Dateandtime).toLocaleString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '' %>
           </td>
           
           

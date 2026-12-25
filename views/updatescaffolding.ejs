@@ -686,7 +686,7 @@ input[type="submit"]:hover {
       </div>
       <% if (parentReceipt) { %>
         <div class="scf-links">
-          <a class="scf-btn" href="/addscaffolding/<%= parentReceipt._id %>">← Back to receipt</a>
+          <a class="scf-btn" href="/return/<%= parentReceipt._id %>">← Back to receipt</a>
           <a class="scf-btn" href="/print3/<%= parentReceipt._id %>" target="_blank" rel="noopener">View bill</a>
         </div>
       <% } %>
@@ -747,7 +747,7 @@ input[type="submit"]:hover {
       </section>
 
       <div class="scf-actions">
-        <% if (parentReceipt) { %><a class="scf-btn" href="/addscaffolding/<%= parentReceipt._id %>">Cancel</a><% } %>
+        <% if (parentReceipt) { %><a class="scf-btn" href="/return/<%= parentReceipt._id %>">Cancel</a><% } %>
         <button type="submit" class="scf-save" id="scfSave">Save changes</button>
       </div>
     </form>

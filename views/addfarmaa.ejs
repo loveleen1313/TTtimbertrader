@@ -327,9 +327,7 @@ input[type="submit"]:hover {
 
 <main class="table">
   <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
-  <section class="table__header">
-      <h1>Receipt No: <%= receiptEdit.receiptChallannumber %></h1>       
-  </section>
+  <%- include('receiptitemhead', { id: receiptEdit._id, no: receiptEdit.receiptChallannumber }) %>
   
   <section class="table__body">
 
@@ -358,7 +356,7 @@ input[type="submit"]:hover {
               <tr>
                 <td></td> 
                 <td>
-                  <%= item.Dateandtimefarma %>  
+                  <%= item.Dateandtimefarma ? new Date(item.Dateandtimefarma).toLocaleString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '' %>
                 </td> 
                 <td>
                   Farma <%= item.length1farma %>X<%= item.length2farma %> (<%= item.heightfarma %>)
