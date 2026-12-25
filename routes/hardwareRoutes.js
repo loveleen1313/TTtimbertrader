@@ -12,7 +12,7 @@ const bodyParser = require('body-parser');   // comes with express
 const access = require('./access');
 const H = require('./hardwareModels');
 const SUG = require('./hardwareSuggestions');
-const { HwItem, HwPlan, HwSupplier, HwSale, HwPurchase, HwMoney, HwCounter, HwShop, HwPrice, HwPhoto, UNITS, GST_RATES, MODES, MONEY_KINDS, EXPENSE_TYPES, rawKey } = H;
+const { HwItem, HwPlan, HwSupplier, HwSale, HwPurchase, HwMoney, HwCounter, HwShop, HwPrice, HwPhoto, HwAsk, UNITS, GST_RATES, MODES, MONEY_KINDS, EXPENSE_TYPES, rawKey } = H;
 
 const router = express.Router();
 const TZ = 'Asia/Kolkata';
@@ -324,8 +324,12 @@ router.get('/hardware/prices', onlyPlan, async (req, res, next) => {
     list.forEach(g => g.shops.forEach(s => { const k = rawKey(s.shop), o = shops.get(k); if (!o || (!o.phone && s.phone)) shops.set(k, { name: s.shop, phone: s.phone }); }));
     const names = new Map();
     SUG.all.concat(items).concat(list.map(g => ({ name: g.item, unit: g.unit }))).forEach(i => names.set(rawKey(i.name), { name: i.name, unit: i.unit }));
+    // To ask: every item of the list with the shops that already told a rate
+    const told = new Map(); list.forEach(g => { const k = rawKey(g.item); told.set(k, (told.get(k) || []).concat(g.shops.map(s => ({ shop: s.shop, full: s.full, unit: g.unit })))); });
+    const asks = (await HwAsk.find({}).sort({ order: 1, createdAt: 1 }).lean()).map(a => ({ id: S(a._id), item: a.item, unit: a.unit, note: a.note || '', rates: told.get(a.key) || [] }));
+    asks.forEach(a => { if (!names.has(rawKey(a.item))) names.set(rawKey(a.item), { name: a.item, unit: a.unit }); });
     const last = isId(req.query.saved) ? await HwPrice.findById(req.query.saved).lean() : null;
-    page(res, 'prices', Object.assign(flash(req), { list: list.sort((a, b) => a.item.localeCompare(b.item)), last, shops: [...shops.values()].sort((a, b) => a.name.localeCompare(b.name)), names: [...names.values()].sort((a, b) => a.name.localeCompare(b.name)) }));
+    page(res, 'prices', Object.assign(flash(req), { list: list.sort((a, b) => a.item.localeCompare(b.item)), last, asks, shops: [...shops.values()].sort((a, b) => a.name.localeCompare(b.name)), names: [...names.values()].sort((a, b) => a.name.localeCompare(b.name)) }));
   } catch (e) { next(e); }
 });
 router.post('/hardware/prices', onlyPlan, async (req, res, next) => {
@@ -339,6 +343,19 @@ router.post('/hardware/prices', onlyPlan, async (req, res, next) => {
     const p = await HwPrice.create(f);
     res.redirect('/hardware/prices?saved=' + p._id);
   } catch (e) { next(e); }
+});
+// The list of items still to ask
+router.post('/hardware/ask', onlyPlan, async (req, res, next) => {
+  try {
+    const f = { item: text(req.body.item, 100), unit: UNITS.includes(req.body.unit) ? req.body.unit : 'pcs', note: text(req.body.note, 160), by: req.user._id };
+    if (!rawKey(f.item)) return refuse(req, res, '/hardware/prices', 'Please write the item to ask.');
+    if (await HwAsk.exists({ key: rawKey(f.item) })) return refuse(req, res, '/hardware/prices', f.item + ' is already in the To ask list.');
+    await HwAsk.create(f);
+    res.redirect('/hardware/prices?ok=ask');
+  } catch (e) { if (e && e.code === 11000) return refuse(req, res, '/hardware/prices', 'This item is already in the To ask list.'); next(e); }
+});
+router.post('/hardware/ask/:id/delete', onlyPlan, async (req, res, next) => {
+  try { if (isId(req.params.id)) await HwAsk.deleteOne({ _id: req.params.id }); res.redirect('/hardware/prices?ok=askgone'); } catch (e) { next(e); }
 });
 // The photo of an item: sent as a small JPEG, one per item whatever the shop
 router.get('/hardware/prices/photo', onlyPlan, async (req, res, next) => {

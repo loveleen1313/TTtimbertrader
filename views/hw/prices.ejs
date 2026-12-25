@@ -3,8 +3,36 @@
   const L = last || {};
   function unitOpts(sel) { return UNITS.map(function (u) { return '<option' + (u === sel ? ' selected' : '') + '>' + u + '</option>'; }).join(''); }
 %>
-  <% if (last) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i><span>Saved: <b><%= last.item %></b> at <b><%= last.shop %></b>, <%= rs(last.price) %> per <%= last.unit %><%= last.gst ? ' + ' + last.gst + '% GST' : '' %>. Write the next item.</span></div><% } %>
+  <% if (last) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i><span>Saved: <b><%= last.item %></b> at <b><%= last.shop %></b>, <%= rs(last.price) %> per <%= last.unit %><%= last.gst ? ' + ' + last.gst + '% GST' : '' %>. </span></div><% } %>
   <% if (ok === 'deleted') { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>Price deleted.</div><% } %>
+  <% if (ok === 'ask') { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>Added to the To ask list.</div><% } %>
+  <% if (ok === 'askgone') { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check"></i>Removed from the To ask list.</div><% } %>
+
+  <section class="card ak" id="ask" style="margin-bottom:16px">
+    <div class="card-head"><h2>To ask: <span id="akN"><%= asks.filter(function (a) { return !a.rates.length; }).length %></span> left</h2>
+      <% if (shops.length) { %><label class="ak-at">I am at<select class="field" id="akShop"><option value="">Any shop</option><% shops.forEach(function (s) { %><option<%= L.shop === s.name ? ' selected' : '' %>><%= s.name %></option><% }) %></select></label><% } %></div>
+    <p class="ak-tip" id="akTip">Tap an item, then write the rate the shop tells you.</p>
+    <ol class="ak-list" id="akLeft">
+      <% asks.filter(function (a) { return !a.rates.length; }).forEach(function (a) { %><li data-id="<%= a.id %>" data-shops="<%= JSON.stringify(a.rates.map(function (r) { return r.shop; })) %>">
+          <button type="button" class="ak-go" data-item="<%= a.item %>" data-unit="<%= a.unit %>"><b><%= a.item %></b><small><%= [a.unit === 'pcs' ? 'for 1 piece' : 'for 1 ' + a.unit, a.note].filter(Boolean).join(' · ') %></small>
+            <% if (a.rates.length) { %><small class="ak-r"><%= a.rates.map(function (r) { return r.shop + ' ' + rs(r.full) + (r.unit === a.unit ? '' : ' per ' + r.unit); }).join(' · ') %></small><% } %></button>
+          <form method="post" action="/hardware/ask/<%= a.id %>/delete" data-confirm="Remove <%= a.item %> from the To ask list?"><button class="btn btn-sm" aria-label="Remove <%= a.item %> from the list"><i class="fa-solid fa-xmark"></i></button></form>
+        </li><% }) %>
+    </ol>
+    <p class="ak-none" id="akNone" hidden>Nothing left to ask here.</p>
+    <details id="akDone"><summary>Asked (<span id="akD"><%= asks.filter(function (a) { return a.rates.length; }).length %></span>)</summary>
+      <ol class="ak-list" id="akAsked"><% asks.filter(function (a) { return a.rates.length; }).forEach(function (a) { %><li data-id="<%= a.id %>" data-shops="<%= JSON.stringify(a.rates.map(function (r) { return r.shop; })) %>">
+          <button type="button" class="ak-go" data-item="<%= a.item %>" data-unit="<%= a.unit %>"><b><%= a.item %></b><small><%= [a.unit === 'pcs' ? 'for 1 piece' : 'for 1 ' + a.unit, a.note].filter(Boolean).join(' · ') %></small>
+            <% if (a.rates.length) { %><small class="ak-r"><%= a.rates.map(function (r) { return r.shop + ' ' + rs(r.full) + (r.unit === a.unit ? '' : ' per ' + r.unit); }).join(' · ') %></small><% } %></button>
+          <form method="post" action="/hardware/ask/<%= a.id %>/delete" data-confirm="Remove <%= a.item %> from the To ask list?"><button class="btn btn-sm" aria-label="Remove <%= a.item %> from the list"><i class="fa-solid fa-xmark"></i></button></form>
+        </li><% }) %></ol>
+    </details>
+    <form method="post" action="/hardware/ask" class="ak-add" autocomplete="off">
+      <input class="field" name="item" list="prItems" required maxlength="100" placeholder="Add an item to ask" aria-label="Item to ask">
+      <select class="field" name="unit" aria-label="Rate for one"><%- unitOpts('pcs') %></select>
+      <button class="btn">Add</button>
+    </form>
+  </section>
 
   <section class="card">
     <form method="post" action="/hardware/prices" class="pr-form" id="prForm" autocomplete="off">
@@ -69,6 +97,14 @@
   .pr-in { flex: 1; min-width: 0; }
   .pr-big { width: min(640px, calc(100vw - 28px)); padding: 18px; border: 0; border-radius: 10px; color: var(--ink); } .pr-big::backdrop { background: #0d3b33b3; }
   .pr-big h2 { margin: 0 0 12px; font-size: 18px; } .pr-big img { display: block; width: 100%; max-height: 62vh; object-fit: contain; background: var(--surface-2); border-radius: 6px; } .pr-big div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .pr-big .btn-primary { margin-left: auto; }
+  .ak .card-head { flex-wrap: wrap; gap: 8px 16px; } .ak-at { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 14px; color: var(--ink-2); min-width: 0; } .ak-at .field { height: 42px; min-width: 0; max-width: 260px; font-size: 15px; }
+  .ak-tip, .ak-none { margin: 0 0 8px; font-size: 14px; color: var(--ink-2); } .ak-none { padding: 14px 0; }
+  .ak-list { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 24px; }
+  .ak-list li { display: flex; align-items: center; gap: 8px; break-inside: avoid; border-top: 1px solid var(--border); } .ak-list form { margin: 0; } .ak-list .btn-sm { width: 40px; height: 40px; padding: 0; border-color: transparent; background: none; color: var(--ink-2); }
+  .ak-go { flex: 1; min-width: 0; min-height: 48px; padding: 8px 4px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; } .ak-go b { display: block; font-size: 15.5px; font-weight: 600; } .ak-go small { display: block; font-size: 13px; color: var(--ink-2); } .ak-go .ak-r { color: var(--ink); }
+  .ak-go:hover b { color: var(--hw); } .ak-go:focus-visible { outline: 2px solid var(--hw); outline-offset: -2px; border-radius: 6px; }
+  .ak summary { padding: 12px 0; border-top: 1px solid var(--border); font-weight: 600; cursor: pointer; }
+  .ak-add { display: grid; grid-template-columns: minmax(0, 1fr) 100px auto; gap: 8px; margin-top: 10px; } .ak-add .field, .ak-add .btn { height: 44px; font-size: 15px; }
   .pr-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: end; }
   .pr-form .f { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--ink-2); min-width: 0; }
   .pr-form .pr-w { grid-column: span 2; } .pr-form .field { height: 42px; font-size: 15px; } .pr-form .btn { height: 42px; }
@@ -79,11 +115,12 @@
   .pr-row.best { background: var(--good-soft); }
   .pr-row small { display: block; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; } .pr-row a { color: var(--accent); }
   .pr-row form { margin: 0; } .pr-p { text-align: right; }
-  @media (max-width: 640px) { .pr-form { grid-template-columns: 1fr 1fr; } .pr-form .btn { grid-column: 1 / -1; height: 48px; font-size: 16px; } .pr-form .field { height: 46px; font-size: 16px; }
+  @media (max-width: 640px) { .ak-list { columns: 1; } .ak-at { width: 100%; } .ak-at .field { flex: 1; max-width: none; } .ak-at .field, .ak-add .field { font-size: 16px; } .ak-add { grid-template-columns: minmax(0, 1fr) 84px auto; }
+    .pr-form { grid-template-columns: 1fr 1fr; } .pr-form .btn { grid-column: 1 / -1; height: 48px; font-size: 16px; } .pr-form .field { height: 46px; font-size: 16px; }
     .pr-row { grid-template-columns: minmax(0, 1fr) auto; padding: 10px; } .pr-p { text-align: right; }
     .pr-item { gap: 10px; } .pr-ph { width: 64px; height: 64px; font-size: 12px; } .pr-row { margin: 0 -4px; } }
 </style>
-<script type="application/json" id="prData"><%- JSON.stringify({ units: Object.fromEntries(names.map(function (i) { return [i.name.toLowerCase(), i.unit]; })), phones: Object.fromEntries(shops.map(function (s) { return [s.name.toLowerCase(), s.phone]; })), saved: !!last }).replace(/</g, '\\u003c') %></script>
+<script type="application/json" id="prData"><%- JSON.stringify({ units: Object.fromEntries(names.map(function (i) { return [i.name.toLowerCase(), i.unit]; })), phones: Object.fromEntries(shops.map(function (s) { return [s.name.toLowerCase(), s.phone]; })), saved: !!last, order: asks.map(function (a) { return a.id; }) }).replace(/</g, '\\u003c') %></script>
 <script>
   (function () {
     var f = document.getElementById('prForm'), itemBox = f.querySelector('[name=item]'), d = JSON.parse(document.getElementById('prData').textContent), q = document.getElementById('q');
@@ -91,7 +128,23 @@
     f.extra.addEventListener('change', gst); gst();
     itemBox.addEventListener('input', function () { var u = d.units[itemBox.value.trim().toLowerCase()]; if (u) f.unit.value = u; });
     f.shop.addEventListener('input', function () { var p = d.phones[f.shop.value.trim().toLowerCase()]; if (p) f.phone.value = p; });
-    if (d.saved) { itemBox.focus(); history.replaceState(null, '', '/hardware/prices'); }
+    
+    // ---- To ask: the list for one shop or for all; a tap fills the form ----
+    var left = document.getElementById('akLeft'), asked = document.getElementById('akAsked'), at0 = document.getElementById('akShop'), lines = [].slice.call(left.children).concat([].slice.call(asked.children)), order = d.order;
+    lines.sort(function (a, b) { return order.indexOf(a.dataset.id) - order.indexOf(b.dataset.id); });
+    function sort() {
+      var shop = at0 ? at0.value : '', n = 0;
+      lines.forEach(function (li) { var s = JSON.parse(li.dataset.shops), has = shop ? s.indexOf(shop) > -1 : s.length > 0; (has ? asked : left).appendChild(li); if (!has) n++; });
+      document.getElementById('akN').textContent = n; document.getElementById('akD').textContent = lines.length - n;
+      document.getElementById('akNone').hidden = n > 0; document.getElementById('akTip').hidden = !n; document.getElementById('akDone').hidden = n === lines.length;
+    }
+    if (at0) at0.addEventListener('change', function () { if (at0.value) { f.shop.value = at0.value; f.shop.dispatchEvent(new Event('input')); } sort(); });
+    sort();
+    document.querySelectorAll('.ak-go').forEach(function (b) { b.addEventListener('click', function () {
+      itemBox.value = b.dataset.item; f.unit.value = b.dataset.unit;
+      var to = f.shop.value.trim() ? f.price : f.shop; to.focus({ preventScroll: true }); f.scrollIntoView({ block: 'center' });
+    }); });
+    if (d.saved) { if (!left.children.length) itemBox.focus(); history.replaceState(null, '', '/hardware/prices'); }
 
     // ---- photos: made small here (800 px), so they are quick to send and open ----
     var url = function (item) { return '/hardware/prices/photo?item=' + encodeURIComponent(item); };

@@ -138,6 +138,17 @@ const price = new Schema({
 }, { timestamps: true });
 price.pre('validate', function () { this.key = rawKey(this.item) + '|' + this.unit; this.shopKey = rawKey(this.shop); });
 
+// Items still to ask the rate of (list on /hardware/prices). A saved price ticks the item off by itself.
+const ask = new Schema({
+  item: { type: String, set: hwNameCase, trim: true, required: true },
+  key: { type: String, unique: true },                  // rawKey(item): one line for each item
+  unit: { type: String, default: 'pcs' },
+  note: { type: String, trim: true },                   // what to ask: brand, how many in the box…
+  order: { type: Number, default: 1000 },               // small = ask first
+  by: { type: Id, ref: 'User' }
+}, { timestamps: true });
+ask.pre('validate', function () { this.key = rawKey(this.item); });
+
 // One small photo for each item (made small by the browser before it is sent)
 const photo = new Schema({
   _id: String,                                         // rawKey(item)
@@ -164,5 +175,6 @@ module.exports = {
   HwShop: mongoose.model('HwShop', shop),
   HwPrice: mongoose.model('HwPrice', price),
   HwPhoto: mongoose.model('HwPhoto', photo),
+  HwAsk: mongoose.model('HwAsk', ask),
   UNITS, GST_RATES, MODES, MONEY_KINDS, EXPENSE_TYPES, rawKey
 };
