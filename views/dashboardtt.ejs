@@ -5107,6 +5107,21 @@ function getCurrentDateTime() {
   body.dark .qe-added { color: #6ee7a0; }
   body.dark .qe input[type="datetime-local"] { color-scheme: dark; }
 </style>
+<style id="dashboardTablet">
+  /* ===== Tablet: money table on top, scrolling inside its card; Quick Entry under it, full width ===== */
+  @media (min-width: 769px) and (max-width: 1240px) {
+    body.m-nav .flee { flex-direction: column; }
+    body.m-nav .container2 { width: auto; height: auto; margin: 12px 14px; }
+    body.m-nav .container2 .card-head { height: auto; }
+    body.m-nav .container2 .table__body { width: 100%; max-height: max(260px, 48vh); overflow: auto; }
+    body.m-nav .qe-wrap { width: auto; height: auto; margin: 12px 14px; }
+  }
+  /* Wider than that the page itself does not move, only this box does: give it all the height there is */
+  @media (min-width: 1025px) and (max-width: 1240px) {
+    body.m-nav main.table > .form-conntainer { height: 100% !important; }
+    body.m-nav .form-conntainer > .table__body { max-height: none; }
+  }
+</style>
 <style id="dashboardPhone">
   /* ===== Phone layout (with mobile-shell.css from the navbar) ===== */
   @media (max-width: 768px) {

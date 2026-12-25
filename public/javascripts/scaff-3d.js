@@ -77,27 +77,46 @@
       #s3d .key { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 9px 14px; font-size: 12.5px; }
       #s3d .key span { display: inline-flex; align-items: center; gap: 6px; }
       #s3d .key i { width: 16px; height: 5px; border-radius: 3px; } #s3d .key i.chali { height: 10px; border-radius: 2px; border: 1px solid rgba(0,0,0,.35); } #s3d .key i.dot { width: 8px; height: 8px; border-radius: 50%; }
+      #s3d.full { inset: 0 !important; width: auto !important; max-width: none; border: 0; border-radius: 0; display: flex; flex-direction: column; background: #fff; }
+      #s3d.full .h { cursor: default; padding-top: max(9px, env(safe-area-inset-top)); } #s3d.full .h b { font-size: 16px; } #s3d.full button { height: 40px; font-size: 14px; }
+      #s3d.full .view { flex: 1; min-height: 0; } #s3d.full canvas { height: 100%; } #s3d.full .key { font-size: 14px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
       .see3d { display: block; width: auto; margin: 5px 0 0; padding: 5px 10px; border: 1px solid #2563eb; border-radius: 8px; background: #2563eb; color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
       @media (max-width: 768px) { #s3d { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; border-radius: 14px 14px 0 0; } #s3d canvas { height: 34vh; } #s3d .h { cursor: default; } #s3d .key { padding: 7px 12px 10px; font-size: 12px; } }`;
     document.head.append(css);
     box = document.createElement('div'); box.id = 's3d'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '3D picture');
-    box.innerHTML = '<div class="h"><b></b><button type="button" data-x aria-label="Close">✕</button></div><div class="view"><canvas></canvas><div class="msg" hidden></div></div><div class="tools"><button type="button" data-v="front">Front</button><button type="button" data-v="side">Side</button><button type="button" data-v="top">Top</button><button type="button" data-v="3d">3D</button><button type="button" data-z="1.2" aria-label="Bigger">+</button><button type="button" data-z="0.83" aria-label="Smaller">−</button></div><div class="key"></div>';
+    box.innerHTML = '<div class="h"><b></b><button type="button" data-full>⛶ Full screen</button><button type="button" data-x aria-label="Close">✕</button></div><div class="view"><canvas></canvas><div class="msg" hidden></div></div><div class="tools"><button type="button" data-v="front">Front</button><button type="button" data-v="side">Side</button><button type="button" data-v="top">Top</button><button type="button" data-v="3d">3D</button><button type="button" data-z="1.2" aria-label="Bigger">+</button><button type="button" data-z="0.83" aria-label="Smaller">−</button></div><div class="key"></div>';
     document.body.append(box); canvas = box.querySelector('canvas');
-    box.querySelector('[data-x]').addEventListener('click', () => { box.hidden = true; save('tt3d', '0'); });
+    box.querySelector('[data-x]').addEventListener('click', () => { full(false); box.hidden = true; save('tt3d', '0'); });
+    box.querySelector('[data-full]').addEventListener('click', () => full(!isFull()));
+    // leaving with the phone's back button or Esc
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) full(false); else draw(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && isFull()) full(false); });
     box.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { look(b.dataset.v); draw(); }));
     box.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { zoom = Math.min(5, Math.max(0.4, zoom * b.dataset.z)); draw(); }));
     // turn it with the finger or the mouse
-    let p = null;
-    canvas.addEventListener('pointerdown', e => { p = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener('pointermove', e => { if (!p) return; view = view.startsWith('top') ? 'top.' : ''; yaw += (e.clientX - p[0]) * 0.01; pitch = Math.min(1.4, Math.max(-0.1, pitch + (e.clientY - p[1]) * 0.008)); p = [e.clientX, e.clientY]; draw(); });
-    ['pointerup', 'pointercancel'].forEach(n => canvas.addEventListener(n, () => { p = null; }));
+    let p = null; const fingers = new Map(), apart = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
+    canvas.addEventListener('pointerdown', e => { p = [e.clientX, e.clientY]; fingers.set(e.pointerId, p); canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', e => {
+      if (!p) return;
+      if (fingers.size > 1) { if (!fingers.has(e.pointerId)) return; const was = apart(); fingers.set(e.pointerId, [e.clientX, e.clientY]); zoom = Math.min(5, Math.max(0.4, zoom * apart() / was)); return draw(); }   // two fingers: bigger or smaller
+      view = view.startsWith('top') ? 'top.' : ''; yaw += (e.clientX - p[0]) * 0.01; pitch = Math.min(1.4, Math.max(-0.1, pitch + (e.clientY - p[1]) * 0.008)); p = [e.clientX, e.clientY]; fingers.set(e.pointerId, p); draw();
+    });
+    ['pointerup', 'pointercancel'].forEach(n => canvas.addEventListener(n, e => { fingers.delete(e.pointerId); p = [...fingers.values()][0] || null; }));
     canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.min(5, Math.max(0.4, zoom * (e.deltaY < 0 ? 1.1 : 0.91))); draw(); }, { passive: false });
     // move the window by its title
     const head = box.querySelector('.h'); let d = null;
-    head.addEventListener('pointerdown', e => { if (phone() || e.target.closest('button')) return; const r = box.getBoundingClientRect(); d = [e.clientX - r.left, e.clientY - r.top]; head.setPointerCapture(e.pointerId); });
+    head.addEventListener('pointerdown', e => { if (phone() || isFull() || e.target.closest('button')) return; const r = box.getBoundingClientRect(); d = [e.clientX - r.left, e.clientY - r.top]; head.setPointerCapture(e.pointerId); });
     head.addEventListener('pointermove', e => { if (!d) return; const w = box.offsetWidth, h = box.offsetHeight; box.style.right = box.style.bottom = 'auto'; box.style.left = Math.min(innerWidth - w, Math.max(0, e.clientX - d[0])) + 'px'; box.style.top = Math.min(innerHeight - h, Math.max(0, e.clientY - d[1])) + 'px'; });
     ['pointerup', 'pointercancel'].forEach(n => head.addEventListener(n, () => { d = null; }));
     addEventListener('resize', () => { if (!box.hidden) draw(); });
+  }
+
+  // Full screen: the window fills the page, and where the browser can (not iPhone) its own bars go away too
+  const isFull = () => box.classList.contains('full');
+  function full(on) {
+    box.classList.toggle('full', on); box.querySelector('[data-full]').textContent = on ? 'Small' : '⛶ Full screen';
+    if (on && box.requestFullscreen) box.requestFullscreen().catch(() => {}); else if (!on && document.fullscreenElement === box) document.exitFullscreen().catch(() => {});
+    draw();
   }
 
   // Top comes close to the chalis. With chalis the 3D view looks a little more from above, to see them.
@@ -122,7 +141,7 @@
     if (pitch > 0.01) { const p = scene.pad; path([[scene.left - 1, 0, -p], [long + p, 0, -p], [long + p, 0, wide + p], [scene.left - 1, 0, wide + p]], true); g.fillStyle = 'rgba(120,130,150,.16)'; g.fill(); }
     const eye = [mid[0] - far * cp * sy, mid[1] + far * sp, mid[2] - far * cp * cy];
     // sizes
-    const label = (q, text, dx, dy) => { const [x, y] = at(q); g.font = '600 12px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(text, x + dx, y + dy); g.fillStyle = '#101828'; g.fillText(text, x + dx, y + dy); };
+    const label = (q, text, dx, dy) => { const [x, y] = at(q); g.font = '600 ' + (isFull() ? 16 : 12) + 'px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(text, x + dx, y + dy); g.fillStyle = '#101828'; g.fillText(text, x + dx, y + dy); };
     if (scene.paint) { const c = { g, at, eye, scale, label, close, man: !close, person: () => person(g, at, wide / 2, scale, scene.man) }; scene.paint(c); scene.labels(c); return; }
     const thick = Math.max(0.55, Math.min(1.5, scale / 14)), cut = scene.chalis.length ? scene.deck : Infinity, stubs = [];
     // the leg ends standing above the chalis are drawn apart, so that they come in front of or behind them rightly
