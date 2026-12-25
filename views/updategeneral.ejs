@@ -186,7 +186,7 @@ input[type="submit"]:hover {
   <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
   <%- include('receiptitemhead', { id: receiptId, no: receiptNo }) %>
   
-  <section class="table__body">
+  <section class="table__body ic-page">
 
     <div class="header-container">
       <h1>General items</h1>
@@ -197,7 +197,7 @@ input[type="submit"]:hover {
     <form action="/generalupdatee/<%= generalEdit._id %>" method="POST">
   
      
-      <table>
+      <table class="icards g">
         <thead>
           <tr>
             <th>#</th>
@@ -206,7 +206,7 @@ input[type="submit"]:hover {
             <th>Quantity</th>
             <th>Rent</th>
             <th>Amount</th>
-            <th>Action</th>
+            <th></th>
           </tr>
         </thead>
         <tbody id="form-rows">
@@ -221,11 +221,11 @@ input[type="submit"]:hover {
 
               <div class="autocomplete-dropdown"></div>
             </td>
-            <td><input type="text" name="quantity[]" required placeholder="Quantity" value="<%= generalEdit.Quantity %>"></td>
-            <td><input type="text" name="rent[]" placeholder="RATE" value="<%= generalEdit.rent %>"></td>
+            <td><input type="text" inputmode="decimal" name="quantity[]" required placeholder="Quantity" value="<%= generalEdit.Quantity %>"></td>
+            <td><input type="text" inputmode="decimal" name="rent[]" placeholder="RATE" value="<%= generalEdit.rent %>"></td>
             <% var a = generalEdit.rent *  generalEdit.Quantity  %>
-            <td><input type="text" name="amount[]" placeholder="TOTAL"  value="<%= a %>"></td> 
-            <td><button type="button" class="delete-button" onclick="deleteRow(this)"><i class="fa-solid fa-trash-can"></i> </button></td>
+            <td><input type="text" inputmode="decimal" name="amount[]" placeholder="TOTAL"  value="<%= a %>"></td> 
+            <td></td>
   
           </tr>
         
@@ -274,10 +274,6 @@ input[type="submit"]:hover {
       }
   
       document.addEventListener("DOMContentLoaded", function () {
-        // Set default value for the initial row
-        const firstDatetimeInput = document.querySelector('input[name="datetime[]"]');
-        setDefaultDatetime(firstDatetimeInput);
-  
         const firstItemInput = document.querySelector('input[name="item[]"]');
         const firstRow = document.querySelector('.form-row');
         handleAutocompleteInputEvent(firstItemInput, firstRow);
@@ -321,8 +317,8 @@ input[type="submit"]:hover {
             const selecteditem = data.find(client => client.itemName === selecteditemName);
   
             if (selecteditem) {
-              autocompleteInput.value = selecteditem.itemName + (selecteditem.totalQuantity ? ` (${selecteditem.totalQuantity} in stock)` : '');
-              rentInput.value = selecteditem.rentPrice;
+              autocompleteInput.value = selecteditem.itemName;
+              if (selecteditem.rentPrice != null) rentInput.value = selecteditem.rentPrice;
               if (selecteditem.itemCategory == 1) {
       // Assuming you want to set quantity to 1 if itemCategory is 1
       quantityInput.value = 1;

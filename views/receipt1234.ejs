@@ -1616,7 +1616,7 @@ function deletefarmaRow() {
               autocompleteInput.value = selectedItem.itemName +
                 (selectedItem.workingQuantity ? ` (${selectedItem.workingQuantity} in stock)` : '');
 
-              rentInput.value = selectedItem.rentPrice;
+              rentInput.value = selectedItem.rentPrice ?? '';
 
               if (selectedItem.itemCategory == 1) {
                 quantityInput.value = 1;

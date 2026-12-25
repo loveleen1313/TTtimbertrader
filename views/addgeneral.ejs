@@ -188,7 +188,7 @@ input[type="submit"]:hover {
   <div class="form-conntainer" style=" height: 650px;   overflow-y: auto;">
   <%- include('receiptitemhead', { id: receiptEdit._id, no: receiptEdit.receiptChallannumber }) %>
   
-  <section class="table__body">
+  <section class="table__body ic-page">
 
     <div class="header-container">
       <h1>General items</h1>
@@ -200,7 +200,7 @@ input[type="submit"]:hover {
     <form action="/savedata/<%= receiptEdit._id %>" method="POST">
   
       
-      <table>
+      <table class="icards g">
         <thead>
           <tr>
             <th>#</th>
@@ -273,9 +273,9 @@ input[type="submit"]:hover {
               <input type="text" name="item[]"placeholder="SELECT ITEM" >
               <div class="autocomplete-dropdown"></div>
             </td>
-            <td><input type="text" name="quantity[]" placeholder="Quantity"></td>
-            <td><input type="text" name="rent[]" placeholder="RATE"></td>
-            <td><input type="text" name="amount[]" placeholder="TOTAL"></td> 
+            <td><input type="text" inputmode="decimal" name="quantity[]" placeholder="Quantity"></td>
+            <td><input type="text" inputmode="decimal" name="rent[]" placeholder="RATE"></td>
+            <td><input type="text" inputmode="decimal" name="amount[]" placeholder="TOTAL"></td> 
             <td>
                
                 <button type="button" class="delete-button" onclick="deleteRow(this)"><i class="fa-solid fa-trash-can"></i> </button>
@@ -287,6 +287,7 @@ input[type="submit"]:hover {
       </table>
   
   
+      <button type="button" class="ic-more" onclick="addRow()">+ Add more</button>
       <br><br>
   
     
@@ -359,9 +360,9 @@ input[type="submit"]:hover {
             <input type="text" name="item[]" placeholder="SELECT ITEM" required>
             <div class="autocomplete-dropdown"></div>
           </td>
-          <td><input type="text" name="quantity[]" required placeholder="Quantity"></td>
-          <td><input type="text" name="rent[]" placeholder="RATE"></td>
-          <td><input type="text" name="amount[]" placeholder="TOTAL"></td>
+          <td><input type="text" inputmode="decimal" name="quantity[]" required placeholder="Quantity"></td>
+          <td><input type="text" inputmode="decimal" name="rent[]" placeholder="RATE"></td>
+          <td><input type="text" inputmode="decimal" name="amount[]" placeholder="TOTAL"></td>
           <td><button type="button" class="delete-button" onclick="deleteRow(this)"><i class="fa-solid fa-trash-can"></i> </button></td>
         `;
         formRows.appendChild(newRow);
@@ -369,6 +370,7 @@ input[type="submit"]:hover {
         // Update the new item input value
         const newItemInput = newRow.querySelector('input[name="item[]"]');
         handleAutocompleteInputEvent(newItemInput, newRow);
+        if (innerWidth <= 768) { newItemInput.focus({ preventScroll: true }); newRow.scrollIntoView({ block: 'center', behavior: 'smooth' }); }   // phone: the new card is below
 
 
 
@@ -438,7 +440,7 @@ input[type="submit"]:hover {
   
             if (selecteditem) {
               autocompleteInput.value = selecteditem.itemName + (selecteditem.totalQuantity ? ` (${selecteditem.totalQuantity} in stock)` : '');
-              rentInput.value = selecteditem.rentPrice;
+              rentInput.value = selecteditem.rentPrice ?? '';
               if (selecteditem.itemCategory == 1) {
       // Assuming you want to set quantity to 1 if itemCategory is 1
       quantityInput.value = 1;

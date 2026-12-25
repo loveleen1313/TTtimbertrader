@@ -335,7 +335,7 @@ input[type="submit"]:hover {
       <h1>Farma items</h1>
      
     </div> 
-      <table>
+      <table class="icards s">
         <thead>
          
           <tr>
@@ -365,7 +365,7 @@ input[type="submit"]:hover {
                   <% const plateSizes = ['9', '12', '15', '18', '21', '24', '27']; %>
                   <% plateSizes.forEach(size => { %>
                     <% if (item[`plate${size}inchfarma`]) { %>
-                      Plate <%= size %>" : <%= item[`plate${size}inchfarma`] %> pcs __
+                      Plate <%= size %>" : <%= item[`plate${size}inchfarma`] %> pcs
                     <% } %>
                   <% }); %>
                 </td>

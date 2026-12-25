@@ -1,0 +1,49 @@
+/* Phone: the item tables of Add / Edit general, scaffolding and farma become cards, one under the other.
+   The tables carry .icards; .g = general items, .s = scaffolding and farma. Bigger screens keep the table. */
+.ic-more { display: none !important; }
+@media (max-width: 768px) {
+  body.m-nav main.table table.icards, body.m-nav main.table table.icards tbody { display: block; width: 100%; margin: 0; }
+  body.m-nav main.table table.icards thead { display: none; }
+  body.m-nav main.table table.icards tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; position: relative; width: auto; margin: 0 0 12px; padding: 12px; overflow: visible; border: 1px solid #d0d5dd; border-radius: 14px; background: rgba(255, 255, 255, .88); }
+  body.m-nav main.table table.icards td { display: block; width: auto; min-width: 0; padding: 0; border: 0; background: none; font-size: 15px; text-align: left; overflow-wrap: anywhere; }
+  body.m-nav main.table table.icards td::before { display: block; margin-bottom: 2px; color: #475467; font-size: 12px; font-weight: 600; }
+  body.m-nav main.table table.icards td:nth-child(1) { display: none; }
+  body.m-nav main.table table.icards td:nth-child(3) { order: 1; grid-column: 1 / -1; padding-right: 96px; font-size: 16px; font-weight: 600; }
+  body.m-nav main.table table.icards td:nth-child(7) { position: absolute; top: 8px; right: 8px; display: flex; align-items: center; gap: 4px; }
+  body.m-nav main.table table.icards td:nth-child(7) .delete-button { display: grid; place-items: center; width: 42px; height: 42px; margin: 0; padding: 0; background: none; transform: none; }
+  body.m-nav main.table table.icards td:nth-child(7) .delete-button i { margin: 0; }
+  body.m-nav main.table table.icards td:nth-child(7) > a { display: grid; place-items: center; width: 42px; height: 42px; }
+
+  /* general items: item, then quantity / rent / amount, then the date */
+  body.m-nav main.table table.icards.g td:nth-child(4) { order: 2; } body.m-nav main.table table.icards.g td:nth-child(4)::before { content: "Quantity"; }
+  body.m-nav main.table table.icards.g td:nth-child(5) { order: 3; } body.m-nav main.table table.icards.g td:nth-child(5)::before { content: "Rent"; }
+  body.m-nav main.table table.icards.g td:nth-child(6) { order: 4; } body.m-nav main.table table.icards.g td:nth-child(6)::before { content: "Amount"; }
+  body.m-nav main.table table.icards.g td:nth-child(2) { order: 5; grid-column: 1 / -1; } body.m-nav main.table table.icards.g td:nth-child(2)::before { content: "Date and time"; }
+  /* scaffolding and farma: name, parts, then quantity and rent, then the date */
+  body.m-nav main.table table.icards.s td:nth-child(4) { order: 2; grid-column: 1 / -1; } body.m-nav main.table table.icards.s td:nth-child(4)::before { content: "Parts"; }
+  body.m-nav main.table table.icards.s td:nth-child(5) { order: 3; } body.m-nav main.table table.icards.s td:nth-child(5)::before { content: "Quantity"; }
+  body.m-nav main.table table.icards.s td:nth-child(6) { order: 4; grid-column: 2 / -1; } body.m-nav main.table table.icards.s td:nth-child(6)::before { content: "Rent"; }
+  body.m-nav main.table table.icards.s td:nth-child(2) { order: 5; grid-column: 1 / -1; } body.m-nav main.table table.icards.s td:nth-child(2)::before { content: "Date and time"; }
+
+  /* the row being written */
+  body.m-nav main.table table.icards tr.form-row { border: 2px solid #1d4ed8; background: #fff; }
+  body.m-nav main.table table.icards tr.form-row td:nth-child(3) { position: relative; padding-right: 0; font-weight: 400; }
+  body.m-nav main.table table.icards tr.form-row td:nth-child(3)::before { content: "Item"; line-height: 34px; margin: 0; }
+  body.m-nav main.table table.icards tr.form-row td:nth-child(7) { top: 6px; }
+  body.m-nav main.table table.icards tr.form-row input { width: 100%; min-height: 46px; margin: 0; padding: 8px 10px; background: #fff; color: #101828; border: 1px solid #98a2b3; }
+  body.m-nav main.table table.icards tr.form-row .autocomplete-dropdown { left: 0; right: 0; top: 100%; width: 100%; max-height: 300px; overflow-y: auto; z-index: 30; border-radius: 10px; box-shadow: 0 12px 30px rgba(16, 24, 40, .28); }
+  body.m-nav main.table table.icards tr.form-row .autocomplete-item { min-height: 46px; align-items: center; }
+
+  body.m-nav main.table .ic-page .header-container .add-more-button { display: none; }
+  body.m-nav main.table .ic-page .header-container h1 { margin: 12px 14px 4px; }
+  body.m-nav main.table .ic-page form > br { display: none; }
+  body.m-nav main.table .ic-more { display: block !important; width: 100%; min-height: 48px; margin: 0 0 12px; border: 1px dashed #1d4ed8; border-radius: 12px; background: #fff; color: #1d4ed8; font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  body.m-nav main.table .ic-page input[type="submit"] { width: 100%; min-height: 52px; margin: 0 0 12px; border-radius: 12px; background: #1d4ed8; color: #fff; font-weight: 600; }
+}
+@media (max-width: 768px) {
+  body.dark.m-nav main.table table.icards tr { background: #24252b; border-color: #3d3d4a; }
+  body.dark.m-nav main.table table.icards tr.form-row { background: #24252b; border-color: #8ab4ff; }
+  body.dark.m-nav main.table table.icards td { color: #e6e6ee; }
+  body.dark.m-nav main.table table.icards td::before { color: #a8a8b3; }
+  body.dark.m-nav main.table table.icards tr.form-row input { background: #2c2d34; color: #ececf3; border-color: #5a5a68; color-scheme: dark; }
+}

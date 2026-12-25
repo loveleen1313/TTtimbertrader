@@ -1637,7 +1637,7 @@ if (selecteditem) {
     autocompleteInput.value = selecteditem.itemName;
 
     // Auto-fill rent price
-    rentInput.value = selecteditem.rentPrice;
+    rentInput.value = selecteditem.rentPrice ?? '';
 
     // Set quantity to 1 for category 1
     if (selecteditem.itemCategory == 1) {
@@ -2308,7 +2308,7 @@ if (selecteditem) {
 
           if (selecteditem) {
             autocompleteInput.value = selecteditem.itemName + (selecteditem.totalQuantity ? ` (${selecteditem.totalQuantity} in stock)` : '');
-            rentInput.value = selecteditem.sellingPrice;
+            rentInput.value = selecteditem.sellingPrice ?? '';
             if (selecteditem.itemCategory == 1) {
     // Assuming you want to set quantity to 1 if itemCategory is 1
     quantityInput.value = 1;

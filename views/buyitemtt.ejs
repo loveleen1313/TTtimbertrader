@@ -394,7 +394,7 @@ function handleAutocomplete(autocompleteInput, row) {
 
           if (selecteditem) {
             autocompleteInput.value = selecteditem.itemName + (selecteditem.totalQuantity ? ` (${selecteditem.totalQuantity} in stock)` : '');
-            rentInput.value = selecteditem.sellingPrice;
+            rentInput.value = selecteditem.sellingPrice ?? '';
             if (selecteditem.itemCategory == 1) {
               quantityInput.value = 1; // Set quantity to 1 if itemCategory is 1
             }
