@@ -62,7 +62,7 @@
     const p = document.createElement('p'); p.textContent = 'When the chat opens, press Ctrl + V, check the name, then Enter.';
     const s = document.createElement('small'), a = document.createElement('a');
     a.href = 'https://wa.me/91' + phone; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open only the chat';
-    s.append('Nothing opened? The WhatsApp helper is not installed on this computer. ', a);
+    s.append('Nothing opened after 15 seconds? ', a, '. A new computer first needs the WhatsApp helper.');
     t.append(x, b, p, s); document.body.append(t);
     setTimeout(() => t.remove(), 25000);
   }

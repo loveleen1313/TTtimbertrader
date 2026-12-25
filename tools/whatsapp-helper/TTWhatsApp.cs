@@ -48,11 +48,13 @@ static class TTWhatsApp
                 {
                     if (!dry) Clipboard.Clear();                     // so an older bill can never be pasted by mistake
                     string pdf = MakePdf(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, m.Groups[5].Value, m.Groups[6].Value);
-                    chat = HasApp() ? "whatsapp://send?phone=91" + m.Groups[4].Value : "https://web.whatsapp.com/send?phone=91" + m.Groups[4].Value;
+                    string web = "https://web.whatsapp.com/send?phone=91" + m.Groups[4].Value;
+                    chat = HasApp() ? "whatsapp://send?phone=91" + m.Groups[4].Value : web;
                     if (dry) { File.WriteAllText(Path.Combine(Home, "dry.txt"), pdf + "\r\n" + chat); return 0; }
                     CopyFile(pdf);
                     if (copyOnly) return 0;
-                    if (chat.StartsWith("whatsapp:")) Process.Start(chat); else Process.Start(Browser(), "\"" + chat + "\"");
+                    // the app may be there and still close by itself at once (it does on old Windows): then the chat in Chrome
+                    if (!chat.StartsWith("whatsapp:") || !AppOpens(chat)) Process.Start(Browser(), "\"" + web + "\"");
                 }
                 finally { one.ReleaseMutex(); }
             }
@@ -112,6 +114,22 @@ static class TTWhatsApp
     {
         uint n = 512; StringBuilder b = new StringBuilder(512);
         return AssocQueryString(0x1000, 4, "whatsapp", null, b, ref n) == 0 && b.ToString().IndexOf("WhatsApp", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    // Opens the WhatsApp app and looks whether it stays open
+    static bool AppOpens(string link)
+    {
+        try { using (Process.Start(link)) { } } catch (System.ComponentModel.Win32Exception) { return false; }
+        bool seen = false; DateTime start = DateTime.Now, last = start;
+        while (true)
+        {
+            Thread.Sleep(100);
+            bool now = false;
+            foreach (Process p in Process.GetProcesses()) using (p) if (p.ProcessName.StartsWith("WhatsApp", StringComparison.OrdinalIgnoreCase)) now = true;
+            if (now) { seen = true; last = DateTime.Now; }
+            if (now && (DateTime.Now - start).TotalSeconds > 5) return true;
+            if ((DateTime.Now - last).TotalSeconds > (seen ? 1.5 : 6)) return false;
+        }
     }
 
     static string Browser()
