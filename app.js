@@ -42,6 +42,7 @@ app.get("/version", async (req, res) => {
 app.use(flash());
 
 const sessionParser = expressSession({
+  name: process.env.TT_PRACTICE ? "practice.sid" : "connect.sid",   // practice copy on the same computer: its own login
   resave: false,
   saveUninitialized: false,
   store: new SessionStore(),   // in the database: a restart does not log anyone out
@@ -61,6 +62,8 @@ passport.deserializeUser(User.deserializeUser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
+
+if (process.env.TT_PRACTICE) require("./routes/practiceMode")(app);   // practice copy only (scripts/practice.js)
 
 app.use("/", indexRouter);
 
