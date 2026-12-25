@@ -187,7 +187,10 @@
                   <input type="search" placeholder="Search name, phone, receipt no…" aria-label="Search receipts">
                   <img src="images/search.png" alt="">
               </div>
-              <button type="button" class="rl-tool-btn" id="rlFilterBtn" aria-expanded="false" aria-controls="receiptSettlementFilters" title="Filter by settlement">
+              <button type="button" class="rl-tool-btn" id="rlCheckBtn" aria-pressed="false" title="Everything is back, but nobody checked the amount yet" hidden>
+                <i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i><span>To check</span><b id="rlCheckN"></b>
+              </button>
+              <button type="button" class="rl-tool-btn" id="rlFilterBtn" aria-expanded="false" aria-controls="receiptSettlementFilters" title="Filter by settlement" aria-label="Filter">
                 <i class="fa-solid fa-filter" aria-hidden="true"></i><span>Filter</span><b class="rl-filter-badge" id="rlFilterBadge" hidden></b>
               </button>
               <a href="/printall" class="rl-tool-btn" target="_blank" title="Print all">
@@ -267,6 +270,19 @@
         </label>
 
 
+        <!-- NOT CHECKED YET -->
+        <label class="receipt-filter-option filter-check">
+            <input
+                type="checkbox"
+                class="receipt-status-filter"
+                value="check"
+                checked
+            >
+            <span class="filter-checkmark"></span>
+            <span>Amount to Check</span>
+        </label>
+
+
         <!-- SETTLEMENT NOT SET -->
         <label class="receipt-filter-option filter-unassigned">
             <input
@@ -276,7 +292,7 @@
                 checked
             >
             <span class="filter-checkmark"></span>
-            <span>Settlement Not Set</span>
+            <span>Material still out</span>
         </label>
 
     </div>
@@ -314,7 +330,7 @@
 .receipt-settlement-filters {
     display: grid;
 
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
 
     align-items: center;
 
@@ -507,6 +523,8 @@
             <% const daysDifference = (Math.floor(timeDifference / (1000 * 60 * 60 * 24))+2); %>
             <% return daysDifference; %>
         <% } %>
+        <link rel="stylesheet" href="/stylesheets/order-info.css">
+        <script src="/javascripts/check-amount.js" defer></script>
         <section class="table__body">
             <table id="mainTable">
                 <thead>
@@ -538,10 +556,9 @@
     <% productsToShow.forEach(function(product) { %>
 
         <%
-            const settlementStatus =
-                ['pay', 'return', 'settled'].includes(product.materialSettlementType)
-                    ? product.materialSettlementType
-                    : 'unassigned';
+            // Worked out from the returns and the bill (routes/settle.js)
+            const bill = receiptRent.summarise(product), st = settle.settle(product, bill);
+            const settlementStatus = st.type || (st.state === 'check' || st.state === 'again' ? 'check' : 'unassigned');
         %>
 
         <tr
@@ -603,78 +620,7 @@
     <% } %>
 
     
-<% if (product.materialReceived) { %>
-
-    <br><br>
-
-    <div style="
-        background:#28a745;
-        color:#fff;
-        font-weight:bold;
-        text-align:center;
-        padding:4px 8px;
-        border-radius:6px;
-        display:inline-block;
-        white-space:nowrap;
-    ">
-        ✓ MATERIAL RECEIVED
-    </div>
-
-<% } %>
-
-
-<% if (product.materialSettlementType === 'pay') { %>
-
-    <br><br>
-
-    <div style="
-        background:#dc3545;
-        color:#fff;
-        font-weight:bold;
-        text-align:center;
-        padding:4px 8px;
-        border-radius:6px;
-        display:inline-block;
-        white-space:nowrap;
-    ">
-        CUSTOMER TO PAY: ₹<%= Number(product.materialSettlementAmount || 0).toLocaleString('en-IN') %>
-    </div>
-
-<% } else if (product.materialSettlementType === 'return') { %>
-
-    <br><br>
-
-    <div style="
-        background:#fd7e14;
-        color:#fff;
-        font-weight:bold;
-        text-align:center;
-        padding:4px 8px;
-        border-radius:6px;
-        display:inline-block;
-        white-space:nowrap;
-    ">
-        WE MUST RETURN: ₹<%= Number(product.materialSettlementAmount || 0).toLocaleString('en-IN') %>
-    </div>
-
-<% } else if (product.materialSettlementType === 'settled') { %>
-
-    <br><br>
-
-    <div style="
-        background:#28a745;
-        color:#fff;
-        font-weight:bold;
-        text-align:center;
-        padding:4px 8px;
-        border-radius:6px;
-        display:inline-block;
-        white-space:nowrap;
-    ">
-        ✓ FULLY SETTLED
-    </div>
-
-<% } %>
+<%- settle.label(product, st) %>
 
 
 </td>
@@ -698,7 +644,7 @@
       <span class="label">Address:</span> <%= product.receiptclientname.address %><br>
       <span class="label">Phone:</span> <%= product.receiptclientname.phone %><br>
 
-      <% if (product.receiptclientsitename) { %>
+      <% if (product.receiptclientsitename && ["clientNamesite", "addresssite", "phonesite"].some(k => String(product.receiptclientsitename[k] || "").trim())) { %>
         <span class="label">Name:</span> <%= product.receiptclientsitename.clientNamesite %><br>
         <span class="label">Address:</span> <%= product.receiptclientsitename.addresssite %><br>
         <span class="label">Phone:</span> <%= product.receiptclientsitename.phonesite %><br>
@@ -745,7 +691,7 @@
                                 <div>
                                   <% 
   // Rent so far, worked out exactly like the bill (print3)
-  const bill = receiptRent.summarise(product), finalAmount = Math.round(bill.due * 100) / 100;   // the whole bill: rent + additional charges
+  const finalAmount = Math.round(bill.due * 100) / 100;   // the whole bill: rent + additional charges
 %>
 
                                 
@@ -793,11 +739,11 @@
 
             <span style="color:green;">
               <strong>Returned:</strong> <%= inquantity %>
-            </span><br>
-
-            <span style="color:red;">
-              <strong>Balance:</strong> <%= balance %>
             </span>
+
+            <% if (balance) { %><br><span style="color:red;">
+              <strong>Balance:</strong> <%= balance %>
+            </span><% } %>
 
           <% } else { %>
 
@@ -828,44 +774,50 @@
                                   <div>
                                     <% product.scaffoldingitemreceipt.forEach(itemm => { %>
                                       <div>
-                                        <% if (itemm) { %>
+                                        <% if (itemm) { const line = st.lines.find(l => l.id === String(itemm._id)); %>
                                           <div class="item-row">
                                             <div>
                                               Scaffolding <%= itemm.lengthoutscaffolding %>'X<%= itemm.heightoutscaffolding %>'X<%= itemm.breadthscaffolding %>'
                                               <% if (itemm.cuplock10ftno) { %>
-                                                <div>Cuplock 10' : <%= itemm.cuplock10ftno %></div>
+                                                <div>Cuplock 10' : <%= itemm.cuplock10ftno %><%- settle.back(line, 'cuplock10ftno') %></div>
                                                 <% } %>    <% if (itemm.cuplock5ftno) { %>
-                                                  <div>Cuplock 5': <%= itemm.cuplock5ftno %></div>
+                                                  <div>Cuplock 5': <%= itemm.cuplock5ftno %><%- settle.back(line, 'cuplock5ftno') %></div>
                                                 <% } %>
                                                 <% if (itemm.cuplock8ftno) { %> 
-                                                  <div>Cuplock 8' : <%= itemm.cuplock8ftno %></div>
+                                                  <div>Cuplock 8' : <%= itemm.cuplock8ftno %><%- settle.back(line, 'cuplock8ftno') %></div>
                                                 <% } %>
                                                 <% if (itemm.ledger5ftno) { %>
-                                                  <div>Ledger 5' : <%= itemm.ledger5ftno %></div>
+                                                  <div>Ledger 5' : <%= itemm.ledger5ftno %><%- settle.back(line, 'ledger5ftno') %></div>
                                                 <% } %>
                                                 <% if (itemm.ledger3ftno) { %>
-                                                  <div>Ledger 3': <%= itemm.ledger3ftno %></div>
+                                                  <div>Ledger 3': <%= itemm.ledger3ftno %><%- settle.back(line, 'ledger3ftno') %></div>
                                                 <% } %>
                                                 <% if (itemm.ledger6ft5inchno) { %>
-                                                  <div>Ledger 6'6" :<%= itemm.ledger6ft5inchno %></div>
+                                                  <div>Ledger 6'6" :<%= itemm.ledger6ft5inchno %><%- settle.back(line, 'ledger6ft5inchno') %></div>
+                                                <% } %>
+                                                <% if (Number(itemm.ledger1_5ftno)) { %>
+                                                  <div>Ledger 1.5' : <%= itemm.ledger1_5ftno %><%- settle.back(line, 'ledger1_5ftno') %></div>
+                                                <% } %>
+                                                <% if (Number(itemm.basejackno)) { %>
+                                                  <div>Base jack : <%= itemm.basejackno %><%- settle.back(line, 'basejackno') %></div>
                                                 <% } %>
                                                 <% if (itemm.pinscaffoldingno) { %>
-                                                  <div>Pin : <%= itemm.pinscaffoldingno %></div>
+                                                  <div>Pin : <%= itemm.pinscaffoldingno %><%- settle.back(line, 'pinscaffoldingno') %></div>
                                                 <% } %>
                                                 <% if (itemm.woodernchaliscaffolding) { %>
-                                                  <div>Woodern Chali:<%= itemm.woodernchaliscaffolding %></div>
+                                                  <div>Woodern Chali:<%= itemm.woodernchaliscaffolding %><%- settle.back(line, 'woodernchaliscaffolding') %></div>
                                                 <% } %>
                                                 <% if (itemm.steelchalscaffolding) { %>
-                                                  <div>Steel chali:<%= itemm.steelchalscaffolding %></div>
+                                                  <div>Steel chali:<%= itemm.steelchalscaffolding %><%- settle.back(line, 'steelchalscaffolding') %></div>
                                                 <% } %>
                                                 <% if (itemm.wheelscaffolding) { %>
-                                                  <div>Wheel jack : <%= itemm.wheelscaffolding %></div>
+                                                  <div>Wheel jack : <%= itemm.wheelscaffolding %><%- settle.back(line, 'wheelscaffolding') %></div>
                                                 <% } %>
                                               
                                             </div>
 
 
-                                            <div><%= itemm.quantityscaffolding %> Set
+                                            <div><%- settle.sets(line) %>
                                             </div>
 
 <% if(itemm.numberofdayscaffolding==1) {%>
@@ -889,31 +841,31 @@
                                     <% }); %>
                               
                                     <% product.farmaitemreceipt.forEach(itemm => { %>
-                                      <% if (itemm) { %>
+                                      <% if (itemm) { const line = st.lines.find(l => l.id === String(itemm._id)); %>
                                         <div class="item-row">
                                           <div>Farma <%= itemm.length1farma %> X <%= itemm.length2farma %> (<%= itemm.heightfarma %>)</div>
-                                          <div><%= itemm.noofsetsfarma %> Set
+                                          <div><%- settle.sets(line) %>
                                           
                                             <%  if(itemm.plate9inchfarma) {   %>
-                                              <div> Plate9" : <%= itemm.plate9inchfarma %></div>
+                                              <div> Plate9" : <%= itemm.plate9inchfarma %><%- settle.back(line, 'plate9inchfarma') %></div>
                                             <% } %>
                                             <%  if(itemm.plate12inchfarma) {   %>
-                                              <div>Plate12" : <%= itemm.plate12inchfarma %></div>
+                                              <div>Plate12" : <%= itemm.plate12inchfarma %><%- settle.back(line, 'plate12inchfarma') %></div>
                                             <% } %>
                                             <%  if(itemm.plate15inchfarma) {   %>
-                                              <div>Plate15" : <%= itemm.plate15inchfarma %></div>
+                                              <div>Plate15" : <%= itemm.plate15inchfarma %><%- settle.back(line, 'plate15inchfarma') %></div>
                                             <% } %>
                                             <%  if(itemm.plate18inchfarma) {   %>
-                                              <div>Plate18" : <%= itemm.plate18inchfarma %></div>
+                                              <div>Plate18" : <%= itemm.plate18inchfarma %><%- settle.back(line, 'plate18inchfarma') %></div>
                                             <% } %>
                                             <%  if(itemm.plate21inchfarma) {   %>
-                                              <div>Plate21" : <%= itemm.plate21inchfarma %></div>
+                                              <div>Plate21" : <%= itemm.plate21inchfarma %><%- settle.back(line, 'plate21inchfarma') %></div>
                                             <% } %>
                                             <%  if(itemm.plate24inchfarma) {   %>
-                                              <div>Plate24" : <%= itemm.plate24inchfarma %></div>
+                                              <div>Plate24" : <%= itemm.plate24inchfarma %><%- settle.back(line, 'plate24inchfarma') %></div>
                                             <% } %>
                                             <%  if(itemm.plate27inchfarma) {   %>
-                                              <div>Plate27" : <%= itemm.plate27inchfarma %></div>
+                                              <div>Plate27" : <%= itemm.plate27inchfarma %><%- settle.back(line, 'plate27inchfarma') %></div>
                                             <% } %>
                                           </div>
                                           <div><%= itemm.rentpersetfarma %></div>
@@ -1233,7 +1185,7 @@ document.addEventListener('DOMContentLoaded', function () {
         table.querySelectorAll('thead th')
     );
 
-    if (!tbody || !allReceiptsFilter || statusFilters.length !== 4) {
+    if (!tbody || !allReceiptsFilter || !statusFilters.length) {
         console.error('Receipt filter HTML is missing or incomplete');
         return;
     }
@@ -2310,7 +2262,8 @@ function copyClientInfo(iconElement) {
     text-align: left;
     background: transparent;
   }
-  body.m-nav #mainTable tbody tr.receipt-row > td.security-amount { display: none !important; }
+  body.m-nav #mainTable tbody tr.receipt-row > td.security-amount,
+  body.m-nav #mainTable tbody tr.receipt-row > td.rent-amount { display: none !important; }
 
   /* Row 1: number + pin | challan & date | days */
   body.m-nav #mainTable tr.receipt-row > td:nth-child(1) {

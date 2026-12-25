@@ -194,6 +194,12 @@ const ttreceiptSchema = new mongoose.Schema({
         default: null
     },
 
+    // The balance of the bill when the amount was checked (+ we return, - customer pays), by whom and when.
+    // If the bill is different later, it has to be checked again (routes/settle.js)
+    materialSettlementBill: Number,
+    materialSettlementBy: String,
+    materialSettlementAt: Date,
+
     // Accountant's settlement remarks
     materialSettlementComment: {
         type: String,

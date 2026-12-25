@@ -7,7 +7,9 @@ router.use(require('./daybookLogger'));
 const access = require('./access');
 const receiptMoney = require('./receiptMoney');
 const receiptRent = require('./receiptRent');
-router.use((req, res, next) => { res.locals.receiptMoney = receiptMoney; res.locals.receiptRent = receiptRent; next(); });   // received and pending money, and rent, for slips, bills and lists
+const settle = require('./settle');
+const RETURN_PARTS = Object.fromEntries(Object.entries(require('./stockBack').KINDS).map(([k, x]) => [k, x.parts.map(p => p.back).join(' ')]));   // the parts written on a return
+router.use((req, res, next) => { res.locals.receiptMoney = receiptMoney; res.locals.receiptRent = receiptRent; res.locals.settle = settle; next(); });   // received and pending money, and rent, for slips, bills and lists
 router.use(access.locals);   // canMoneyChart / canHardware for the menu (lists in routes/access.js)
 // Labour: workers, attendance, salary, payments (all behind login)
 router.use(require('./labourRoutes'));
@@ -1301,7 +1303,7 @@ function populateReceiptList(query) {
     .populate({
       path: 'scaffoldingitemreceipt',
       options: lean,
-      populate: { path: 'returnscaffolding', model: 'scaffoldingin', select: 'Dateandtimescaffoldingreturn mtTick', options: lean }
+      populate: { path: 'returnscaffolding', model: 'scaffoldingin', select: 'Dateandtimescaffoldingreturn mtTick quantityscaffolding ' + RETURN_PARTS.scaffolding, options: lean }
     })
     .populate({
       path: 'generalitemreceipt',
@@ -1311,7 +1313,7 @@ function populateReceiptList(query) {
     .populate({
       path: 'farmaitemreceipt',
       options: lean,
-      populate: { path: 'onngoing', model: 'farmain', select: 'noofsetsfarma returndateAt mtTick', options: lean }
+      populate: { path: 'onngoing', model: 'farmain', select: 'noofsetsfarma returndateAt mtTick ' + RETURN_PARTS.farma, options: lean }
     })
     .populate({ path: 'moneyreceipt', select: 'inandout amount modeofpayment Dateandtimeinandout', options: lean })
     .populate({ path: 'additionalcharges', select: 'additionalchargesName additionalchargesCost', options: lean })
@@ -5354,117 +5356,40 @@ router.post('/api/money/:id/undo', isLoggedIn, async (req, res) => {
 
 
   
-router.post('/update-material-settlement/:id', async (req, res) => {
-
-    try {
-
-        const { id } = req.params;
-
-        let {
-            materialReceived,
-            materialSettlementAmount,
-            materialSettlementType,
-            materialSettlementComment
-        } = req.body;
-
-        // Validate receipt ID
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                error: 'Invalid receipt ID'
-            });
-        }
-
-        // Validate settlement type
-        if (!['pay', 'return', 'settled'].includes(materialSettlementType)) {
-            return res.status(400).json({
-                error: 'Invalid settlement type'
-            });
-        }
-
-        // Validate amount
-        let amount = Number(materialSettlementAmount);
-
-        if (!Number.isFinite(amount) || amount < 0) {
-            return res.status(400).json({
-                error: 'Invalid settlement amount'
-            });
-        }
-
-        // Fully settled means no outstanding balance
-        if (materialSettlementType === 'settled') {
-            amount = 0;
-        }
-
-        console.log('Updating material settlement:', {
-            id,
-            materialReceived,
-            amount,
-            materialSettlementType,
-            materialSettlementComment
-        });
-
-        const updatedReceipt = await ttreceipt.findByIdAndUpdate(
-            id,
-            {
-                $set: {
-
-                    materialReceived: materialReceived === true,
-
-                    materialSettlementAmount: amount,
-
-                    materialSettlementType: materialSettlementType,
-
-                    materialSettlementComment:
-                        String(materialSettlementComment || '').trim()
-
-                }
-            },
-            {
-                new: true,
-                runValidators: true
-            }
-        );
-
-        if (!updatedReceipt) {
-            return res.status(404).json({
-                error: 'Receipt not found'
-            });
-        }
-
-        console.log('Material settlement updated successfully:', {
-            id: updatedReceipt._id,
-            materialReceived: updatedReceipt.materialReceived,
-            amount: updatedReceipt.materialSettlementAmount,
-            type: updatedReceipt.materialSettlementType
-        });
-
-        return res.json({
-
-            success: true,
-
-            materialReceived: updatedReceipt.materialReceived,
-
-            materialSettlementAmount:
-                updatedReceipt.materialSettlementAmount,
-
-            materialSettlementType:
-                updatedReceipt.materialSettlementType,
-
-            materialSettlementComment:
-                updatedReceipt.materialSettlementComment
-
-        });
-
-    } catch (error) {
-
-        console.error('Material Settlement Update Error:', error);
-
-        return res.status(500).json({
-            error: 'Failed to update material settlement'
-        });
-
+// "Check amount" on a receipt: amount is OK / another amount / remove the check / parts are settled
+router.post('/update-material-settlement/:id', isLoggedIn, async (req, res) => {
+  const stop = (code, error) => { res.locals.skipDaybook = true; return res.status(code).json({ error }); };
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return stop(400, 'This receipt was not found.');
+    const load = async () => (await populateReceiptList(ttreceipt.find({ _id: req.params.id })))[0];
+    let r = await load();
+    if (!r) return stop(404, 'This receipt was not found.');
+    let st = settle.settle(r);
+    const b = req.body, set = {}, unset = {};
+    if (st.closed) return stop(409, 'This receipt is closed.');
+    if (typeof b.parts === 'boolean') set.materialReceived = b.parts;
+    if (b.what === 'remove') ['Type', 'Bill', 'By', 'At'].forEach(k => { unset['materialSettlement' + k] = 1; }), set.materialSettlementAmount = 0;
+    else {
+      if (!st.stopped) return stop(409, 'Some material is still out. Write the return first.');
+      if (Number(b.seen) !== st.left) return stop(409, 'The bill changed just now. Please open this page again.');
+      let type = st.left > 0 ? 'return' : st.left < 0 ? 'pay' : 'settled', amount = Math.abs(st.left);
+      if (b.what === 'other') {
+        type = b.type; amount = type === 'settled' ? 0 : Math.round(Number(b.amount) * 100) / 100;
+        if (!['pay', 'return', 'settled'].includes(type)) return stop(400, 'Choose who pays.');
+        if (type !== 'settled' && !(amount > 0 && amount < 1e8)) return stop(400, 'Write the amount.');
+      } else if (b.what !== 'ok') return stop(400, 'Please try again.');
+      Object.assign(set, { materialSettlementType: type, materialSettlementAmount: amount, materialSettlementBill: st.left,
+        materialSettlementBy: String(req.user.fullname || req.user.username).trim().split(/\s+/)[0], materialSettlementAt: new Date(),
+        materialSettlementComment: b.what === 'other' ? String(b.note || '').replace(/\s+/g, ' ').trim().slice(0, 300) : '' });
     }
-
+    await ttreceipt.updateOne({ _id: r._id }, Object.assign({ $set: set }, Object.keys(unset).length ? { $unset: unset } : {}), { runValidators: true });
+    r = await load(); st = settle.settle(r);
+    res.locals.daybookCtx = r.receiptChallannumber + (b.what === 'remove' ? ' → check removed' : ' → ' + st.words + (st.special ? ' (special amount' + (set.materialSettlementComment ? ': ' + set.materialSettlementComment : '') + ')' : ''));
+    res.json({ ok: true, state: st.state, type: st.type, html: settle.label(r, st, !!b.wide) });
+  } catch (e) {
+    console.error('check amount', e);
+    stop(500, 'It was not saved. Please try again.');
+  }
 });
 
 

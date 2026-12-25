@@ -96,7 +96,7 @@ const A = {
   'POST /saveflag/:id': { text: 'Receipt flag saved', ctx: async req => (await receiptById(req.params.id)) + (req.body.flagactual ? ': "' + req.body.flagactual + '"' : '') },
   'POST /toggleFlag/:id': { text: 'Receipt flag changed', ctx: req => receiptById(req.params.id) },
   'POST /toggleMaterialReceived/:id': { text: 'Material received changed', ctx: req => receiptById(req.params.id) },
-  'POST /update-material-settlement/:id': { text: 'Material settlement updated', ctx: async req => (await receiptById(req.params.id)) + (req.body.materialSettlementType ? ' → ' + req.body.materialSettlementType : '') + (req.body.materialSettlementAmount ? ' ' + inr(req.body.materialSettlementAmount) : '') },
+  'POST /update-material-settlement/:id': { text: 'Receipt amount checked', ctx: req => receiptById(req.params.id) },
   'POST /transport/:id/toggle': { text: 'Transport status changed', ctx: async req => (await receiptById(req.params.id)) + ' → ' + (req.body.transportColor === 'red' ? 'pending' : req.body.transportColor === 'green' ? 'done' : 'off') },
   'POST /api/update-transportinfo/:id': { text: 'Transport chosen', ctx: async req => (await receiptById(req.params.id)) + ' → ' + (req.body.transportinfo || '') },
   'POST /saveetransport/:id': { text: 'Transport details saved', ctx: req => receiptById(req.params.id) },
