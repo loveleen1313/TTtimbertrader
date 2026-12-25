@@ -61,7 +61,7 @@
 
   <div class="receipt" data-look="<%= slip.all ? 'g2' : 'g1' %>">
     <section class="part">
-      <div class="us"><img src="/images/TT-remove.png" alt="TT"><div><b>T.T. TIMBER &amp; SCAFFOLDING TRADERS</b><span>Office : J-324 Adarsh Colony opp. Hanuman mandir, N.I.T Faridabad</span></div><p class="as-is">9971238816<br>9315792003<br>01294018209</p></div>
+      <div class="us"><img src="/images/TT-remove.png" alt="TT"><div><b>T.T. TIMBER &amp; SCAFFOLDING TRADERS</b><span>Office : J-324 Adarsh Colony opp. Hanuman mandir, N.I.T Faridabad</span></div><p class="as-is">9971238816<br>9315792003<br>9289938816</p></div>
       <div class="top"><h1 class="as-is">GODOWN · गोदाम</h1><b class="as-is"><%= slip.no %></b><span class="as-is"><%= date(slip.day) %><% if (slip.godown) { %><br><%= slip.godown %><% } %></span></div>
       <p class="who as-is"><b><%= slip.name %></b><%= slip.site ? ' / ' + slip.site : '' %></p>
       <div class="items">
@@ -75,7 +75,7 @@
     </section>
     <div class="cut"></div>
     <section class="part go">
-      <div class="us"><img src="/images/TT-remove.png" alt="TT"><div><b>T.T. TIMBER &amp; SCAFFOLDING TRADERS</b><span>Office : J-324 Adarsh Colony opp. Hanuman mandir, N.I.T Faridabad</span></div><p class="as-is">9971238816<br>9315792003<br>01294018209</p></div>
+      <div class="us"><img src="/images/TT-remove.png" alt="TT"><div><b>T.T. TIMBER &amp; SCAFFOLDING TRADERS</b><span>Office : J-324 Adarsh Colony opp. Hanuman mandir, N.I.T Faridabad</span></div><p class="as-is">9971238816<br>9315792003<br>9289938816</p></div>
       <div class="top"><h1 class="as-is">TRANSPORT · गाड़ी</h1><b class="as-is"><%= slip.no %></b><span class="as-is"><%= date(slip.day) %></span></div>
       <p class="place as-is"><span><%= slip.name %><%= slip.site ? ' / ' + slip.site : '' %></span><% slip.phones.forEach((p, i) => { %><%= i ? ' / ' : ' ' %><span class="nb"><%= p %></span><% }) %></p>
       <p class="place as-is"><small>Address · पता : </small><%= slip.address || '________________________________' %></p>
