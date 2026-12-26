@@ -23,6 +23,9 @@ const daybookSchema = new mongoose.Schema({
 // 90 days after its Dateandtimedaybook (checked about once a minute by the database).
 daybookSchema.index({ Dateandtimedaybook: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
 
+// The main things also show on everybody else's screen
+daybookSchema.post('save', d => { require('./liveNotes').tell(d).catch(e => console.error('Live note:', e.message)); });
+
 const Daybook = mongoose.model('Daybook', daybookSchema);
 
 module.exports = Daybook;

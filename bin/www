@@ -37,7 +37,8 @@ io.use((socket, next) => {
   const p = socket.request.session && socket.request.session.passport;
   next(p && p.user ? undefined : new Error('Please log in'));
 });
-app.set('io', io); 
+app.set('io', io);
+require('../routes/liveNotes').start(io);   // what others just did, on every screen
 /**
  * Listen on provided port, on all network interfaces.
  */

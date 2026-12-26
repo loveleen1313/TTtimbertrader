@@ -214,8 +214,6 @@ router.post('/joint/:id/close', wrap(async (req, res) => {
 
   const nos = rows.map(x => x.no).join(', ');
   res.locals.daybookCtx = S(group.name) + ' · ' + nos + ' · ' + payLines.words(pay.lines);
-  const io = req.app.get('io');
-  if (io) io.emit('receiptCleared', { receiptId: nos, clientName: group.name, amount: Math.abs(pay.net), time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) });
   res.redirect('/joint/' + id + '/close');
 }));
 

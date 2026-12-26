@@ -245,6 +245,7 @@ if (!isNaN(finalAmount) && !isNaN(datetime.getTime())) {
   sale.moneyreceipt = [moneyIn._id];
   await sale.save();
 }
+    res.locals.daybookCtx = [name, phone, '₹' + finalAmount.toLocaleString('en-IN') + ' ' + (req.body.modeofpayment || 'cash'), items.map(i => i.itemName + ' ' + i.quantity).join(', ')].filter(Boolean).join(' · ');
     console.log('✅ Sale saved successfully:', sale);
     res.redirect(`/printsale/${sale.id}`);
 
@@ -3272,18 +3273,6 @@ router.post('/transport/:id/toggle', async (req, res) => {
       return res.status(404).json({ error: 'Receipt not found' });
     }
 
-    // ✅ Fetch client name
-    const client = await Client.findById(updatedReceipt.receiptclientname).select('clientName');
-
-    // ✅ Emit with client name & challan number
-    const io = req.app.get('io');
-    io.emit('transportUpdated', {
-      receiptId: updatedReceipt.receiptChallannumber ,
-      clientName: client?.clientName || 'Unknown',
-      status: transport,
-      time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-    });
-
     res.json({ success: true, updatedReceipt });
   } catch (error) {
     console.error('Transport toggle error:', error);
@@ -3462,17 +3451,6 @@ router.post('/api/flag/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Receipt not found' });
     }
-
-    const client = await Client.findById(updated.receiptclientname).select('clientName');
-
-    // Emit full info
-    const io = req.app.get('io');
-    io.emit('flagMade', {
-      challanNo: updated.receiptChallannumber,
-      status: updated.flag,
-      clientName: client?.clientName || 'Unknown',
-      time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-    });
 
     res.json({ message: 'Flag updated', flag: updated.flag });
   } catch (err) {
@@ -5733,16 +5711,6 @@ router.get('/generaloutall', async (req, res) => {
       ];
       const moneyin = await moneyinandout.insertMany(entries);   // both or none are checked before saving
       await ttreceipt.updateOne({ _id: receiptId }, { $push: { moneyreceipt: { $each: moneyin.map(m => m._id) } } });
-
-      const io = req.app.get('io');
-      if (io) {
-        io.emit('receiptCleared', {
-          receiptId: productEdit.receiptChallannumber,
-          clientName,
-          amount: pay ? Math.abs(pay.net) : req.body.Finalamount,
-          time: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-        });
-      }
 
       // "Return all" box on the bill: bring back what is still out on each general item
       if (req.body.addinitem) {

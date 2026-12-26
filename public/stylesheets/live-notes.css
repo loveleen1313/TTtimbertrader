@@ -1,0 +1,15 @@
+/* What others just did: bottom right corner (javascripts/live-notes.js) */
+.ln-box { position: fixed; right: 20px; bottom: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; width: min(340px, calc(100vw - 24px)); pointer-events: none; }
+.ln { position: relative; box-sizing: border-box; padding: 11px 44px 12px 14px; border: 1px solid #d9d7e6; border-radius: 10px; background: #fff; color: #1c1b29; font: 14px/1.4 Arial, sans-serif; text-align: left; box-shadow: 0 8px 24px rgba(10, 6, 40, .28); pointer-events: auto; animation: ln-in .25s ease-out; }
+.ln p { margin: 0; }
+.ln-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.ln-h b { padding: 1px 8px; border-radius: 6px; background: #475069; color: #fff; font-size: 13px; font-weight: 700; }
+.ln-h span { font-size: 13px; color: #55536b; }
+.ln .ln-t { margin-top: 5px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.ln-good .ln-h b { background: #1a7a37; } .ln-money .ln-h b { background: #1d4ed8; } .ln-warn .ln-h b { background: #b4530a; } .ln-bad .ln-h b { background: #b42334; }
+.ln-x { position: absolute; top: 0; right: 0; width: 42px; height: 42px; padding: 0; border: 0; background: none; color: #55536b; font-size: 22px; line-height: 1; cursor: pointer; }
+.ln-x:focus-visible { outline: 3px solid #1d4ed8; outline-offset: -4px; border-radius: 10px; }
+@keyframes ln-in { from { opacity: 0; transform: translateY(14px); } }
+@media (max-width: 768px) { .ln-box { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .ln { animation: none; } }
+@media print { .ln-box { display: none; } }
