@@ -73,7 +73,7 @@
       .replace(/Rs\s*([\d.,]+) per day/, '₹$1 रोज')
       .replace(/\bRs\s*(?=[\d-])/g, '₹')
       .replace(/ back to customer$/, ' ग्राहक को वापस').replace(/\(not received yet\)$/, '(अभी नहीं मिला)').replace(/No's/g, 'नग')
-      .replace(/\bWheel jack\b/i, 'व्हील जैक').replace(/\bM\/C\b/gi, 'मशीन').replace(/\bCut Off\b/i, 'कट ऑफ').replace(/\bNut bolt\b/i, 'नट-बोल्ट')
+      .replace(/\bWheel jack\b/i, 'व्हील जैक').replace(/\bBase jack\b/i, 'बेस जैक').replace(/\bM\/C\b/gi, 'मशीन').replace(/\bCut Off\b/i, 'कट ऑफ').replace(/\bNut bolt\b/i, 'नट-बोल्ट')
       .replace(/\bwith ([A-Za-z][A-Za-z ]*[A-Za-z]|[A-Za-z])/i, '$1 सहित'));   // "Compressor With Gun"
   }
 

@@ -384,6 +384,12 @@ input[type="submit"]:hover {
       <% if(item.ledger6ft5inchno) { %>
         Ledger 6'5" : <%= item.ledger6ft5inchno %>
       <% } %>
+      <% if(Number(item.ledger1_5ftno)) { %>
+        Ledger 1.5ft : <%= item.ledger1_5ftno %>
+      <% } %>
+      <% if(Number(item.basejackno)) { %>
+        Base Jack : <%= item.basejackno %>
+      <% } %>
       <% if(item.pinscaffoldingno) { %>
         JointPin  : <%= item.pinscaffoldingno %>
       <% } %>
@@ -538,6 +544,14 @@ input[type="submit"]:hover {
            <input type="number" name="ledger6.5ftscaffolding[]">
          </div>
          
+       <div id="Wrapper">
+           <label class="stock-label" for="Ledger1.5ftscaffolding">Ledger 1.5ft:</label>
+           <input type="number" name="ledger1.5ftscaffolding[]">
+         </div>
+       <div id="Wrapper">
+           <label class="stock-label" for="Basejackscaffolding">Base Jack:</label>
+           <input type="number" name="Basejackscaffolding[]">
+         </div>
        <div id="Wrapper">
            <label class="stock-label" for="Wheel">Wheel:</label>
            <input type="number" name="wheelscaffolding[]">
@@ -706,6 +720,12 @@ input[type="submit"]:hover {
             </div><div id="Wrapper">
             <label for="ledger6.5ftscaffolding">ledger 6.5ft:</label>
             <input type="number" name="ledger6.5ftscaffolding[]" >
+            </div><div id="Wrapper">
+            <label for="ledger1.5ftscaffolding">Ledger 1.5ft:</label>
+            <input type="number" name="ledger1.5ftscaffolding[]" >
+            </div><div id="Wrapper">
+            <label for="Basejackscaffolding">Base Jack:</label>
+            <input type="number" name="Basejackscaffolding[]" >
             </div><div id="Wrapper">
             <label for="wheelscaffolding">Wheel:</label>
             <input type="number" name="wheelscaffolding[]">

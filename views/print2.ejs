@@ -257,6 +257,12 @@
                             <% if (itemm.ledger6ft5inchno) { %>
                               <div>Ledger 6'6" :<%= itemm.ledger6ft5inchno %> No's</div>
                             <% } %>
+                            <% if (Number(itemm.ledger1_5ftno)) { %>
+                              <div>Ledger 1.5' : <%= itemm.ledger1_5ftno %> No's</div>
+                            <% } %>
+                            <% if (Number(itemm.basejackno)) { %>
+                              <div>Base jack : <%= itemm.basejackno %> No's</div>
+                            <% } %>
                             <% if (itemm.pinscaffoldingno) { %>
                               <div>Pin : <%= itemm.pinscaffoldingno %> No's</div>
                             <% } %>
