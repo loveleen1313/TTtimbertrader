@@ -7,9 +7,9 @@
     ['Adarsh Colony', 'Adrsh Colony', 'Adrash Colony', 'Aadarsh Colony', 'Aadrash Colony', 'Aadrsh Colony', 'Adresh Colony', 'Adarash Colony', 'Aadasrh Colony'],
     ['Gandhi Colony'], ['Ankhir', 'Ankhir Village', 'Vill Ankhir', 'Ankhirn'],
     ['Fatehpur Chandila', 'Fathehpur Chandila', 'Fatehpur', 'Fathehpur'],
-    ['Mewla Maharajpur', 'Mewla Mahrajpur', 'Newla Mahrajpur', 'Newla Maharajpur', 'Mewla Maharaj', 'Mewla'],
+    ['Mewla Maharajpur', 'Mewla Mahrajpur', 'Newla Mahrajpur', 'Newla Maharajpur', 'Mewla Maharaj', 'Mewla Maharaj Pur', 'Mewla'],
     ['Patel Chowk'], ['Sector 46'], ['Badkhal', 'Badhkal', 'Badkhal Village'], ['Sector 48'], ['Sainik Colony', 'Sanik Colony'],
-    ['Indra Enclave', 'Indra Inclave', 'Indira Enclave'], ['Sector 49'], ['NIT 5', '5 No', 'NIT No 5'], ['Sector 45'], ['Sharma Chowk'],
+    ['Indra Enclave', 'Indra Inclave', 'Indira Enclave', 'Indra Enclve'], ['Sector 49'], ['NIT 5', '5 No', 'NIT No 5'], ['Sector 45'], ['Sharma Chowk'],
     ['Jawahar Colony'], ['Dabua Colony', 'Dabua'], ['Kanha Dairy'], ['Badkhal Pali Road', 'Badhkal Pali Road'], ['Friends Colony', 'Friend Colony'],
     ['Indra Gandhi Colony', 'Indira Gandhi Colony'], ['Rahul Colony'], ['Sanjay Colony'], ['Housing Board Colony', 'HB Colony', 'Housing Board'],
     ['Radhe Radhe Chowk', 'Radhe Chowk', 'Radha Chowk'], ['Jamai Colony'], ['New Colony'], ['Saran Chowk'], ['Raja Chowk'], ['Kodhi Colony', 'Kodi Colony', 'Khodi Colony'],
@@ -43,15 +43,31 @@
     let rest = tidy(text).replace(/[\s,-]*\b(FBD|FB D|FARIDABAD|FARIDABD)\b\.?/gi, ' '), found = '';
     const ways = LIST.flatMap(a => [a.name, ...a.other].map(w => ({ w, name: a.name }))).filter(x => key(x.w).length > 2 && !/^\d No$/.test(x.w)).sort((a, b) => key(b.w).length - key(a.w).length);
     for (const x of ways) {
-      const re = new RegExp('(^|[^A-Z0-9])(?:VILL(?:AGE)?[\\s.-]*)?' + x.w.split(' ').join('[\\s.,/-]*').replace(/(\d)([A-D])\b/, '$1[\\s-]*$2') + '(?![A-Z0-9])', 'i');
+      const re = new RegExp((/^\d/.test(x.w) ? '(^|[^A-Z0-9])' : '(^|[^A-Z])') + '(?:VILL(?:AGE)?[\\s.-]*)?' + x.w.split(' ').join('[\\s.,/-]*').replace(/(\d)([A-D])\b/, '$1[\\s-]*$2') + '(?![A-Z0-9])', 'i');
       if (re.test(rest)) { rest = rest.replace(re, '$1 '); found = x.name; break; }
+    }
+    // Our short forms: 3F-54 is in NIT 3, 5E/19 in NIT 5, and FCA numbers are in SGM Nagar
+    if (!found) {
+      const nit = /(?:^|[^A-Z0-9])([1-5])(?!ND|RD|ST|TH|FT|NO)[A-Z]{1,2}[\s/-]*\d/i.exec(rest);
+      if (/(^|[^A-Z])FCA(?![A-Z])/i.test(rest)) found = 'SGM Nagar';
+      else if (nit) { found = 'NIT ' + nit[1]; rest = rest.replace(/[\s,/-]*\bNIT\b/i, ''); }
     }
     let near = '';
     const m = /(^|[\s,/-])((?:\S+ (?:WALI|VALI) GALI|\d+ ?(?:FT|FEE?T) R(?:OA)?D|NEAR|NR|OPP|OPPOSITE|BEHIND|BACK ?SIDE|GALI|GALLI|STREET)\b.*)$/i.exec(rest);
     if (m) { near = m[2]; rest = rest.slice(0, m.index); }
+    // "22FT ROAD HNO-1433": the house number goes to its own box
+    const no = /[\s,]*\bH\.? ?NO\b[\s.:-]*[A-Z0-9/-]*\d[A-Z0-9/-]*/i.exec(near);
+    if (no && !tidy(rest)) { rest = no[0]; near = near.replace(no[0], ' '); }
     // a place without any number is not a house number
     if (!near && rest && !/\d/.test(rest)) { near = rest; rest = ''; }
     return { house: tidy(rest), near: tidy(near), area: found };
+  }
+
+  // The same place written with more detail (not another site): same house number, or no house number and the
+  // same nearby place, in the same area or with the area now filled in
+  function samePlace(was, now) {
+    const e = k => key(was[k]) === key(now[k]);
+    return (!key(was.area) || e('area')) && (key(was.house) ? e('house') : !!key(was.near) && !key(now.house) && e('near'));
   }
 
   // Slightly wrong spelling: letters to change, against the start of the name
@@ -75,5 +91,5 @@
       return { name: a.name, s, i };
     }).filter(x => x.s < 9).sort((a, b) => a.s - b.s || a.i - b.i).slice(0, max).map(x => x.name);
   }
-  return { LIST, key, tidy, area, line, split, suggest };
+  return { LIST, key, tidy, area, line, split, samePlace, suggest };
 });

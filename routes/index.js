@@ -6258,7 +6258,7 @@ router.post('/receipt1234', isLoggedIn, async (req, res) => {
       clientName: req.body.Name,
       phone: req.body.Phone,
       address: req.body.Address,
-    });
+    }) || await require('./address').complete(req.body, addr);
 
     if (existingClient)
     {
@@ -6266,7 +6266,7 @@ router.post('/receipt1234', isLoggedIn, async (req, res) => {
       const changes = {};
       if (proffession && proffession !== existingClient.Proffession) changes.Proffession = proffession;
       if (clientComment && clientComment !== existingClient.comment) changes.comment = clientComment;
-      if (addr && !(existingClient.addr && existingClient.addr.area)) changes.addr = addr;
+      if (addr) changes.addr = addr;
       if (Object.keys(changes).length) await Client.updateOne({ _id: clientId }, { $set: changes });
     }
     else {

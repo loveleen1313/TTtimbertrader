@@ -1,10 +1,12 @@
 /* The 3 address boxes on the new receipt page (public/javascripts/address-boxes.js) */
 #addrWrap { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 0 24px; align-content: start; }
 #addrWrap > div { position: relative; min-width: 0; }
+#addrWrap > [hidden] { display: none; }
 #addrWrap .adr-one { display: none; grid-column: 1 / -1; }
-#addrWrap.one .adr-one { display: block; } #addrWrap.one .adr-box { display: none; }
-#addrWrap .adr-head { display: flex; align-items: center; justify-content: space-between; height: 20px; margin-bottom: 8px; }
-#addrWrap .adr-head label { margin: 0 !important; }
+#addrWrap.one .adr-one { display: block; } #addrWrap.one .adr-box, #addrWrap.one #addrWas { display: none; }
+#addrWrap .adr-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 20px; margin-bottom: 6px; }
+#addrWrap .adr-head label { margin: 0 !important; white-space: nowrap; } #addrWrap .adr-head button { flex: none; white-space: nowrap; }
+#addrWas { grid-column: 1 / -1; margin: 6px 0 0; color: #5d5a72; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 #addrDrop { position: absolute; z-index: 60; left: 0; right: 0; top: 100%; margin-top: 4px; padding: 4px; border: 1px solid #d9d5ee; border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgba(24, 22, 43, .18); }
 #addrDrop[hidden], #addrNote[hidden] { display: none; }
 #addrDrop div { padding: 9px 10px; border-radius: 8px; color: #18162b; font-size: 14.5px; line-height: 1.2; cursor: pointer; }
