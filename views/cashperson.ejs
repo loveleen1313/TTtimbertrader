@@ -17,12 +17,13 @@
       <div>
         <p class="lab-eyebrow"><a href="/cash">← Cash with people</a></p>
         <h1 class="lab-title"><%= name %></h1>
-        <p class="lab-sub"><%= h.last ? 'Since the count on ' + when(h.last.createdAt) + ' (' + inr(h.base) + ')' : 'Not counted yet, so this starts from ₹0' %></p>
+        <p class="lab-sub"><%= days.past ? 'The whole day, from morning to closing' : h.today ? 'Since the ' + (h.today.handed != null ? 'closing' : 'count') + ' on ' + when(h.today.createdAt) + ' (' + inr(h.base) + ')' : 'The day started from ₹0' %></p>
+        <nav class="op-days" aria-label="Day"><% if (days.prev) { %><a class="lab-btn small ghost" href="/cash/person/<%= person._id %>?day=<%= days.prev %>" aria-label="Day before">←</a><% } %><label class="op-pick"><span><%= days.past ? days.label : 'Today, ' + days.label %></span><input type="date" value="<%= days.day %>" min="<%= days.min %>" max="<%= days.max %>" aria-label="Choose a day" onchange="if (this.value) location.href = '/cash/person/<%= person._id %>?day=' + this.value"></label><% if (days.next) { %><a class="lab-btn small ghost" href="/cash/person/<%= person._id %>?day=<%= days.next %>" aria-label="Next day">→</a><a class="lab-btn small" href="/cash/person/<%= person._id %>">Today</a><% } %></nav>
       </div>
-      <div class="op-hold big <%= h.expected < 0 ? 'neg' : '' %>"><small>Should have now</small><b class="lab-num"><%= inr(h.expected) %></b></div>
+      <div class="op-hold big <%= h.expected < 0 ? 'neg' : '' %>"><small><%= days.past ? 'Left at the end' : 'Should have now' %></small><b class="lab-num"><%= inr(h.expected) %></b></div>
     </header>
 
-    <section class="lab-card">
+    <% if (!days.past) { %><section class="lab-card">
       <div class="lab-card-head"><h2><i class="fa-solid fa-calculator" aria-hidden="true"></i>Count now</h2></div>
       <form class="lab-card-body op-form" method="post" action="/cash/count">
         <input type="hidden" name="person" value="<%= person._id %>">
@@ -33,26 +34,26 @@
         <label>Note <span class="op-muted">(optional)</span><input name="note" maxlength="200" placeholder="e.g. end of day"></label>
         <div class="op-wide op-row"><button class="lab-btn" type="submit">Save count</button></div>
       </form>
-    </section>
+    </section><% } %>
 
     <section class="lab-card">
-      <div class="lab-card-head"><h2><i class="fa-solid fa-list" aria-hidden="true"></i>Cash movements since the last count</h2></div>
+      <div class="lab-card-head"><h2><i class="fa-solid fa-list" aria-hidden="true"></i>Cash movements <%= h.today && !days.past ? 'since the last ' + (h.today.handed != null ? 'closing' : 'count') : 'of the day' %></h2></div>
       <div class="lab-card-body op-tablewrap">
         <% if (!lines.length) { %>
-          <p class="op-muted">No cash taken, paid or handed over since then.</p>
+          <p class="op-muted">No cash taken, paid or handed over.</p>
         <% } else { %>
-          <table class="op-table">
+          <table class="op-table op-lines">
             <thead><tr><th>When</th><th>What</th><th class="r">In / out</th><th class="r">Should have</th></tr></thead>
             <tbody>
               <% lines.forEach(l => { %>
                 <tr class="<%= l.move ? 'is-move' : '' %>">
                   <td class="nw"><%= when(l.at) %></td>
                   <td><%= l.what %></td>
-                  <td class="r lab-num <%= l.amount >= 0 ? 'op-in' : 'op-out' %>"><%= (l.amount >= 0 ? '+' : '') + inr(l.amount) %></td>
+                  <td class="r lab-num <%= l.amount >= 0 ? 'op-in' : 'op-out' %>"><%= l.set != null ? '' : (l.amount >= 0 ? '+' : '') + inr(l.amount) %></td>
                   <td class="r lab-num"><%= inr(l.balance) %></td>
                 </tr>
               <% }) %>
-              <tr class="is-start"><td class="nw"><%= h.last ? when(h.last.createdAt) : '' %></td><td><%= h.last ? 'Counted' : 'Start' %></td><td></td><td class="r lab-num"><%= inr(h.base) %></td></tr>
+              <tr class="is-start"><td class="nw"><%= when(days.past ? h.morning : h.since) %></td><td><%= h.today && !days.past ? (h.today.handed != null ? 'Day closed' : 'Counted') : 'Start of the day' %></td><td></td><td class="r lab-num"><%= inr(days.past ? 0 : h.base) %></td></tr>
             </tbody>
           </table>
         <% } %>

@@ -1,7 +1,8 @@
 // ======================================================================
 //  Cash with people: how much cash each person at the counter should be holding.
 //
-//  For each person:  starting point  (their last hand count, or 0)
+//  Every morning at 4 each person starts from 0. For each person, that day:
+//                    starting point  (their last hand count of the day, or 0)
 //                  + cash they took in      (money entries they made, mode "cash", in)
 //                  − cash they paid out     (money entries they made, mode "cash", out)
 //                  + cash handed to them    (CashMove to them)
@@ -31,23 +32,63 @@ const nameOf = u => (u ? (String(u.fullname || '').trim() || u.username || 'Some
 const isCash = m => String(m.modeofpayment || '').trim().toLowerCase() === 'cash';
 const when = d => (d ? moment(d).tz(TZ).format('D MMM, h:mm a') : '');
 
-// Everything that makes up one person's cash since their last count (up to a moment, when closing the day)
+// Every morning at 4 the cash of each person starts from 0 again (nothing is saved for this: only entries of the day are
+// added up). What was left on a day nobody closed is not lost: it is shown as "not closed" for a week.
+const DAY = 24 * 3600 * 1000, MORNING = 4;
+const morningOf = d => { const m = moment(d).tz(TZ), at = m.clone().startOf('day').add(MORNING, 'hours'); return (m.isBefore(at) ? at.subtract(1, 'day') : at).toDate(); };
+const FIRST_DAY = moment.tz('2026-12-23 04:00', TZ).toDate();   // cash with people was started again on this day
+
+// Everything that makes up one person's cash since the morning, or since their last count of the day (up to a moment)
 async function holdingFor(personId, until) {
-  const counts = await CashCount.find({ person: personId }).lean();
+  const at = until ? new Date(until) : new Date(), morning = morningOf(at);
+  const weekAgo = new Date(Math.max(+morning - 7 * DAY, +FIRST_DAY)), from = new Date(Math.min(+weekAgo, +morning));
+  const range = Object.assign({ $gte: from }, until ? { $lte: at } : {});
+  const counts = (await CashCount.find({ person: personId }).lean()).filter(c => !until || new Date(c.createdAt) <= at);
   counts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  const last = counts[0] || null;
-  const since = last ? new Date(last.createdAt) : null;
-  const after = Object.assign(since ? { $gt: since } : { $exists: true }, until ? { $lte: until } : {});
-
-  const entries = (await moneyinandout.find({ by: personId, enteredAt: after }).populate('receipt', 'receiptChallannumber').lean()).filter(isCash);
-  const moves = await CashMove.find({ $or: [{ from: personId }, { to: personId }], createdAt: after }).lean();
-
-  let cashIn = 0, cashOut = 0, received = 0, given = 0;
-  entries.forEach(m => { const a = Number(m.amount) || 0; if (m.inandout === 1) cashIn += a; else if (m.inandout === 0) cashOut += a; });
-  moves.forEach(m => { const a = Number(m.amount) || 0; if (S(m.to) === S(personId)) received += a; if (S(m.from) === S(personId)) given += a; });
-  const base = last ? Number(last.counted) || 0 : 0;
+  const allEntries = (await moneyinandout.find({ by: personId, enteredAt: range }).populate('receipt', 'receiptChallannumber').lean()).filter(isCash);
+  const allMoves = await CashMove.find({ $or: [{ from: personId }, { to: personId }], createdAt: range }).lean();
   const round = n => Math.round(n * 100) / 100;
-  return { last, counts, since, base, entries, moves, cashIn: round(cashIn), cashOut: round(cashOut), received: round(received), given: round(given), expected: round(base + cashIn - cashOut + received - given) };
+
+  // One day: from its morning, or from the last count made on it
+  const dayOf = (start, end) => {
+    const last = counts.find(c => new Date(c.createdAt) >= start && new Date(c.createdAt) < end) || null;
+    const inDay = d => { const x = new Date(d); return x < end && (last ? x > new Date(last.createdAt) : x >= start); };
+    const entries = allEntries.filter(m => inDay(m.enteredAt)), moves = allMoves.filter(m => inDay(m.createdAt));
+    let cashIn = 0, cashOut = 0, received = 0, given = 0;
+    entries.forEach(m => { const a = Number(m.amount) || 0; if (m.inandout === 1) cashIn += a; else if (m.inandout === 0) cashOut += a; });
+    moves.forEach(m => { const a = Number(m.amount) || 0; if (S(m.to) === S(personId)) received += a; if (S(m.from) === S(personId)) given += a; });
+    const base = last ? Number(last.counted) || 0 : 0;
+    return { today: last, base, entries, moves, cashIn: round(cashIn), cashOut: round(cashOut), received: round(received), given: round(given), expected: round(base + cashIn - cashOut + received - given) };
+  };
+  const open = [];   // earlier days with cash left, newest first
+  for (let d = +morning - DAY; d >= +weekAgo; d -= DAY) { const left = dayOf(new Date(d), new Date(d + DAY)).expected; if (left !== 0) open.push({ day: moment(d).tz(TZ).format('YYYY-MM-DD'), label: moment(d).tz(TZ).format('D MMM'), left }); }
+  const now = dayOf(morning, new Date(+morning + DAY));
+  // The whole day, also what happened before a count or the closing
+  const end = +morning + DAY, today = d => { const x = +new Date(d); return x >= +morning && x < end; };
+  const whole = { entries: allEntries.filter(m => today(m.enteredAt)), moves: allMoves.filter(m => today(m.createdAt)), counts: counts.filter(c => today(c.createdAt)) };
+  return { ...now, whole, last: counts[0] || null, counts, since: now.today ? new Date(now.today.createdAt) : morning, morning, open };
+}
+
+// ?day=2026-12-25 on the cash pages: an earlier day, else today
+function dayAsked(value) {
+  const today = moment(morningOf(new Date())).tz(TZ).startOf('day'), first = moment(FIRST_DAY).tz(TZ).startOf('day');
+  const asked = moment.tz(S(value), 'YYYY-MM-DD', true, TZ), past = asked.isValid() && asked.isBefore(today) && !asked.isBefore(first);
+  const shown = past ? asked : today, step = n => shown.clone().add(n, 'day');
+  return {
+    label: shown.format('ddd D MMM'), past, day: shown.format('YYYY-MM-DD'), max: today.format('YYYY-MM-DD'), min: first.format('YYYY-MM-DD'),
+    prev: step(-1).isBefore(first) ? '' : step(-1).format('YYYY-MM-DD'), next: past ? step(1).format('YYYY-MM-DD') : '',
+    until: past ? new Date(+shown.clone().add(MORNING, 'hours') + DAY - 1) : undefined,
+  };
+}
+// One person's whole day in one line: opening cash, taken, paid, received, handed over, and how it ended
+function daySummary(personId, h) {
+  const sum = (l, f) => Math.round(l.filter(f).reduce((s, m) => s + (Number(m.amount) || 0), 0) * 100) / 100, me = S(personId), w = h.whole;
+  const closing = w.counts.find(c => c.handed != null) || null;
+  return {
+    open: sum(w.moves, m => m.kind === 'open' && S(m.to) === me), taken: sum(w.entries, m => m.inandout === 1), paid: sum(w.entries, m => m.inandout === 0),
+    received: sum(w.moves, m => m.kind !== 'open' && S(m.to) === me), given: sum(w.moves, m => S(m.from) === me),
+    closing, left: h.expected, any: !!(w.entries.length || w.moves.length || w.counts.length),
+  };
 }
 
 // People shown on the page: those ticked as handling cash, plus anyone with cash activity
@@ -102,7 +143,7 @@ const inOne = async work => { const s = await mongoose.startSession(); try { awa
 // ---------- Main page ----------
 router.get('/cash', isLoggedIn, async (req, res) => {
   try {
-    const me = S(req.user._id);
+    const me = S(req.user._id), days = dayAsked(req.query.day);
     const owner = isOwner(req.user), all = await cashPeople();
     if (owner && !all.some(p => S(p._id) === me)) all.push(await userModel.findById(me).select('username fullname cashHolder').lean());
     const people = all.filter(p => owner || !isOwner(p));
@@ -111,7 +152,8 @@ router.get('/cash', isLoggedIn, async (req, res) => {
       const h = await holdingFor(p._id);
       const lastOpen = await CashMove.findOne({ to: p._id, kind: 'open' }).sort({ createdAt: -1 }).lean();
       const opened = h.moves.filter(m => m.kind === 'open' && S(m.to) === S(p._id)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0] || null;   // not closed yet
-      cards.push({ id: S(p._id), name: nameOf(p), ticked: !!p.cashHolder, h, opened, lastOpen: lastOpen ? { amount: lastOpen.amount, from: lastOpen.from ? S(lastOpen.from) : placeOf(lastOpen).toLowerCase() } : null });
+      const old = days.past ? await holdingFor(p._id, days.until) : h;
+      cards.push({ day: daySummary(p._id, old), id: S(p._id), name: nameOf(p), ticked: !!p.cashHolder, h, opened, lastOpen: lastOpen ? { amount: lastOpen.amount, from: lastOpen.from ? S(lastOpen.from) : placeOf(lastOpen).toLowerCase() } : null });
     }
     cards.sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name)));
 
@@ -137,7 +179,7 @@ router.get('/cash', isLoggedIn, async (req, res) => {
 
     res.render('cash', {
       pageKey: new mongoose.Types.ObjectId(),
-      cards, recent, allUsers, me, owner, nameOf, when,
+      cards, days, recent, allUsers, me, owner, nameOf, when,
       total: cards.reduce((s, c) => s + c.h.expected, 0),
       holders: allUsers.filter(u => u.cashHolder || S(u._id) === me || owners.has(S(u._id)) || cards.some(c => c.id === S(u._id))),
       countable: allUsers.filter(u => open(u._id) && (u.cashHolder || S(u._id) === me || cards.some(c => c.id === S(u._id)))),
@@ -157,19 +199,21 @@ router.get('/cash/person/:id', isLoggedIn, async (req, res) => {
     const person = await userModel.findById(req.params.id).select('username fullname').lean();
     if (!person) return res.redirect('/cash');
     if (isOwner(person) && !isOwner(req.user)) return refuse(res, 'private');
-    const h = await holdingFor(person._id);
+    const days = dayAsked(req.query.day), h = await holdingFor(person._id, days.until);
     const allUsers = await userModel.find({}).select('username fullname').lean();
     const names = new Map(allUsers.map(u => [S(u._id), nameOf(u)]));
     const id = S(person._id);
+    const part = days.past ? h.whole : h;   // an earlier day is shown from morning to closing
     const lines = [
-      ...h.entries.map(m => ({ at: m.enteredAt, what: [m.receipt && m.receipt.receiptChallannumber, m.transactionType, m.comment].filter(Boolean).join(' · ') || 'Money entry', amount: (m.inandout === 1 ? 1 : -1) * (Number(m.amount) || 0) })),
-      ...h.moves.map(m => (S(m.to) === id
+      ...(days.past ? h.whole.counts.map(c => ({ at: c.createdAt, what: c.handed != null ? 'Day closed' : 'Counted', set: Number(c.counted) || 0, move: true, amount: 0 })) : []),
+      ...part.entries.map(m => ({ at: m.enteredAt, what: [m.receipt && m.receipt.receiptChallannumber, m.transactionType, m.comment].filter(Boolean).join(' · ') || 'Money entry', amount: (m.inandout === 1 ? 1 : -1) * (Number(m.amount) || 0) })),
+      ...part.moves.map(m => (S(m.to) === id
         ? { at: m.createdAt, what: (m.kind === 'open' ? 'Opening cash from ' : 'Received from ') + (m.from ? names.get(S(m.from)) || 'someone' : placeOf(m).toLowerCase()) + (m.note ? ' · ' + m.note : ''), amount: Number(m.amount) || 0, move: true }
         : { at: m.createdAt, what: 'Handed to ' + (m.to ? names.get(S(m.to)) || 'someone' : placeOf(m).toLowerCase()) + (m.note ? ' · ' + m.note : ''), amount: -(Number(m.amount) || 0), move: true })),
-    ].sort((a, b) => new Date(a.at) - new Date(b.at));
-    let run = h.base;
-    lines.forEach(l => { run = Math.round((run + l.amount) * 100) / 100; l.balance = run; });
-    res.render('cashperson', { person, name: nameOf(person), h, lines: lines.reverse(), counts: h.counts.slice(0, 20), names, when });
+    ].sort((a, b) => new Date(a.at) - new Date(b.at) || (a.set == null ? 0 : 1) - (b.set == null ? 0 : 1));   // a closing comes after its hand-over
+    let run = days.past ? 0 : h.base;
+    lines.forEach(l => { run = l.set == null ? Math.round((run + l.amount) * 100) / 100 : l.set; l.balance = run; });
+    res.render('cashperson', { person, name: nameOf(person), h, days, lines: lines.reverse(), counts: h.counts.slice(0, 20), names, when });
   } catch (e) {
     console.error('cash person', e);
     res.status(500).send('Could not open this page');

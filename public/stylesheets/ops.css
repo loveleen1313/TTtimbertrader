@@ -128,3 +128,24 @@
   .op .op-hold.big { text-align: left; }
   .op .op-grid .sticky { min-width: 130px; }
 }
+
+/* Cash with people: days not closed, and going from day to day */
+.op-open a { color: inherit; font-weight: 700; text-decoration: underline; }
+.op-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 14px; }
+.op-pick { position: relative; display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 10px; background: #fff; color: #18162b; font-weight: 700; cursor: pointer; }
+.op-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.op-pick input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.op-pick:focus-within { outline: 2px solid #695cfe; outline-offset: 2px; }
+@media (max-width: 700px) {
+  .op-daytable, .op-daytable tbody { display: block; min-width: 0 !important; } .op-daytable thead { display: none; }
+  .op-daytable tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid #e6e3f1; }
+  .op-daytable td { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0 !important; border: 0 !important; text-align: left !important; }
+  .op-daytable td::before { content: attr(data-th); color: #5d5a72; font-size: 13px; }
+  .op-daytable td:first-child, .op-daytable td:last-child { grid-column: 1 / -1; } .op-daytable td:first-child::before { content: none; }
+}
+.op .op-lines td.r, .op .op-daytable td.r { white-space: nowrap; }
+@media (max-width: 700px) {
+  .op .op-people { grid-template-columns: minmax(0, 1fr); } .op .op-person { min-width: 0; }
+  .op .op-lines th, .op .op-lines td { padding-left: 5px; padding-right: 5px; font-size: 12.5px; }
+  .op .op-lines .nw, .op .op-lines thead th { white-space: normal; }
+}
