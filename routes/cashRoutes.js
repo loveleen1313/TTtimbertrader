@@ -192,6 +192,33 @@ router.get('/cash', isLoggedIn, async (req, res) => {
   }
 });
 
+// ---------- Cash in the top bar (public/javascripts/top-cash.js) ----------
+// Asked by every page, so the figures are kept for a minute, and thrown away as soon as anything is saved.
+let kept = null, turn = 0;
+const changed = (req, res, next) => { if (!['GET', 'HEAD'].includes(req.method)) { kept = null; turn++; res.on('finish', () => { kept = null; turn++; }); } next(); };
+async function cashToday() {
+  if (kept && Date.now() - kept.at < 60000 && +kept.morning === +morningOf(new Date())) return kept.cards;
+  const mine = turn, people = await cashPeople();
+  const cards = await Promise.all(people.map(async p => ({ p, h: await holdingFor(p._id) })));
+  if (mine === turn) kept = { at: Date.now(), morning: morningOf(new Date()), cards };
+  return cards;
+}
+router.get('/cash/today.json', async (req, res) => {
+  if (!req.isAuthenticated()) return res.status(401).json(null);
+  try {
+    const me = S(req.user._id), owner = isOwner(req.user);
+    const state = h => (h.today ? (h.today.handed != null ? 'Day closed ' : 'Counted ') + moment(h.today.createdAt).tz(TZ).format('h:mm a') : h.whole.moves.some(m => m.kind === 'open') ? 'Opening cash written' : 'No opening cash today');
+    const people = (await cashToday()).filter(c => owner || !isOwner(c.p))
+      .map(c => ({ id: S(c.p._id), name: nameOf(c.p), me: S(c.p._id) === me, amount: c.h.expected, state: state(c.h) }))
+      .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
+    const mine = people.find(p => p.me) || (owner ? { amount: 0 } : null);
+    res.set('Cache-Control', 'no-store').json({ mine: mine && { amount: mine.amount }, people: mine ? people : [], total: owner ? Math.round(people.reduce((s, p) => s + p.amount, 0) * 100) / 100 : null });
+  } catch (e) {
+    console.error('cash today', e.message);
+    res.status(500).json(null);
+  }
+});
+
 // ---------- One person's detail ----------
 router.get('/cash/person/:id', isLoggedIn, async (req, res) => {
   try {
@@ -342,4 +369,5 @@ router.post('/cash/people', isLoggedIn, safe(async (req, res) => {
 
 module.exports = router;
 module.exports.holdingFor = holdingFor;
+module.exports.changed = changed;         // must stand before every router that saves something
 module.exports.cashPeople = cashPeople;   // also used by the cash flow page

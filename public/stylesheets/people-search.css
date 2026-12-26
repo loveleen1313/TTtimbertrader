@@ -102,3 +102,5 @@ body.dark .tts-r.hit { background: #3b3420; } body.dark .tts-n em, body.dark .tt
 @media print { .tts, .tts-open, .tts-panel { display: none !important; } }
 /* small tablet: icons only, so the search box keeps its room */
 @media (min-width: 769px) and (max-width: 900px) { body.m-nav .tt-enq-btn .tt-tasks-label { display: none; } }
+/* narrow laptop window: the same, so the cash figure fits */
+@media (min-width: 1025px) and (max-width: 1300px) { .tt-cash-btn:not([hidden]) ~ .tt-enq-btn .tt-tasks-label { display: none; } }

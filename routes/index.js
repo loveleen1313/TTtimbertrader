@@ -11,6 +11,7 @@ const settle = require('./settle');
 const RETURN_PARTS = Object.fromEntries(Object.entries(require('./stockBack').KINDS).map(([k, x]) => [k, x.parts.map(p => p.back).join(' ')]));   // the parts written on a return
 router.use((req, res, next) => { res.locals.receiptMoney = receiptMoney; res.locals.receiptRent = receiptRent; res.locals.settle = settle; next(); });   // received and pending money, and rent, for slips, bills and lists
 router.use(access.locals);   // canMoneyChart / canHardware for the menu (lists in routes/access.js)
+router.use(require('./cashRoutes').changed);   // cash figure of the top bar: counted again after every save
 // Labour: workers, attendance, salary, payments (all behind login)
 router.use(require('./labourRoutes'));
 router.use(require('./cashRoutes'));    // /cash: cash with each person at the counter

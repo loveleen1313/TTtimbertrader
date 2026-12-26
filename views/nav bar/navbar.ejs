@@ -355,6 +355,11 @@
     }
     .tt-tasks-btn:hover, .tt-tasks-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .24); }
     .tt-tasks-btn:focus-visible { outline: 3px solid rgba(255, 255, 255, .6); outline-offset: 2px; }
+    .tt-tasks-btn[hidden] { display: none; }
+    .tt-cash-btn b { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .tt-cash-btn.neg { background: #b42318 !important; border-color: #f0a29b; }
+    .tt-tp-list a.tt-cash-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; line-height: 1.3; }
+    .tt-cash-row small { display: block; font-size: 11.5px; font-weight: 400; color: #6b6880; } .tt-cash-row b { white-space: nowrap; font-variant-numeric: tabular-nums; } .tt-cash-row b.neg { color: #c0262d; }
     .tt-tasks-count, .nav-badge {
       min-width: 20px; height: 20px; padding: 0 6px;
       display: inline-grid; place-items: center;
@@ -731,7 +736,18 @@
         </div>
         <!-- Pending tasks: count + quick list (filled in by the script below) -->
         <div class="tt-tasks" id="ttTasks">
-          <a href="/contractors" class="tt-tasks-btn tt-enq-btn" title="Contractors: numbers, rates and who is good" aria-label="Contractors">
+          <!-- Cash in hand today (top-cash.js); hidden for a login that does not handle cash -->
+          <button type="button" class="tt-tasks-btn tt-cash-btn" id="ttCashBtn" aria-haspopup="true" aria-expanded="false" aria-controls="ttCashPanel" hidden>
+            <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+            <span class="tt-tasks-label">Cash</span>
+            <b></b>
+          </button>
+          <div class="tt-tasks-panel" id="ttCashPanel" role="dialog" aria-label="Cash in hand today" hidden>
+            <div class="tt-tp-head"><b>Cash in hand today</b><span id="ttCashSub"></span></div>
+            <ul class="tt-tp-list" id="ttCashList"></ul>
+            <div class="tt-tp-foot"><a href="/cash">Open cash page</a></div>
+          </div>
+          <a href="/contractors" class="tt-tasks-btn tt-enq-btn tt-con-btn" title="Contractors: numbers, rates and who is good" aria-label="Contractors">
             <i class="fa-solid fa-helmet-safety" aria-hidden="true"></i>
             <span class="tt-tasks-label">Contractors</span>
           </a>
@@ -763,6 +779,7 @@
 </section>
 <div class="m-nav-backdrop" id="mNavBackdrop" hidden></div>
 <script src="/javascripts/people-search.js" defer></script>
+<script src="/javascripts/top-cash.js" defer></script>
 <link rel="stylesheet" href="/stylesheets/live-notes.css">
 <script src="/socket.io/socket.io.js" defer></script>
 <script src="/javascripts/live-notes.js" defer></script>

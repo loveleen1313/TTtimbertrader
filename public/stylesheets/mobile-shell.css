@@ -260,6 +260,9 @@
    ================================================================ */
 @media (max-width: 768px) {
   body.m-nav .tt-tasks-label { display: none; }
+  /* the cash figure needs the room: Contractors is in the menu */
+  body.m-nav .tt-cash-btn:not([hidden]) ~ .tt-con-btn { display: none; }
+  body.m-nav .tt-cash-btn { padding: 0 10px; font-size: 13px; } body.m-nav .tt-cash-btn i { display: none; }
   body.m-nav .tt-tasks-panel { left: 10px; right: 10px; width: auto; }
 
   body.m-nav main.table table { font-size: 13px; }
