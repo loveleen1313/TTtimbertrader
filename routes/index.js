@@ -27,6 +27,7 @@ router.use(require('./callRoutes'));        // /calls: whom to call today and wh
 router.use(require('./shopPrintRoutes'));   // /shopprint: bills from a phone come out of the shop's printer
 router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)
 router.use(require('./itemSearch'));        // /itemsearch: items in the same search box
+router.use(require('./address').router);      // /address-areas: areas typed on new receipts
 router.use(require('./godownSlip'));        // /print/:id?slip=1: godown and transport slip without prices (must stay above /print/:id)
 router.use(require('./peopleSearch'));      // /people: the search box in the top bar
 router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
@@ -5922,6 +5923,9 @@ router.post('/saveclient/:id', async (req, res) => {
   const productId = req.params.id;
 
   try {
+      // address changed here in one line: the 3 parts kept with it are no longer right
+      const before = await Client.findById(productId).select('address addr').lean();
+      if (before && before.addr && before.address !== updateData.address) updateData.$unset = { addr: 1 };
       const updatedProduct = await Client.findByIdAndUpdate(
           productId,
           updateData,
@@ -6249,6 +6253,7 @@ router.post('/receipt1234', isLoggedIn, async (req, res) => {
     const clientComment = String(req.body.comment || '').trim().slice(0, 200);
     // Same name + phone + address = same client (profession is not part of the match,
     // so choosing one for an old client updates it instead of making a duplicate)
+    const addr = require('./address').read(req.body);
     const existingClient = await Client.findOne({
       clientName: req.body.Name,
       phone: req.body.Phone,
@@ -6261,6 +6266,7 @@ router.post('/receipt1234', isLoggedIn, async (req, res) => {
       const changes = {};
       if (proffession && proffession !== existingClient.Proffession) changes.Proffession = proffession;
       if (clientComment && clientComment !== existingClient.comment) changes.comment = clientComment;
+      if (addr && !(existingClient.addr && existingClient.addr.area)) changes.addr = addr;
       if (Object.keys(changes).length) await Client.updateOne({ _id: clientId }, { $set: changes });
     }
     else {
@@ -6290,6 +6296,7 @@ router.post('/receipt1234', isLoggedIn, async (req, res) => {
         clientName: capitalizeFirstLetter(req.body.Name),
         phone: req.body.Phone,
         address: capitalizeFirstLetter(req.body.Address),
+        addr: addr || undefined,
         Proffession: proffession || undefined,
         comment: clientComment || undefined,
       });

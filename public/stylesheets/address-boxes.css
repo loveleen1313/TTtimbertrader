@@ -1,0 +1,15 @@
+/* The 3 address boxes on the new receipt page (public/javascripts/address-boxes.js) */
+#addrWrap { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 0 24px; align-content: start; }
+#addrWrap > div { position: relative; min-width: 0; }
+#addrWrap .adr-one { display: none; grid-column: 1 / -1; }
+#addrWrap.one .adr-one { display: block; } #addrWrap.one .adr-box { display: none; }
+#addrWrap .adr-head { display: flex; align-items: center; justify-content: space-between; height: 20px; margin-bottom: 8px; }
+#addrWrap .adr-head label { margin: 0 !important; }
+#addrDrop { position: absolute; z-index: 60; left: 0; right: 0; top: 100%; margin-top: 4px; padding: 4px; border: 1px solid #d9d5ee; border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgba(24, 22, 43, .18); }
+#addrDrop[hidden], #addrNote[hidden] { display: none; }
+#addrDrop div { padding: 9px 10px; border-radius: 8px; color: #18162b; font-size: 14.5px; line-height: 1.2; cursor: pointer; }
+#addrDrop div:hover, #addrDrop .on { background: #eceaff; }
+#addrNote { grid-column: 1 / -1; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: #fff4d6; color: #7a4d00; font-size: 14px; line-height: 1.4; }
+@media (min-width: 1200px) { .cl-row > div { width: 16.666% !important; } .cl-row > #addrWrap { width: 50% !important; } .cl-row > #clientCommentBox { width: 100% !important; } }
+@media (min-width: 768px) and (max-width: 1199px) { .cl-row > div { width: 33.333% !important; } .cl-row > #addrWrap, .cl-row > #clientCommentBox { width: 100% !important; order: 2; } .cl-row > #addrWrap { margin-top: 12px; } }
+@media (max-width: 767px) { #addrWrap { grid-template-columns: 1fr 1fr; gap: 12px; } #addrWrap .adr-near { grid-column: 1 / -1; } }

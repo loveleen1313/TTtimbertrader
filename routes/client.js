@@ -15,6 +15,12 @@ const clientSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  // The same address in parts, when it was written in the 3 boxes (routes/address.js)
+  addr: {
+    house: String,
+    near: String,
+    area: String,
+  },
   Proffession: {
     type: String,
   },

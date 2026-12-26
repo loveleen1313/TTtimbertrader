@@ -207,7 +207,8 @@
       </div>
 
             <div class="rc-sec"><i class="fa-regular fa-user"></i> Client</div>
-            <div class="flex flex-wrap p-6 rounded-md">
+            <link rel="stylesheet" href="/stylesheets/address-boxes.css">
+            <div class="flex flex-wrap p-6 rounded-md cl-row">
               <div class="w-full md:w-1/4 px-3 mb-6 md:mb-0 relative">
                 <label class="block text-gray-700 text-sm font-bold mb-2" for="inputusername">Name</label>
                 <div>
@@ -217,10 +218,16 @@
                 </div>
               </div>
             
-              <div class="w-full md:w-1/4 px-3">
-                <label class="block text-gray-700 text-sm font-bold mb-2" for="inputAddress">Address</label>
-                <input id="inputAddress" name="Address" placeholder="Address" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text">
-
+              <div class="w-full px-3" id="addrWrap">
+                <!-- Old address in one line; the 3 boxes write into this field (address-boxes.js) -->
+                <div class="adr-one">
+                  <div class="adr-head"><label class="block text-gray-700 text-sm font-bold mb-2" for="inputAddress">Address</label><button type="button" class="cc-toggle" id="addrSplit">Use 3 boxes</button></div>
+                  <input id="inputAddress" name="Address" placeholder="Address" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text">
+                </div>
+                <div class="adr-box"><label class="block text-gray-700 text-sm font-bold mb-2" for="addrHouse">House / plot no</label><input id="addrHouse" name="addrHouse" maxlength="120" autocomplete="off" placeholder="FCA 695, C Block" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text"></div>
+                <div class="adr-box"><label class="block text-gray-700 text-sm font-bold mb-2" for="addrArea">Area</label><input id="addrArea" name="addrArea" maxlength="60" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="addrDrop" placeholder="Type and pick" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text"><div id="addrDrop" role="listbox" hidden></div></div>
+                <div class="adr-box adr-near"><label class="block text-gray-700 text-sm font-bold mb-2" for="addrNear">Gali / nearby</label><input id="addrNear" name="addrNear" maxlength="120" autocomplete="off" placeholder="Gali 4, near Hanuman Mandir" class="form-input w-full py-2 px-3 border border-gray-800 rounded-md focus:outline-none focus:border-blue-500" type="text"></div>
+                <p id="addrNote" role="status" hidden></p>
               </div>
             
               <div class="w-full md:w-1/4 px-3">
@@ -1471,7 +1478,7 @@ function deletefarmaRow() {
 
 
 
-<script src="/javascripts/low-advance.js"></script>
+<script src="/javascripts/areas.js"></script><script src="/javascripts/address-boxes.js"></script><script src="/javascripts/low-advance.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
 
 
@@ -1836,7 +1843,7 @@ function deletefarmaRow() {
 
               selectedUserId = selectedClient._id;
               selectedPhone = String(selectedClient.phone || "").trim();
-              document.dispatchEvent(new CustomEvent("client-picked", { detail: { id: selectedUserId } }));   // low-advance.js
+              document.dispatchEvent(new CustomEvent("client-picked", { detail: { id: selectedUserId, client: selectedClient } }));   // low-advance.js
               const currentSelectionVersion = ++selectionVersion;
 
               dropdown.innerHTML = "";
