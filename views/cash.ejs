@@ -52,7 +52,7 @@
                 <td class="r lab-num op-out" data-th="Paid"><%= inr(d.paid) %></td>
                 <td class="r lab-num op-in" data-th="Received"><%= inr(d.received) %></td>
                 <td class="r lab-num op-out" data-th="Handed over"><%= inr(d.given) %></td>
-                <td data-th="End of the day"><span><% if (d.closing) { %>Closed · <%- diffText(d.closing) %><% if (d.left) { %> · <span class="op-bad"><%= inr(d.left) %> after closing</span><% } %><% } else if (d.left) { %><span class="op-bad">Not closed · <%= inr(d.left) %><%= d.left < 0 ? '' : ' left' %></span><% } else { %>₹0 left<% } %></span></td>
+                <td data-th="End of the day"><span><% if (d.closing) { %>Closed · <%- diffText(d.closing) %><% if (d.late) { %> <small>with <%= inr(d.late) %> typed the next morning</small><% } %><% if (d.left) { %> · <span class="op-bad"><%= inr(d.left) %> after closing</span><% } %><% } else if (d.left) { %><span class="op-bad">Not closed · <%= inr(d.left) %><%= d.left < 0 ? '' : ' left' %></span><% } else { %>₹0 left<% } %></span></td>
               </tr><% }) %>
             </tbody>
           </table><% } %>
@@ -207,7 +207,7 @@
           </dl>
           <% if (h.expected < 0) { %><p class="op-neg-note">Less than zero: more cash went out than came in. A cash entry or hand-over to this person is probably missing — or count the cash to start fresh.</p><% } %>
           <% if (h.open.length) { %><p class="op-neg-note op-open"><b>Day not closed:</b> <% h.open.forEach((d, i) => { %><%= i ? ', ' : '' %><a href="/cash/person/<%= c.id %>?day=<%= d.day %>"><%= d.label %></a> <%= d.left < 0 ? 'less than zero, ' + inr(d.left) : inr(d.left) + ' left' %><% }) %></p><% } %>
-          <% if (h.last) { %><p class="op-last"><% if (h.last.handed != null) { %>Last closing: gave back <%= inr(h.last.handed) %> · <%- diffText(h.last) %><% } else { %>Last count: <%= inr(h.last.counted) %> · <%- diffText(h.last) %><% } %></p><% } %>
+          <% if (h.last) { %><p class="op-last"><% if (h.last.handed != null) { %>Last closing: gave back <%= inr(h.last.handed) %> · <%- diffText({ counted: h.last.counted, expected: h.last.expected + h.lastLate }) %><% } else { %>Last count: <%= inr(h.last.counted) %> · <%- diffText({ counted: h.last.counted, expected: h.last.expected + h.lastLate }) %><% } %></p><% } %>
           <footer>
             <% const mine = c.id === me, canOpen = !mine || owner;   // staff get theirs from an owner, they do not write it themselves
                if (canOpen || c.opened) { %>

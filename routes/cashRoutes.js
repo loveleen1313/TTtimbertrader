@@ -38,6 +38,18 @@ const DAY = 24 * 3600 * 1000, MORNING = 4;
 const morningOf = d => { const m = moment(d).tz(TZ), at = m.clone().startOf('day').add(MORNING, 'hours'); return (m.isBefore(at) ? at.subtract(1, 'day') : at).toDate(); };
 const FIRST_DAY = moment.tz('2026-12-23 04:00', TZ).toDate();   // cash with people was started again on this day
 
+// When an entry counts. Evening payments are often typed the next morning with yesterday's date: they belong to
+// yesterday's cash (late). Any other date (older, or a receipt of tomorrow) counts when it was typed.
+function place(m) {
+  const typed = new Date(m.enteredAt), day = +morningOf(typed);
+  if (m.Dateandtimeinandout) {
+    const own = moment.tz(moment.utc(m.Dateandtimeinandout).format('YYYY-MM-DDTHH:mm:ss'), TZ).toDate();   // form dates are India clock time saved as UTC
+    if (+morningOf(own) === day - DAY) return { ...m, at: own, late: true };
+  }
+  return { ...m, at: typed, late: false };
+}
+const signed = m => (m.inandout === 1 ? 1 : m.inandout === 0 ? -1 : 0) * (Number(m.amount) || 0);
+
 // Everything that makes up one person's cash since the morning, or since their last count of the day (up to a moment)
 async function holdingFor(personId, until) {
   const at = until ? new Date(until) : new Date(), morning = morningOf(at);
@@ -45,7 +57,8 @@ async function holdingFor(personId, until) {
   const range = Object.assign({ $gte: from }, until ? { $lte: at } : {});
   const counts = (await CashCount.find({ person: personId }).lean()).filter(c => !until || new Date(c.createdAt) <= at);
   counts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  const allEntries = (await moneyinandout.find({ by: personId, enteredAt: range }).populate('receipt', 'receiptChallannumber').lean()).filter(isCash);
+  const typed = Object.assign({ $gte: from }, until ? { $lte: new Date(+morning + 2 * DAY) } : {});   // also what was typed the next morning
+  const allEntries = (await moneyinandout.find({ by: personId, enteredAt: typed }).populate('receipt', 'receiptChallannumber').lean()).filter(isCash).map(place).filter(m => m.late || !until || m.at <= at);   // now: also an entry a few minutes ahead (another computer's clock)
   const allMoves = await CashMove.find({ $or: [{ from: personId }, { to: personId }], createdAt: range }).lean();
   const round = n => Math.round(n * 100) / 100;
 
@@ -53,20 +66,25 @@ async function holdingFor(personId, until) {
   const dayOf = (start, end) => {
     const last = counts.find(c => new Date(c.createdAt) >= start && new Date(c.createdAt) < end) || null;
     const inDay = d => { const x = new Date(d); return x < end && (last ? x > new Date(last.createdAt) : x >= start); };
-    const entries = allEntries.filter(m => inDay(m.enteredAt)), moves = allMoves.filter(m => inDay(m.createdAt));
+    const lateOnes = allEntries.filter(m => m.late && m.at >= start && m.at < end);
+    // Cash counted by hand that day was right already: a late entry then only explains the difference
+    const late = last ? round(lateOnes.reduce((s, m) => s + signed(m), 0)) : 0;
+    const entries = allEntries.filter(m => (m.late ? !last && lateOnes.includes(m) : inDay(m.at))), moves = allMoves.filter(m => inDay(m.createdAt));
     let cashIn = 0, cashOut = 0, received = 0, given = 0;
     entries.forEach(m => { const a = Number(m.amount) || 0; if (m.inandout === 1) cashIn += a; else if (m.inandout === 0) cashOut += a; });
     moves.forEach(m => { const a = Number(m.amount) || 0; if (S(m.to) === S(personId)) received += a; if (S(m.from) === S(personId)) given += a; });
     const base = last ? Number(last.counted) || 0 : 0;
-    return { today: last, base, entries, moves, cashIn: round(cashIn), cashOut: round(cashOut), received: round(received), given: round(given), expected: round(base + cashIn - cashOut + received - given) };
+    return { today: last, late, base, entries, moves, cashIn: round(cashIn), cashOut: round(cashOut), received: round(received), given: round(given), expected: round(base + cashIn - cashOut + received - given) };
   };
   const open = [];   // earlier days with cash left, newest first
   for (let d = +morning - DAY; d >= +weekAgo; d -= DAY) { const left = dayOf(new Date(d), new Date(d + DAY)).expected; if (left !== 0) open.push({ day: moment(d).tz(TZ).format('YYYY-MM-DD'), label: moment(d).tz(TZ).format('D MMM'), left }); }
   const now = dayOf(morning, new Date(+morning + DAY));
   // The whole day, also what happened before a count or the closing
   const end = +morning + DAY, today = d => { const x = +new Date(d); return x >= +morning && x < end; };
-  const whole = { entries: allEntries.filter(m => today(m.enteredAt)), moves: allMoves.filter(m => today(m.createdAt)), counts: counts.filter(c => today(c.createdAt)) };
-  return { ...now, whole, last: counts[0] || null, counts, since: now.today ? new Date(now.today.createdAt) : morning, morning, open };
+  const whole = { entries: allEntries.filter(m => today(m.at)), moves: allMoves.filter(m => today(m.createdAt)), counts: counts.filter(c => today(c.createdAt)) };
+  const lastDay = counts[0] ? morningOf(counts[0].createdAt) : null;
+  const lastLate = lastDay && +lastDay >= +weekAgo ? dayOf(lastDay, new Date(+lastDay + DAY)).late : 0;
+  return { ...now, whole, lastLate, last: counts[0] || null, counts, since: now.today ? new Date(now.today.createdAt) : morning, morning, open };
 }
 
 // ?day=2026-12-25 on the cash pages: an earlier day, else today
@@ -87,7 +105,7 @@ function daySummary(personId, h) {
   return {
     open: sum(w.moves, m => m.kind === 'open' && S(m.to) === me), taken: sum(w.entries, m => m.inandout === 1), paid: sum(w.entries, m => m.inandout === 0),
     received: sum(w.moves, m => m.kind !== 'open' && S(m.to) === me), given: sum(w.moves, m => S(m.from) === me),
-    closing, left: h.expected, any: !!(w.entries.length || w.moves.length || w.counts.length),
+    closing: closing && { ...closing, expected: Math.round((closing.expected + h.late) * 100) / 100 }, late: h.late, left: h.expected, any: !!(w.entries.length || w.moves.length || w.counts.length),
   };
 }
 
@@ -233,7 +251,7 @@ router.get('/cash/person/:id', isLoggedIn, async (req, res) => {
     const part = days.past ? h.whole : h;   // an earlier day is shown from morning to closing
     const lines = [
       ...(days.past ? h.whole.counts.map(c => ({ at: c.createdAt, what: c.handed != null ? 'Day closed' : 'Counted', set: Number(c.counted) || 0, move: true, amount: 0 })) : []),
-      ...part.entries.map(m => ({ at: m.enteredAt, what: [m.receipt && m.receipt.receiptChallannumber, m.transactionType, m.comment].filter(Boolean).join(' · ') || 'Money entry', amount: (m.inandout === 1 ? 1 : -1) * (Number(m.amount) || 0) })),
+      ...part.entries.map(m => ({ at: m.at, what: [m.receipt && m.receipt.receiptChallannumber, m.transactionType, m.comment, m.late && 'typed ' + when(m.enteredAt)].filter(Boolean).join(' · ') || 'Money entry', amount: (m.inandout === 1 ? 1 : -1) * (Number(m.amount) || 0) })),
       ...part.moves.map(m => (S(m.to) === id
         ? { at: m.createdAt, what: (m.kind === 'open' ? 'Opening cash from ' : 'Received from ') + (m.from ? names.get(S(m.from)) || 'someone' : placeOf(m).toLowerCase()) + (m.note ? ' · ' + m.note : ''), amount: Number(m.amount) || 0, move: true }
         : { at: m.createdAt, what: 'Handed to ' + (m.to ? names.get(S(m.to)) || 'someone' : placeOf(m).toLowerCase()) + (m.note ? ' · ' + m.note : ''), amount: -(Number(m.amount) || 0), move: true })),
