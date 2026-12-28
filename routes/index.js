@@ -197,6 +197,7 @@ router.post('/sale', async (req, res) => {
 
     // ✅ Create base sale entry
     const sale = new Sale({
+      saleNo: await require('./saleNumber').take(),
       name,
       address,
       phone,
@@ -241,13 +242,13 @@ if (!isNaN(finalAmount) && !isNaN(datetime.getTime())) {
   Dateandtimeinandout: datetime,
   modeofpayment: req.body.modeofpayment || 'cash',
   transactionType: 'Business Sale',
-  comment: 'Sale receipt ' + (req.body.serialNumber || '') + ' ' + name
+  comment: 'Sale receipt ' + sale.saleNo + ' ' + name
 });
 
   sale.moneyreceipt = [moneyIn._id];
   await sale.save();
 }
-    res.locals.daybookCtx = [name, phone, '₹' + finalAmount.toLocaleString('en-IN') + ' ' + (req.body.modeofpayment || 'cash'), items.map(i => i.itemName + ' ' + i.quantity).join(', ')].filter(Boolean).join(' · ');
+    res.locals.daybookCtx = [sale.saleNo, name, phone, '₹' + finalAmount.toLocaleString('en-IN') + ' ' + (req.body.modeofpayment || 'cash'), items.map(i => i.itemName + ' ' + i.quantity).join(', ')].filter(Boolean).join(' · ');
     console.log('✅ Sale saved successfully:', sale);
     res.redirect(`/printsale/${sale.id}`);
 
@@ -6204,7 +6205,7 @@ router.get('/quotation', (req, res) => {
     company: {
       name: "TT Construction & Scaffolding Rentals",
       address: "J-324 Adarsh Colony, Faridabad",
-      phone: "9315792003",
+      phone: "8810680117",
       email: "loveleen_sb@ar.iitr.ac.in"
     },
     project: "Park Plaza",

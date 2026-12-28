@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const nameCase = require('./nameCase');
 
 const saleSchema = new mongoose.Schema({
+  saleNo: { type: String },   // S/26/1263, see saleNumber.js
   name: { type: String, default: "Cash", set: nameCase },
   address: { type: String },
   phone: { type: String },

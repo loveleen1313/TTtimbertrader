@@ -48,6 +48,7 @@
 
       <td>
     <% if (client.name) { %>
+        <% if (client.saleNo) { %><strong><%= client.saleNo %></strong><br><% } %>
         <strong>Name:</strong> <span id="clientNameText"><%= client.name %></span><br>
     <% } %>
 
