@@ -110,7 +110,7 @@ const A = {
 
   // Edits of items out
   'POST /generalupdatee/:id': { text: 'Item edited', ctx: async req => (await receiptWith('generalitemreceipt')(req.params.id)) + ' · ' + (first(req.body['item[]']) || '') + ' qty ' + (first(req.body['quantity[]']) || '') + ' @ ' + (first(req.body['rent[]']) || '') },
-  'POST /saveupdatefarma/:id': { text: 'Farma edited', ctx: req => receiptWith('farmaitemreceipt')(req.params.id) },
+  'POST /saveupdatefarma/:id': { text: 'Farma edited', ctx: async req => (await receiptWith('farmaitemreceipt')(req.params.id)) + ' · ' + [first(req.body['length1[]']), first(req.body['length2[]']), String(first(req.body['heightfarma[]']) || '').replace('Height ', '')].filter(Boolean).join(' × ') + ', ' + (first(req.body['quantityfarma[]']) || '') + ' set(s), ₹' + (first(req.body['ratefarma[]']) || 0) + ' a day' },
   'POST /updatescaffolding/:id': { text: 'Scaffolding edited', ctx: async req => (await receiptWith('scaffoldingitemreceipt')(req.params.id)) + ' · ' + (first(req.body['quantityscaffolding[]']) || '') + ' set(s), package ' + inr(first(req.body['ratemultipledayscaffolding[]'])) + ' for ' + (first(req.body['numberofdaysscaffolding[]']) || '?') + ' days, then ' + inr(first(req.body['Rentafterdaysscaffolding[]'])) + '/day' },
 
   // Deletes of items out

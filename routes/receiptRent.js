@@ -38,6 +38,23 @@ function billRent(outDate, qty, rent, returns, retQtyKey) {
   return total;
 }
 
+// The lines of the bill for one general item or farma: every part with its start, end, pieces and days counted.
+// Same rules as billRent; the GST bill prints these. retQtyKey: 'quantity' (general) or 'noofsetsfarma' (farma).
+function billParts(outDate, qty, returns, retQtyKey) {
+  const midnight = d => { const x = new Date(d); x.setUTCHours(0, 0, 0, 0); return x; };
+  if (!outDate || isNaN(new Date(outDate))) return [];
+  const parts = [], today = midnight(Date.now() + IST_MS);
+  let start = midnight(outDate), left = num(qty);
+  (returns || []).filter(r => r && r.returndateAt && num(r[retQtyKey]) > 0).forEach(r => {
+    const end = midnight(r.returndateAt), mt = r.mtTick === 'on';
+    parts.push({ start, end, mt, open: false, qty: left, days: Math.round((end - start) / DAY_MS) + (mt ? 0 : 1) });
+    left -= num(r[retQtyKey]);
+    start = mt ? end : new Date(end.getTime() + DAY_MS);
+  });
+  if (left > 0) parts.push({ start, end: today, mt: false, open: true, qty: left, days: Math.round((today - start) / DAY_MS) + 1 });
+  return parts;
+}
+
 // Came back before 10 am (MT): that day is not counted. Material given that same day still pays one day.
 const dayNo = d => Math.floor(new Date(d).getTime() / DAY_MS);
 const mtFor = (givenAt, when, ticked) => (ticked && !(dayNo(givenAt) >= dayNo(when)) ? 'on' : undefined);
@@ -127,4 +144,4 @@ function summarise(receipt) {
   return { rent, extra, due, advance, remaining, dailyNow, dailyLater, runway, coveredTill };
 }
 
-module.exports = { summarise, billRent, mtFor, lastDayRent };
+module.exports = { summarise, billRent, billParts, mtFor, lastDayRent };

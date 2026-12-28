@@ -2809,32 +2809,7 @@ router.get('/printgst/:id', async (req, res) => {
 
 router.get('/gstprint/:id', async (req, res) => {
   try {
-    const receiptId = req.params.id;
-
-    // Use the correct field to query for the existing product
-    const receiptEdit = await ttreceipt.findOne({ _id: receiptId })
-    .populate('receiptclientname')
-    .populate('additionalcharges')
-    .populate('receiptclientsitename')
-    .populate({
-      path: 'scaffoldingitemreceipt',
-      populate: [
-        { path: 'onngoing', model: 'returnitem' },
-        { path: 'returnscaffolding', model: 'scaffoldingin' }   // return date ends the rent
-      ]
-  })
-    .populate({
-        path: 'generalitemreceipt',
-        populate: {
-            path: 'onngoing',
-            model: 'returnitem',  // Assuming the model name for returnitem
-        }
-    })
-    .populate('moneyreceipt')
-    .populate('generalinreceipt')
-    .populate('farmaitemreceipt');
-
-
+    const receiptEdit = await loadBillReceipt(req.params.id);   // the same data as the receipt, with the returns of farma too
 
     if (receiptEdit) {
       // Copies of this bill already finalised (newest first), shown above the bill
@@ -2844,7 +2819,7 @@ router.get('/gstprint/:id', async (req, res) => {
       // Finalised: show its GST number. Not yet: show the number it would get (given for real on finalise)
       const numbered = savedBills.find(b => b.billSeq != null);
       const gstBillNo = numbered ? numbered.billNo : await SavedBill.peekNextBillNo(new Date()).catch(() => '');
-      res.render('gstprint', { receiptEdit, savedBills, gstBillNo, gstFinal: !!numbered });
+      res.render('gstprint', { receiptEdit, billParts: receiptRent.billParts, savedBills, gstBillNo, gstFinal: !!numbered });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
@@ -3314,22 +3289,12 @@ router.get('/correctscaffolding/:id', isLoggedIn, async (req, res) => {
 });
 router.get('/correctfarma/:id', async (req, res) => {
   try {
-    const receiptId = req.params.id;
-
-    // Use the correct field to query for the existing product
-    const scaffoldingEdit = await farmaout.findOne({ _id: receiptId });
-
-console.log('ok');
-    if (scaffoldingEdit) {
-      const onReceipt = await ttreceipt.findOne({ farmaitemreceipt: receiptId }).select('receiptChallannumber').lean();
-      res.render('updatefarma', { scaffoldingEdit, receiptNo: onReceipt ? onReceipt.receiptChallannumber : '', receiptId: onReceipt ? onReceipt._id : '' }); // Pass the product information as an object
-    } 
-    else
-     {
-      res.status(404).send('Product not found');
-    }
+    const scaffoldingEdit = /^[a-f\d]{24}$/i.test(req.params.id) ? await farmaout.findById(req.params.id).populate({ path: 'onngoing', model: 'farmain' }) : null;
+    if (!scaffoldingEdit) return res.status(404).send('Product not found');
+    const onReceipt = await ttreceipt.findOne({ farmaitemreceipt: scaffoldingEdit._id }).select('receiptChallannumber nutboltfarma keyfarma').lean() || {};
+    const setsBack = (scaffoldingEdit.onngoing || []).reduce((n, r) => n + (Number(r && r.noofsetsfarma) || 0), 0);
+    res.render('updatefarma', { scaffoldingEdit, setsBack, receiptNo: onReceipt.receiptChallannumber || '', receiptId: onReceipt._id || '', nutbolts: onReceipt.nutboltfarma, keys: onReceipt.keyfarma });
   } catch (error) {
-    // Handle any potential errors (e.g., database errors)
     console.error(error);
     res.status(500).send('Internal Server Error');
   }
@@ -3337,45 +3302,22 @@ console.log('ok');
 
 router.post('/saveupdatefarma/:id', async (req, res) => {
   try {
-    const receiptId = req.params.id; // Get the receipt ID from the URL parameter
-   
-    const datetimefarma = ensureArray(req.body['datetimefarma[]']);
-    const length1farma = ensureArray(req.body['length1[]']);
-    const length2farma = ensureArray(req.body['length2[]']);
-    const quantityfarma = ensureArray(req.body['quantityfarma[]']);
-    const ratefarma = ensureArray(req.body['ratefarma[]']);
-
-
-    const heightfarmaa = ensureArray(req.body['heightfarma[]']);
-
-
-    const farmaplate9inch = ensureArray(req.body['farmaplate9inch[]']);
-    const farmaplate12inch = ensureArray(req.body['farmaplate12inch[]']);
-    const farmaplate15inch = ensureArray(req.body['farmaplate15inch[]']);
-    const farmaplate18inch = ensureArray(req.body['farmaplate18inch[]']);
-    const farmaplate21inch = ensureArray(req.body['farmaplate21inch[]']);
-    const farmaplate24inch = ensureArray(req.body['farmaplate24inch[]']);
-    const farmaplate27inch = ensureArray(req.body['farmaplate27inch[]']);
-
+    const receiptId = req.params.id; // the farma entry
+    const one = name => ensureArray(req.body[name])[0], amount = name => { const n = Number(one(name)); return one(name) === undefined || one(name) === '' || !(n >= 0) ? null : n; };
 
     const generalEdit = await farmaout.findOne({ _id: receiptId });
+    if (!generalEdit) return res.status(404).send('Product not found');
 
-const updateData = {
-  Dateandtimefarma: datetimefarma.map(dt => dt + 'Z'), // Assuming 'Z' is necessary for the format
-  length1farma: Array.isArray(length1farma) ? length1farma.join(',') : length1farma, // Convert array to string
-  length2farma: Array.isArray(length2farma) ? length2farma.join(',') : length2farma, // Convert array to string
-  heightfarma: Array.isArray(heightfarmaa) ? heightfarmaa.join(',') : heightfarmaa, // Convert array to string
-  plate9inchfarma: Array.isArray(farmaplate9inch) ? farmaplate9inch.join(',') : farmaplate9inch, // Convert array to string
-  plate12inchfarma: Array.isArray(farmaplate12inch) ? farmaplate12inch.join(',') : farmaplate12inch,
-  plate15inchfarma: Array.isArray(farmaplate15inch) ? farmaplate15inch.join(',') : farmaplate15inch,
-  plate18inchfarma: Array.isArray(farmaplate18inch) ? farmaplate18inch.join(',') : farmaplate18inch,
-  plate21inchfarma: Array.isArray(farmaplate21inch) ? farmaplate21inch.join(',') : farmaplate21inch,
-  plate24inchfarma: Array.isArray(farmaplate24inch) ? farmaplate24inch.join(',') : farmaplate24inch,
-  plate27inchfarma: Array.isArray(farmaplate27inch) ? farmaplate27inch.join(',') : farmaplate27inch,
-  rentpersetfarma: Array.isArray(ratefarma) ? ratefarma.join(',') : ratefarma,
-  noofsetsfarma: Array.isArray(quantityfarma) ? quantityfarma.join(',') : quantityfarma,
-};
+    const updateData = {
+      length1farma: one('length1[]'), length2farma: one('length2[]'), heightfarma: one('heightfarma[]'),
+      rentpersetfarma: amount('ratefarma[]'), noofsetsfarma: amount('quantityfarma[]')
+    };
+    [9, 12, 15, 18, 21, 24, 27].forEach(s => { updateData['plate' + s + 'inchfarma'] = amount('farmaplate' + s + 'inch[]'); });
+    const when = utcTime(one('datetimefarma[]')); if (when && !isNaN(new Date(when))) updateData.Dateandtimefarma = when;
 
+    // Nut bolts and keys belong to the whole receipt
+    const nuts = {}; ['nutboltfarma', 'keyfarma'].forEach(k => { if (req.body[k] !== undefined) nuts[k] = amount(k); });
+    if (Object.keys(nuts).length) await ttreceipt.updateOne({ farmaitemreceipt: receiptId }, { $set: nuts });
 
     const updatedProduct = await farmaout.findByIdAndUpdate(
       receiptId,

@@ -57,3 +57,8 @@ div#form-rows .tight #linehorizontal.sparts { grid-template-columns: repeat(5, m
   :is(#formm-rows, #form-rowsss, #form-rows) .tight > button ~ .sticks { flex: 0 0 100%; }
   :is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks #checkbox-container, :is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks .checkbox-row { gap: 4px 12px; } :is(#formm-rows, #form-rowsss, #form-rows) .tight .sticks label { font-size: 12.5px; }
 }
+/* tablets: the farma boxes on two lines */
+@media (min-width: 769px) and (max-width: 1100px) {
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .fmain { grid-template-columns: 1.6fr 1.4fr 1fr 1fr; }
+  :is(#formm-rows, #form-rowsss, #form-rows) .tight .fmain > #Wrapper.fwallbox { grid-column: span 2; }
+}

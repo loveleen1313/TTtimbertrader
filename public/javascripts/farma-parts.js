@@ -1,4 +1,4 @@
-// Farma plates, nut bolts, keys and usual rent filled in from size, height and quantity (New receipt and Add farma).
+// Farma plates, nut bolts, keys and usual rent filled in from size, height and quantity (New receipt, Add farma and Edit farma).
 // One set is one column: 2 plates as wide as one side, and 2 that are 3 inch bigger than the other side, because they
 // close over the edges of the first two. 9 x 12 = 2 of 9 + 2 of 15, or 2 of 12 + 2 of 12.
 // At a wall: wall on one side = one bigger plate less (3 plates), walls on both sides = only the 2 plain ones.
@@ -52,7 +52,22 @@
     const n = row.querySelector('[name="nutboltfarma"]'); if (n) n.parentElement.parentElement.classList.add('fnuts');
   }
 
+  // Edit farma (data-saved): the saved numbers stand in the boxes. Find how these plates were worked out, so that they follow
+  // when sets, height or wall are changed. Plates written by hand stay as they are until the size of the column is changed.
+  function startSaved(row) {
+    const val = n => get(row, n).value, height = parseInt(val('heightfarma[]').replace(/\D/g, ''), 10), sets = whole(val('quantityfarma[]')), count = Math.max(1, sets);
+    const list = ways(parseFloat(val('length1[]')) || 0, parseFloat(val('length2[]')) || 0), same = p => SIZES.every(s => (p[s] || 0) === whole(val('farmaplate' + s + 'inch[]')));
+    let found = null;
+    for (const walls of [0, 1, 2]) for (let at = count; at >= (walls ? 1 : count) && !found; at--) { const i = list.findIndex(w => same(plates(w, count, walls, at))); if (i >= 0) found = { i, walls, at }; }
+    if (found) { row.dataset.way = found.i; row.querySelector('.fwall').value = found.walls; if (found.at !== count) row.querySelector('.fwall-n').value = found.at; } else row.dataset.hand = 1;
+    SIZES.forEach(s => { const box = get(row, 'farmaplate' + s + 'inch[]'); box.dataset.auto = found ? box.value : ' '; });
+    const rent = get(row, 'ratefarma[]'); if (Number(rent.value) === RENT[height]) rent.dataset.auto = rent.value;
+    before.nut -= sets * (NUTS[height] || 0);   // the nut bolts of the other farma on this receipt
+    before.edit = true; fill(row, false);
+  }
+
   function fill(row, sizeChanged) {
+    if (sizeChanged) delete row.dataset.hand;
     const side = n => parseFloat(get(row, n).value) || 0, s1 = side('length1[]'), s2 = side('length2[]'), sets = whole(get(row, 'quantityfarma[]').value), height = parseInt(get(row, 'heightfarma[]').value.replace(/\D/g, ''), 10);
     const both = s1 > 0 && s2 > 0, list = both ? ways(s1, s2) : [], pick = Math.min(Number(row.dataset.way) || 0, Math.max(0, list.length - 1)), way = list[pick];
     const walls = Number(row.querySelector('.fwall').value), n = row.querySelector('.fwall-n'), count = Math.max(1, sets), at = n.value === '' ? count : Math.min(count, Math.max(1, whole(n.value)));
@@ -73,6 +88,7 @@
       note.style.cssText = 'font-size:13px;font-weight:600;color:' + (way ? '#067647' : '#b54708') + (both ? '' : ';display:none');
       note.textContent = way ? words(way, walls) + (count > 1 ? ' for one set. Plates below are for all ' + count + ' sets' : '') : 'Write the plates by hand';
     }
+    if (note && row.dataset.hand) note.textContent = 'These plates were written by hand. If you change sets or size, check them';
     if (list.length > 1) {
       const btn = document.createElement('button'), other = list[1 - pick]; btn.type = 'button'; btn.className = 'use-other';
       btn.style.cssText = 'display:block;width:auto;margin:4px 0 0;padding:5px 10px;border:1px solid #2563eb;border-radius:8px;background:#fff;color:#2563eb;font:inherit;font-size:12px;font-weight:600;cursor:pointer';
@@ -86,10 +102,10 @@
 
   // Nut bolts of all rows together
   function nuts() {
-    if (!nut || !key) return;
+    if (!nut || !key || before.nut < 0) return;   // below 0: written by hand, stays
     let n = 0; rowsBox.querySelectorAll('.formm-row').forEach(row => { n += whole(get(row, 'quantityfarma[]').value) * (NUTS[parseInt(get(row, 'heightfarma[]').value.replace(/\D/g, ''), 10)] || 0); });
     nut.value = n + before.nut || ''; key.value = before.key || (n ? KEYS : '');
-    say(nut, before.nut && n ? before.nut + ' given before + ' + n + ' now' : '');
+    say(nut, before.nut && n ? (before.edit ? before.nut + ' for the other farma + ' + n + ' for this' : before.nut + ' given before + ' + n + ' now') : '');
   }
 
   const change = e => {
@@ -101,6 +117,7 @@
   };
   rowsBox.addEventListener('input', change);
   rowsBox.querySelectorAll('.formm-row').forEach(wallBox);
+  rowsBox.querySelectorAll('.formm-row[data-saved]').forEach(startSaved);
   new MutationObserver(l => { if (!l.some(m => m.target === rowsBox)) return; rowsBox.querySelectorAll('.formm-row').forEach(wallBox); if (l.some(m => m.removedNodes.length)) nuts(); }).observe(rowsBox, { childList: true });
   window.ttFarma = { ways, plates, words };
 })();

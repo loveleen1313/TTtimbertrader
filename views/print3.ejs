@@ -349,9 +349,9 @@
                     <td><%= formattedDateTime %></td>
                     <% if (!item.onngoing[i] || item.onngoing[i].mtTick != 'on') { %>
 
-                      <td><%= formattedDate.toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric', hour12: false }) %></td>
+                      <td><%= formattedDate.toLocaleString('en-GB', { timeZone: item.onngoing[i] ? 'UTC' : 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric', hour12: false }) %></td>
 <% } else { %>
-  <td><%= formattedDate.toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric', hour12: false }) %> MT</td>
+  <td><%= formattedDate.toLocaleString('en-GB', { timeZone: item.onngoing[i] ? 'UTC' : 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric', hour12: false }) %> MT</td>
   <% } %>
   <% if (!item.onngoing[i] || item.onngoing[i].mtTick != 'on') { %>
                     <td>
@@ -584,9 +584,9 @@
                     <td><%= formattedDateTime %></td>
                     <% if (!item.onngoing[i] || item.onngoing[i].mtTick != 'on') { %>
 
-                      <td><%= formattedDate.toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric', hour12: false }) %></td>
+                      <td><%= formattedDate.toLocaleString('en-GB', { timeZone: item.onngoing[i] ? 'UTC' : 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric', hour12: false }) %></td>
 <% } else { %>
-  <td><%= formattedDate.toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric', hour12: false }) %> MT</td>
+  <td><%= formattedDate.toLocaleString('en-GB', { timeZone: item.onngoing[i] ? 'UTC' : 'Asia/Kolkata', day: 'numeric', month: 'numeric', year: 'numeric', hour12: false }) %> MT</td>
   <% } %>
   <% if (!item.onngoing[i] || item.onngoing[i].mtTick != 'on') { %>
                     <td>
@@ -819,7 +819,7 @@ const totalDays = Math.max(1, dayNumber(returnDate) - dayNumber(dateObject1) + (
         <%= formattedDate1 %>
     </td>
 
-    <% if(totalDays <= item.numberofdayscaffolding){ %>
+    <% if(totalDays <= item.numberofdayscaffolding || !(item.numberofdayscaffolding || item.rateafterdayscaffolding)){   // no days and no day rate typed: the package price covers all days %>
 
         <td>
             <%= formattedReturnDate %><%= backMt ? ' MT' : '' %>
@@ -932,7 +932,7 @@ const totalDays = Math.max(1, dayNumber(returnDate) - dayNumber(dateObject1) + (
     <td>
 
         <%
-            bb = item.rateafterdayscaffolding *
+            bb = (Number(item.rateafterdayscaffolding) || 0) *
                  item.quantityscaffolding *
                  extensionDays;
 
@@ -1009,7 +1009,7 @@ const totalDays = Math.max(1, dayNumber(returnDate) - dayNumber(dateObject1) + (
       if (daysDifference + 1 <= item.numberofdayscaffolding) { 
         bb = item.rentmultipledayscaffolding * item.quantityscaffolding;   // package x sets
       } else { 
-        bb = item.rateafterdayscaffolding * item.quantityscaffolding * (daysDifference - item.numberofdayscaffolding + 1);
+        bb = (Number(item.rateafterdayscaffolding) || 0) * item.quantityscaffolding * (daysDifference - item.numberofdayscaffolding + 1);
       }
     
     %>
@@ -1117,7 +1117,7 @@ const totalDays = Math.max(1, dayNumber(returnDate) - dayNumber(dateObject1) + (
     if (daysDifference + 1 <= item.numberofdayscaffolding) { 
       bb = item.rentmultipledayscaffolding * item.quantityscaffolding;   // package x sets
     } else { 
-      bb = item.rateafterdayscaffolding * item.quantityscaffolding * (daysDifference - 1);
+      bb = (Number(item.rateafterdayscaffolding) || 0) * item.quantityscaffolding * (daysDifference - 1);
     }
   
   %>
