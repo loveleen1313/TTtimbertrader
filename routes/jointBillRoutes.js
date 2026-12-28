@@ -2,7 +2,7 @@
 //   GET  /print3/:id          the joint bill, when the id is a joint bill (else the normal bill opens as always).
 //                             The same address form, so WhatsApp PDF, phone PDF and shared links work without changes.
 //   GET  /joint/:receiptId    choose which receipts to put together (goes to the joint bill if already linked)
-//   GET  /joint/links.json    for the receipts list: which receipts are linked, and who has more than one open
+//   GET  /joint/links.json    for the receipts list: which receipts are linked (shown there as one card), and who has more than one open
 //   GET  /joint/find.json     one open receipt by its number (the same person with another phone number)
 //   GET/POST /joint/:id/close one payment closes all open receipts of the joint bill, each with its own exact share
 //   POST /joint               link them;  POST /joint/:id/unlink   back to separate bills
@@ -108,7 +108,19 @@ router.get('/joint/links.json', wrap(async (req, res) => {
   open.forEach(r => { const c = r.receiptclientname; if (!c) return; const k = people.keyOf(c); by.set(k, (by.get(k) || []).concat(S(r._id))); });
   const several = {};
   by.forEach(list => { if (list.length > 1) list.forEach(id => { several[id] = list.length; }); });
-  res.set('Cache-Control', 'no-store').json({ linked, several });
+  // The card of each link in the list: all its open receipts together, with the same amounts as on their bills
+  const cards = {}, inside = groups.length ? await ttreceipt.find(Object.assign({ _id: { $in: groups.flatMap(g => g.receipts) } }, OPEN)).sort({ receiptdate: 1, _id: 1 }).populate([...people.ITEMS, ...people.MONEY]).lean() : [];
+  groups.forEach(g => {
+    const mine = inside.filter(r => g.receipts.some(x => S(x) === S(r._id))); if (mine.length < 2) return;
+    const items = new Map(), c = mine[0].receiptclientname || {}; let due = 0, advance = 0, pending = 0;
+    mine.forEach(r => {
+      const m = summarise(r); due += m.due; advance += m.advance; pending += receiptMoney.pending(r);
+      people.itemsOf(r, true).forEach(x => items.set(x.name, (items.get(x.name) || 0) + x.qty));
+    });
+    cards[g._id] = { name: S(c.clientName).trim(), phone: S(c.phone).trim(), address: S(c.address).trim(), due: paise(due), advance: paise(advance), pending: paise(pending),
+      items: [...items].map(([name, qty]) => ({ name, qty })), receipts: mine.map(r => ({ id: S(r._id), no: S(r.receiptChallannumber), date: r.receiptdate })) };
+  });
+  res.set('Cache-Control', 'no-store').json({ linked, several, groups: cards });
 }));
 
 router.get('/joint/find.json', wrap(async (req, res) => {

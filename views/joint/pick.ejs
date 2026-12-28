@@ -1,5 +1,5 @@
 <%- include('../nav bar/navbar.ejs', { mobileNav: true }) %>
-    <title>Joint bill | TT Timber Trader</title>
+    <title>Link receipts | TT Timber Trader</title>
     <link rel="icon" type="image/png" href="/images/tt-favicon.png">
     <link rel="stylesheet" href="/stylesheets/receipt.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
@@ -10,7 +10,7 @@
 %>
 <main class="table eq-frame">
 <div class="eq jp" id="jp">
-  <header class="eq-head"><div><h1><%= group ? 'Change the joint bill' : 'Make one bill' %></h1><p class="sub"><%= name || 'Customer' %>: tick the receipts to put on one bill. The receipts stay as they are, and you can make them separate again any time.</p></div></header>
+  <header class="eq-head"><div><h1><%= group ? 'Change the linked receipts' : 'Link receipts' %></h1><p class="sub"><%= name || 'Customer' %>: tick the receipts to link. They show as one in the receipts list, with one bill. You can unlink them any time.</p></div></header>
   <% if (BAD[bad]) { %><div class="eq-alert bad" role="alert"><%= BAD[bad] %></div><% } %>
   <% if (closed && !group) { %><div class="eq-alert bad">This receipt is closed. Only open receipts can go on a joint bill.</div><% } %>
 
@@ -26,7 +26,7 @@
     </div>
     <div class="jp-foot">
       <div id="jpSum" aria-live="polite"></div>
-      <button class="btn btn-primary" id="jpGo"><%= group ? 'Save' : 'Make joint bill' %></button>
+      <button class="btn btn-primary" id="jpGo"><%= group ? 'Save' : 'Link them' %></button>
     </div>
   </form>
 </div>

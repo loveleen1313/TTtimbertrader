@@ -523,7 +523,7 @@
             <% const daysDifference = (Math.floor(timeDifference / (1000 * 60 * 60 * 24))+2); %>
             <% return daysDifference; %>
         <% } %>
-        <link rel="stylesheet" href="/stylesheets/order-info.css">
+        <link rel="stylesheet" href="/stylesheets/order-info.css"><link rel="stylesheet" href="/stylesheets/joint-list.css">
         <script src="/javascripts/check-amount.js" defer></script>
         <section class="table__body">
             <table id="mainTable">
@@ -1328,6 +1328,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Recalculate visible security
         recalculateFinalSecurity();
+
+        document.dispatchEvent(new Event('tt-list-filtered'));   // linked receipts (joint-links.js)
 
     }
 

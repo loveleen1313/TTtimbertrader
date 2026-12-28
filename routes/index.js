@@ -2557,7 +2557,8 @@ router.get('/return/:id', async (req, res) => {
       const rentSummary = require('./receiptRent').summarise(receiptEdit);
       const godowns = (await require('./stockModels').Godown.find({}).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
       const ourCosts = await require('./receiptCostRoutes').costsFor(receiptEdit._id).catch(() => null);
-      res.render('receiptedit', { receiptEdit, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
+      const joint = await require('./jointBillModel').findOne({ receipts: receiptEdit._id }).lean().catch(() => null);
+      res.render('receiptedit', { receiptEdit, joint, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
@@ -2678,7 +2679,8 @@ router.get('/viewrender/:id', isLoggedIn , async (req, res) => {
       const rentSummary = require('./receiptRent').summarise(receiptEdit);
       const godowns = (await require('./stockModels').Godown.find({}).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
       const ourCosts = await require('./receiptCostRoutes').costsFor(receiptEdit._id).catch(() => null);
-      res.render('receiptedit', { receiptEdit, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
+      const joint = await require('./jointBillModel').findOne({ receipts: receiptEdit._id }).lean().catch(() => null);
+      res.render('receiptedit', { receiptEdit, joint, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
