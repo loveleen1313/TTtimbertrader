@@ -1,0 +1,49 @@
+<%- include('../nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Quotations | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/quotation.css">
+<% const all = Object.values(counts).reduce((a, b) => a + b, 0); %>
+<main class="table eq-frame">
+<div class="eq" id="qt">
+  <header class="eq-head"><div><h1>Quotations</h1></div><a class="btn btn-primary" href="/quotations/new"><i class="fa-solid fa-plus" aria-hidden="true"></i>New quotation</a></header>
+  <% if (gone) { %><div class="eq-alert ok" role="status"><%= gone.no %> (<%= gone.name %>) is deleted. <button type="button" class="q-link" data-restore="<%= gone.id %>">Bring back</button></div><% } %>
+  <p class="eq-alert bad" id="qSay" role="alert" hidden></p>
+  <div class="q-tools">
+    <form action="/quotations" role="search"><input class="field" type="search" name="q" value="<%= q %>" placeholder="Name, mobile, number or item" aria-label="Search quotations"><% if (show) { %><input type="hidden" name="show" value="<%= show %>"><% } %><button class="btn">Search</button></form>
+    <nav class="seg" aria-label="Show"><a href="<%= link({ show: '' }) %>" class="<%= show ? '' : 'on' %>">All <%= all %></a><% Object.entries(STATUS).forEach(([k, t]) => { %><a href="<%= link({ show: k }) %>" class="<%= show === k ? 'on' : '' %>"><%= t %> <%= counts[k] || 0 %></a><% }) %></nav>
+  </div>
+  <% if (!list.length) { %>
+    <section class="card q-none"><% if (q || show) { %><p>Nothing found<%= q ? ' for “' + q + '”' : '' %>.</p><a class="btn" href="/quotations">Show all</a><% } else { %><p>No quotation yet. Write the customer and the rates, and print it or send it on WhatsApp.</p><a class="btn btn-primary" href="/quotations/new">Make the first one</a><% } %></section>
+  <% } else { %>
+  <ul class="card q-list"><% list.forEach(x => { %>
+    <li class="q-row">
+      <div class="q-no"><a href="/print/<%= x.id %>"><%= x.no %></a><small><%= x.date %></small></div>
+      <div class="q-cust"><a href="/print/<%= x.id %>"><b><%= x.name %></b></a><small><%= x.phone %></small></div>
+      <p class="q-its"><%= x.items.slice(0, 4).join(', ') %><%= x.items.length > 4 ? ' and ' + (x.items.length - 4) + ' more' : '' %><% if (x.by) { %><small>by <%= x.by %></small><% } %></p>
+      <select class="field q-st <%= x.status %>" data-id="<%= x.id %>" data-was="<%= x.status %>" aria-label="Answer of <%= x.name %>"><% Object.entries(STATUS).forEach(([k, t]) => { %><option value="<%= k %>"<%= x.status === k ? ' selected' : '' %>><%= t %></option><% }) %></select>
+      <div class="q-acts"><a class="btn" href="/print/<%= x.id %>">Open</a><a class="btn" href="/quotations/<%= x.id %>/edit">Change</a><a class="btn" href="/quotations/new?copy=<%= x.id %>" title="Same items for another customer">Copy</a></div>
+    </li><% }) %>
+  </ul>
+  <% if (more) { %><p class="q-more"><a class="btn" href="<%= link({ max: more }) %>">Show older ones</a></p><% } %>
+  <% } %>
+</div>
+</main>
+<script>
+(function () {
+  const say = document.getElementById('qSay');
+  const post = async (u, b) => { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(b || {}) }).catch(() => { throw new Error('No internet. Please try again.'); }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'It was not saved. Please try again.'); return j; };
+  const bad = e => { say.textContent = e.message; say.hidden = false; say.scrollIntoView({ block: 'nearest' }); };
+  document.querySelectorAll('.q-st').forEach(s => s.addEventListener('change', async () => {
+    say.hidden = true; s.disabled = true;
+    try { await post('/quotations/' + s.dataset.id + '/status', { status: s.value }); s.classList.replace(s.dataset.was, s.value); s.dataset.was = s.value; } catch (e) { s.value = s.dataset.was; bad(e); }
+    s.disabled = false;
+  }));
+  const back = document.querySelector('[data-restore]');
+  if (back) back.addEventListener('click', async () => { back.disabled = true; try { await post('/quotations/' + back.dataset.restore + '/restore'); location.href = '/quotations'; } catch (e) { back.disabled = false; bad(e); } });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quotation <%= p.no %> - <%= p.name %></title>
+<link rel="icon" type="image/png" href="/images/tt-favicon.png">
+<style>
+/* The paper is laid out at real A5 width. --k: size of the words, chosen by quote-paper.js so that one page is well filled */
+* { box-sizing: border-box; } body { margin: 0; background: #e8ebf0; font-family: "Segoe UI", Roboto, Arial, sans-serif; color: #222; }
+.receipt { --k: 1; width: 148mm; min-height: 209mm; margin: 0 auto; padding: 7mm 11mm; display: flex; flex-direction: column; background: #fff; font-size: calc(8.2pt * var(--k)); line-height: 1.34; }
+.receipt p { margin: 0; } .receipt > * { flex: none; }
+.q-top { display: flex; align-items: center; gap: 2.5mm; padding-bottom: 2mm; border-bottom: 1.6pt solid #1f3d5c; white-space: nowrap; }
+.q-top img { height: 12mm; margin-left: -1.5mm; } .q-top h1 { margin: 0; font-size: 15pt; line-height: 1.1; color: #1f3d5c; }
+.q-tag { font-size: 6.8pt; letter-spacing: .5pt; text-transform: uppercase; color: #555; } .q-co { margin-left: auto; text-align: right; font-size: 7.2pt; line-height: 1.42; }
+.q-title { margin: .9em 0 .7em; text-align: center; font-size: 1.45em; font-weight: 600; letter-spacing: .22em; text-indent: .22em; color: #1f3d5c; }
+.q-who { display: flex; justify-content: space-between; gap: 5mm; padding: .5em 3mm; border: .6pt solid #b9c2cb; } .q-who > div { min-width: 0; overflow-wrap: anywhere; } .q-who > div + div { flex: none; text-align: right; }
+.k { font-size: .86em; letter-spacing: .4pt; text-transform: uppercase; color: #555; } .q-who b { font-size: 1.14em; }
+.q-sub { margin: .8em 0 .35em !important; font-weight: 700; } .q-dear { margin-bottom: .65em !important; }
+.receipt table { width: 100%; border-collapse: collapse; }
+.receipt th { padding: .4em 2mm; border: solid #1f3d5c; border-width: 1pt 0; background: #e9eef3; color: #1f3d5c; font-size: .93em; font-weight: 600; text-align: left; vertical-align: bottom; }
+.receipt td { padding: .34em 2mm; border-bottom: .5pt solid #cfd6dc; overflow-wrap: anywhere; } .receipt tbody tr:last-child td { border-bottom: 1pt solid #1f3d5c; }
+.receipt tr { break-inside: avoid; } .c { text-align: center !important; width: 12mm; white-space: nowrap; } .n { text-align: right !important; white-space: nowrap; } th.n { white-space: normal !important; }
+.receipt small { color: #555; font-size: .89em; } td.n small { font-size: .86em; }
+.receipt tfoot td { border: 0; padding: .28em 2mm; } .receipt tfoot tr.all td { font-weight: 700; border-bottom: 1pt solid #1f3d5c; }
+.receipt h2 { margin: .9em 0 .3em; font-size: 1.07em; letter-spacing: .4pt; text-transform: uppercase; color: #1f3d5c; }
+.q-sec { display: flex; border: .6pt solid #b9c2cb; } .q-sec div { flex: 1; padding: .4em 3mm; } .q-sec div + div { border-left: .6pt solid #b9c2cb; } .q-sec b { font-size: 1.17em; } .q-sec small { display: block; }
+.receipt ol { margin: 0; padding-left: 1.6em; } .receipt li { margin: .08em 0; overflow-wrap: anywhere; }
+.q-bye { margin-top: .6em !important; } .q-sign { margin-top: auto; padding-top: 1em; display: flex; justify-content: space-between; break-inside: avoid; } .q-sign > div { width: 45%; display: flex; flex-direction: column; justify-content: space-between; } .q-sign p { margin-top: 11mm; padding-top: 1mm; border-top: .7pt solid #444; font-size: .95em; color: #444; }
+
+.no-print { max-width: 1000px; margin: 0 auto; padding: 14px 14px 18px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; } .bar + .bar { margin-top: 8px; }
+.styled-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 1px solid #b9c2cb; border-radius: 9px; background: #fff; color: #1b2733; font: 600 15px/1.2 "Segoe UI", Roboto, Arial, sans-serif; text-decoration: none; cursor: pointer; }
+.styled-button:hover { border-color: #1f3d5c; } .styled-button:disabled { opacity: .55; } .styled-button.go { background: #1f3d5c; border-color: #1f3d5c; color: #fff; } .styled-button.quiet { border-color: transparent; background: none; text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+.bar + .done { margin: 12px 0 0; text-align: center; font-weight: 600; color: #11613a; }
+@media screen { .receipt { box-shadow: 0 2px 14px rgba(20, 35, 55, .16); margin-bottom: 30px; } }
+@media screen and (max-width: 600px) { .bar .styled-button { flex: 1 1 calc(50% - 4px); padding: 0 8px; } }
+@media print { .no-print { display: none !important; } body { background: #fff; } .receipt { margin: 0; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+<% if (staff) { %><div class="no-print">
+  <div class="bar">
+    <button type="button" class="styled-button go" id="qPrint">Print</button>
+    <button type="button" class="styled-button" data-wa="<%= p.phone %>" data-no="<%= p.no %>" data-name="TT Quotation" title="Copies the PDF and opens the customer's chat">WhatsApp PDF</button>
+    <a class="styled-button" id="qText" target="_blank" rel="noopener" href="https://wa.me/<%= p.phone ? '91' + p.phone : '' %>?text=<%= encodeURIComponent(message) %>">WhatsApp as text</a>
+  </div>
+  <div class="bar">
+    <a class="styled-button quiet" href="/quotations/<%= p.id %>/edit">Change</a>
+    <a class="styled-button quiet" href="/quotations/new?copy=<%= p.id %>">Copy for another customer</a>
+    <a class="styled-button quiet" href="/quotations">All quotations</a>
+  </div>
+</div><% } %>
+<div class="receipt">
+  <div class="q-top"><img src="/images/TT-remove.png" alt=""><div><h1>T.T. CONSTRUCTION</h1><p class="q-tag">Scaffolding &amp; Formwork System</p></div>
+    <div class="q-co">J-324, Adarsh Colony,<br>Opp. Hanuman Mandir, N.I.T. Faridabad<br>Mobile: 8810680117, 9971238816<% if (p.gstNo) { %><br><b>GST No: 06CTDPS6100F1ZY</b><% } %></div></div>
+  <div class="q-title">QUOTATION</div>
+  <div class="q-who"><div><p class="k">Quotation to</p><b><%= p.name %></b><% if (p.phone) { %><p>Mobile: <%= p.phone %></p><% } %><% if (p.address) { %><p><%= p.address %></p><% } %></div>
+    <div><p>No. <b><%= p.no %></b></p><p><%= p.date %></p></div></div>
+  <p class="q-sub">Subject: <%= p.subject %></p>
+  <p class="q-dear">Dear Sir/Madam,<br>With reference to your enquiry, we are pleased to submit our <%= p.rent ? 'rental ' : '' %>rates as under:</p>
+  <table>
+    <thead><tr><th class="c">S. No.</th><th>Description</th><% if (p.hasQty) { %><th class="n">Quantity<%= p.count ? ' (' + p.count + ')' : '' %></th><% } %><th class="n"><%= p.head %></th><% if (p.amounts) { %><th class="n">Amount</th><% } %></tr></thead>
+    <tbody><% p.lines.forEach((l, i) => { %><tr><td class="c"><%= i + 1 %></td><td><%= l.name %><%= l.detail ? ', ' + l.detail : '' %><% if (l.note) { %> <small>(<%= l.note %>)</small><% } %></td><% if (p.hasQty) { %><td class="n"><%= l.qty ? Q.plain(l.qty) + (p.count ? '' : ' ' + Q.count(l)) : '–' %></td><% } %><td class="n"><%= Q.inr(l.rate, true) %><% if (!p.unit) { %> <small>per <%= l.unit.t %></small><% } %></td><% if (p.amounts) { %><td class="n"><%= l.amount ? Q.inr(l.amount, true) : '–' %></td><% } %></tr>
+    <% }) %></tbody>
+    <% if (p.totals.length) { const cols = p.hasQty ? 4 : 3; %><tfoot><% p.totals.forEach(t => { %><tr class="<%= p.gst ? '' : 'all' %>"><td class="n" colspan="<%= cols %>"><%= t.label %></td><td class="n"><%= Q.inr(t.sum, true) %></td></tr>
+      <% if (p.gst) { %><tr><td class="n" colspan="<%= cols %>">GST 18%</td><td class="n"><%= Q.inr(t.gst, true) %></td></tr><tr class="all"><td class="n" colspan="<%= cols %>"><%= t.label %> with GST</td><td class="n"><%= Q.inr(t.all, true) %></td></tr><% } %><% }) %></tfoot><% } %>
+  </table>
+  <% if (p.deposit || p.cheque) { %><h2>Security</h2>
+  <div class="q-sec"><% if (p.deposit) { %><div><p class="k">Security deposit</p><b><%= Q.inr(p.deposit) %></b><small><%= p.words %></small></div><% } %><% if (p.cheque) { %><div><p class="k">Security cheque</p><b><%= p.cheque %></b><% if (p.deposit) { %><small>In addition to the deposit</small><% } %></div><% } %></div><% } %>
+  <% if (p.terms.length) { %><h2>Terms &amp; Conditions</h2><ol><% p.terms.forEach(t => { %><li><%= t %></li><% }) %></ol><% } %>
+  <p class="q-bye">We look forward to your confirmation and to working with you.</p>
+  <div class="q-sign"><div><b>For T.T. Construction</b><p>Authorised signatory</p></div><div><b>Accepted for <%= p.name %></b><p>Name, signature &amp; date</p></div></div>
+</div>
+<script src="/javascripts/quote-paper.js"></script>
+<script src="/javascripts/bill-whatsapp.js"></script>
+<% if (staff) { %><script src="/javascripts/bill-shop-print.js"></script><% } %>
+</body>
+</html>

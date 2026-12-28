@@ -1,0 +1,61 @@
+<%- include('../nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title><%= edit ? 'Change ' + edit : 'New quotation' %> | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/quotation.css">
+<main class="table eq-frame">
+<div class="eq" id="qt">
+  <header class="eq-head"><div><h1><%= edit ? 'Change ' + edit : 'New quotation' %></h1><% if (copy) { %><p class="sub">Items and terms are copied from <%= copy %>. Write the new customer.</p><% } %></div><a class="btn" href="/quotations">All quotations</a></header>
+  <form id="qForm" autocomplete="off" novalidate>
+    <section class="card">
+      <h2>Customer</h2>
+      <div class="q-grid">
+        <label class="q-f q-name"><span>Name</span><input class="field" name="name" maxlength="90" autocapitalize="words"><div class="q-drop" id="qDrop" hidden></div></label>
+        <label class="q-f"><span>Mobile</span><input class="field" name="phone" type="tel" inputmode="tel" maxlength="16"></label>
+        <label class="q-f"><span>Date</span><input class="field" name="date" type="date"></label>
+        <label class="q-f q-two"><span>Address (not a must)</span><input class="field" name="address" maxlength="160"></label>
+        <label class="q-f q-two"><span>Subject</span><input class="field" name="subject" maxlength="140" list="qSubjects" placeholder="Quotation for material on rent"></label>
+      </div>
+      <datalist id="qSubjects"><option value="Quotation for scaffolding on rent"><option value="Quotation for shuttering material on rent"><option value="Quotation for scaffolding and shuttering material on rent"><option value="Quotation for machines on rent"><option value="Quotation for material"></datalist>
+    </section>
+    <section class="card">
+      <h2>Items and rates</h2>
+      <div class="q-items">
+        <div class="q-item q-head" aria-hidden="true"><span>Item</span><span>Size or detail</span><span>Quantity</span><span>Rate ₹</span><span>Per</span><span class="q-am">Amount</span><span></span></div>
+        <div id="qItems"></div>
+      </div>
+      <button type="button" class="btn" id="qAdd"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add item</button>
+      <div class="q-total"><p id="qTotal" aria-live="polite"></p>
+        <label class="q-tick"><input type="checkbox" name="amounts"><span>Print the amount and total too</span></label>
+        <label class="q-tick" id="qGst"><input type="checkbox" name="gst"><span>Add 18% GST to the total</span></label></div>
+      <datalist id="qKnown"></datalist>
+    </section>
+    <section class="card">
+      <h2>Security</h2>
+      <div class="q-grid">
+        <label class="q-f"><span>Deposit ₹</span><input class="field" name="deposit" inputmode="numeric" maxlength="16"><small id="qWords"></small></label>
+        <label class="q-f"><span>Cheque</span><input class="field" name="cheque" maxlength="60" list="qCheques" placeholder="like 1 blank cheque"></label>
+      </div>
+      <datalist id="qCheques"><option value="1 blank cheque"><option value="2 blank cheques"></datalist>
+    </section>
+    <section class="card">
+      <h2>Terms</h2>
+      <div id="qTerms"></div>
+      <label class="q-f"><span>Your own lines, one on each line</span><textarea class="field" name="own" rows="3"></textarea></label>
+      <label class="q-tick"><input type="checkbox" name="gstNo"><span>Show our GST number on top</span></label>
+    </section>
+    <div class="q-foot">
+      <% if (edit) { %><button type="button" class="btn btn-bad" id="qDelete">Delete</button><% } %>
+      <p class="form-err" id="qErr" role="alert"></p>
+      <button class="btn btn-primary" id="qSave"><%= edit ? 'Save changes' : 'Save and open the paper' %></button>
+    </div>
+  </form>
+</div>
+</main>
+<script type="application/json" id="qData"><%- data %></script>
+<script src="/javascripts/quote-calc.js"></script>
+<script src="/javascripts/quotation.js"></script>
+</body>
+</html>

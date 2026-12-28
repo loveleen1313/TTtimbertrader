@@ -240,6 +240,13 @@ const A = {
   'POST /contractors/:id/delete': { text: 'Contractor deleted' },
   'POST /contractors/:id/restore': { text: 'Contractor brought back' },
 
+  // Quotations; the routes fill in number and customer
+  'POST /quotations': { text: 'Quotation made' },
+  'POST /quotations/:id': { text: 'Quotation changed' },
+  'POST /quotations/:id/status': { text: 'Quotation answer' },
+  'POST /quotations/:id/delete': { text: 'Quotation deleted' },
+  'POST /quotations/:id/restore': { text: 'Quotation brought back' },
+
   // Joint bill; the routes fill in the detail
   'POST /shopprint/send': { text: 'Printed at shop' },
   'POST /shopprint/pair': { text: 'Shop printer: new computer connected' },

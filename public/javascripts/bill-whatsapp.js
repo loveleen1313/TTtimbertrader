@@ -84,7 +84,7 @@
 
     (async () => {
       if (!window.ttBillPdf) await new Promise((ok, fail) => { const s = document.createElement('script'); s.src = '/javascripts/bill-pdf.js'; s.onload = ok; s.onerror = () => fail(new Error('Please check the internet and try again.')); document.head.append(s); });
-      file = await window.ttBillPdf(look, 'TT Receipt ' + no);
+      file = await window.ttBillPdf(look, (btn.dataset.name || 'TT Receipt') + ' ' + no);
       const can = !!(navigator.canShare && navigator.canShare({ files: [file] }));
       title.textContent = 'PDF is ready'; say.textContent = file.name;
       share.disabled = !can; chat.disabled = false;

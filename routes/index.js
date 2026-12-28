@@ -29,6 +29,7 @@ router.use(require('./shopPrintRoutes'));   // /shopprint: bills from a phone co
 router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)
 router.use(require('./itemSearch'));        // /itemsearch: items in the same search box
 router.use(require('./address').router);      // /address-areas: areas typed on new receipts
+router.use(require('./quotationRoutes'));   // /quotations, and /print/:id of a quotation (must stay above the other /print/:id)
 router.use(require('./godownSlip'));        // /print/:id?slip=1: godown and transport slip without prices (must stay above /print/:id)
 router.use(require('./peopleSearch'));      // /people: the search box in the top bar
 router.use(require('./returnRoutes'));      // scaffolding / farma returns, deleting items and receipts, with stock
@@ -68,7 +69,6 @@ const Labour = require('./Labour');
 const Sale = require('./Sale');
 const buyitem = require('./buyitem');
 const payLines = require('./payLines');
- const Quotation = require("./quotation");
 
 
 
@@ -5758,37 +5758,6 @@ router.get('/generaloutall', async (req, res) => {
   
 
 
-router.get("/newquotation", async (req, res) => {
-
-    
-
-    const lastQuotation = await Quotation.findOne().sort({ _id: -1 });
-
-    let quotationNo = "TTQ-00001";
-
-    if (lastQuotation) {
-        const lastNumber = parseInt(String(lastQuotation.quotationNo || "").replace("TTQ-", ""), 10) || 0;
-        quotationNo = "TTQ-" + String(lastNumber + 1).padStart(5, "0");
-    }
-
-    const todayDate = new Date();
-
-const today = todayDate.toISOString().split("T")[0];
-
-const validTillDate = new Date(todayDate);
-validTillDate.setDate(validTillDate.getDate() + 15);
-
-const validTill = validTillDate.toISOString().split("T")[0];
-
-    res.render("newquotation", {
-        quotationNo,
-    today,
-    validTill
-    });
-
-});
-
-
   router.post('/client/:id/update', async (req, res) => {
     try {
 
@@ -6200,34 +6169,6 @@ router.get('/newtransportchallan/:id', async (req, res) => {
   res.render('receipt1234', { allproducts,nextSerialNumber,transport: transportData, transportKinds, godowns, chargePage: await charges.forPage(), forScript: charges.forScript});
  
 });
-router.get('/quotation', (req, res) => {
-  const quotationData = {
-    company: {
-      name: "TT Construction & Scaffolding Rentals",
-      address: "J-324 Adarsh Colony, Faridabad",
-      phone: "8810680117",
-      email: "loveleen_sb@ar.iitr.ac.in"
-    },
-    project: "Park Plaza",
-    size: "30 ft × 40 ft",
-    rent: "₹800 per day",
-    minDays: 15,
-    lumpsum: "₹50,000",
-    terms: [
-      "Minimum rental duration: 15 days.",
-      "If rented, daily charge is ₹800 per day (lumpsum option not applicable).",
-      "Service lift/stair will be used for scaffolding to top floor.",
-      "If on daily rental basis, transport will be charged extra.",
-      "Lumpsum option includes labour, transport, and erection/removal.",
-    "For daily rental, transport charges are ₹1,200 for delivery to site and ₹2,000 for return from site."
-    ]
-  };
-
-  // Pass quotationData into the EJS file
-  res.render('quotationprint', quotationData);
-});
-
-
 router.post('/receipt1234', isLoggedIn, async (req, res) => {
   try
    {
