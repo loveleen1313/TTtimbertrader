@@ -7,11 +7,11 @@
   const loaded = (target, what) => new Promise((ok, no) => { target.onload = () => ok(); target.onerror = () => no(new Error(what)); });
   const bytes = s => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
 
-  async function pictures(look) {
+  async function pictures(look, path) {
     const f = document.createElement('iframe');
     f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
     f.style.cssText = 'position:fixed;left:-3000px;top:0;width:900px;height:1300px;border:0;visibility:visible';
-    f.src = location.pathname + '?pdf=1&o=' + encodeURIComponent(look || 'x');
+    f.src = (path || location.pathname) + '?pdf=1&o=' + encodeURIComponent(look || 'x');
     const ready = loaded(f, 'The receipt could not be opened.');
     document.body.append(f);
     try {
@@ -86,7 +86,7 @@
     return new Blob(parts, { type: 'application/pdf' });
   }
 
-  window.ttBillPdf = async function (look, name) {
-    return new File([pdf(await pictures(look))], name + '.pdf', { type: 'application/pdf' });
+  window.ttBillPdf = async function (look, name, path) {   // path: another bill than the one on the screen
+    return new File([pdf(await pictures(look, path))], name + '.pdf', { type: 'application/pdf' });
   };
 })();

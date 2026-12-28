@@ -3,6 +3,7 @@
 //   POST /bills/save/:receiptId   save the bill page exactly as it is on screen (from gstprint)
 //   GET  /bills                   list / search saved bills (?receipt=<id> for one receipt)
 //   GET  /bills/:id               open a saved bill as it was saved, ready to print
+//   GET  /print/:id           only the paper of a saved bill, for sharing (open without login, like the other bills)
 //   POST /bills/:id/delete        delete a saved copy (only the person who saved it)
 //  Mounted from routes/index.js (after the daybook recorder). Every page needs a login.
 // ======================================================================
@@ -11,6 +12,7 @@ const crypto = require('crypto');
 const moment = require('moment-timezone');
 const SavedBill = require('./savedBillModel');
 const ttreceipt = require('./reciept');
+const Client = require('./client');
 
 const router = express.Router();
 const TZ = 'Asia/Kolkata';
@@ -123,6 +125,17 @@ async function billsFor(req) {
   return { bills, q, receipt, month };
 }
 
+// Mobile number for "Share": the customer of the receipt, or someone saved with the same name
+const mobileOf = v => { const d = String(v == null ? '' : v).replace(/\D/g, '').slice(-10); return /^[6-9]\d{9}$/.test(d) && new Set(d).size > 2 ? d : ''; };
+async function addPhones(bills) {
+  const receipts = await ttreceipt.find({ _id: { $in: bills.map(b => b.receipt) } }).select('receiptclientname').lean();
+  const clients = await Client.find({ $or: [{ _id: { $in: receipts.map(r => r.receiptclientname).filter(Boolean) } }, { clientName: { $in: [...new Set(bills.map(b => b.clientName).filter(Boolean))] } }] }).select('clientName phone').sort({ _id: 1 }).lean();
+  const byId = new Map(), byName = new Map();
+  clients.forEach(c => { const p = mobileOf(c.phone); if (p) { byId.set(String(c._id), p); byName.set(String(c.clientName).toLowerCase(), p); } });   // the newest one stays
+  const own = new Map(receipts.map(r => [String(r._id), byId.get(String(r.receiptclientname))]));
+  bills.forEach(b => { b.phone = own.get(String(b.receipt)) || byName.get(String(b.clientName || '').toLowerCase()) || ''; });
+}
+
 function totalsOf(bills) {
   const counted = bills.filter(b => b.isLatest);
   const total = counted.reduce((s, b) => s + (Number(b.total) || 0), 0);
@@ -134,6 +147,7 @@ function totalsOf(bills) {
 router.get('/bills', isLoggedIn, async (req, res) => {
   const { bills, q, receipt, month } = await billsFor(req);
   const showOlder = req.query.older === '1' || !!receipt;
+  await addPhones(bills);
   // Months that have bills, newest first, for the month picker
   const months = (await SavedBill.aggregate([
     { $match: { billMonth: { $exists: true } } },
@@ -185,11 +199,12 @@ router.get('/bills/:id', isLoggedIn, async (req, res) => {
   if (!bill) return res.status(404).send('Bill not found');
   const newest = await SavedBill.findOne({ receipt: bill.receipt, kind: bill.kind }).sort({ version: -1 }).select('_id version').lean();
   const isLatest = !newest || String(newest._id) === String(bill._id);
+  await addPhones([bill]);
 
   const nonce = crypto.randomBytes(16).toString('base64');
   res.set('Content-Security-Policy', [
     "default-src 'self'", "img-src 'self' data: https:", "style-src 'self' 'unsafe-inline' https:",
-    "font-src 'self' data: https:", "script-src 'nonce-" + nonce + "'", "object-src 'none'",
+    "font-src 'self' data: https:", "script-src 'self' 'nonce-" + nonce + "'", "object-src 'none'",
     "base-uri 'none'", "form-action 'self'", "frame-ancestors 'self'",
   ].join('; '));
   res.set('Cache-Control', 'private, no-store');
@@ -202,6 +217,7 @@ router.get('/bills/:id', isLoggedIn, async (req, res) => {
   </div>
   <div class="sb-actions">
     <button type="button" id="sbPrint">Print</button>
+    <button type="button" data-share="${bill._id}" data-no="${esc(bill.billNo)}" data-name="${esc(bill.clientName)}" data-phone="${bill.phone}">Share</button>
     ${isLatest ? '' : `<a href="/bills/${newest._id}">Open latest (v${newest.version})</a>`}
     <a href="/bills?receipt=${bill.receipt}">All versions</a>
     <a href="/gstprint/${bill.receipt}">Current bill</a>
@@ -220,12 +236,31 @@ router.get('/bills/:id', isLoggedIn, async (req, res) => {
   .sb-actions button { background: #10b981; }
   @media print { .sb-bar { display: none !important; } }
 </style>
-<script nonce="${nonce}">document.getElementById('sbPrint').addEventListener('click', function () { window.print(); });</script>`;
+<script nonce="${nonce}">document.getElementById('sbPrint').addEventListener('click', function () { window.print(); });</script>
+<script src="/javascripts/bill-share.js" defer></script>`;
 
   let html = bill.html;
   html = /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, m => m + bar) : bar + html;
   if (!/<title>/i.test(html)) html = html.replace(/<head[^>]*>/i, m => m + '<title>' + esc(bill.billNo) + ' (saved)</title>');
   res.type('html').send(html);
+});
+
+// ---------- Only the paper ----------
+// Under /print/, because the WhatsApp helper on the computers knows only that address. Not a saved bill: a receipt or a quotation.
+// The scripts of the saved page were taken out when it was saved; only our own files may run here.
+router.get('/print/:id', async (req, res, next) => {
+  try {
+    const bill = isId(req.params.id) && await SavedBill.findById(req.params.id).select('billNo html').lean();
+    if (!bill) return next();
+    res.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
+    res.set('Cache-Control', 'private, no-store');
+    let html = bill.html;
+    if (!/class="receipt"/.test(html)) html = html.replace(/<img class="bill"[^>]*>/, m => '<div class="receipt">' + m + '</div>');   // a bill added as a picture of its PDF
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, '').replace(/<head[^>]*>/i, m => m + '<title>GST Bill ' + esc(bill.billNo) + '</title>');
+    const scripts = '<script src="/javascripts/saved-paper.js"></script><script src="/javascripts/bill-whatsapp.js"></script>';
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => scripts + '</body>') : html + scripts;
+    res.type('html').send(html);
+  } catch (e) { next(e); }
 });
 
 // ---------- Delete (only the person who saved it) ----------
