@@ -54,7 +54,7 @@
     }
     // cups on every leg: one where the ledgers sit (closed) and two between (open), none on a joint
     const gap = s.height / levels, joints = uprights.slice(0, -1).map((h, i) => uprights.slice(0, i + 1).reduce((t, v) => t + v, 0));
-    for (const x of xs) for (const z of zs) for (const at of ys) for (const n of [0, 1, 2]) { const y = at - (gap * n) / 3; if (y > 0.8 && !joints.some(j => Math.abs(j - y) < 0.35)) pieces.push({ k: 'cup', a: [x, y, z], shut: !n }); }
+    for (const x of xs) for (const z of zs) for (const at of ys) for (const n of [0, 1, 2]) { const y = at - (gap * n) / 3; if (y > 0.8 && !joints.some(j => Math.abs(j - y) < 0.35)) pieces.push({ k: 'cup', a: [x, y, z], shut: !n, of: 'cuplock' + uprights[joints.filter(j => j < y).length] }); }
     for (const y of ys) {
       bays.forEach((w, i) => { for (const z of zs) pieces.push({ k: LEDGER[w], a: [xs[i], y, z], b: [xs[i + 1], y, z] }); });
       for (const x of xs) across.forEach((w, i) => pieces.push({ k: LEDGER[w], a: [x, y, zs[i]], b: [x, y, zs[i + 1]] }));
@@ -184,19 +184,22 @@
   }
 
   // One cup pair: the bottom cup is welded on and opens upwards, the loose top cup with its lug comes down on it and locks the ledgers
+  // It has the colour of its cuplock, a little lighter and darker so that its shape is seen
+  const shade = (hex, f) => 'rgb(' + [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); }).join(',') + ')';
   function cup(g, at, p, pipe, scale, sp) {
+    const color = KINDS[p.of][1];
     const [x, y, z] = p.a, tall = Math.max(0.15, (pipe * 0.75) / scale), tilt = Math.max(0, Math.min(0.5, sp));
-    const ring = (y0, r0, y1, r1, color, inside) => {
+    const ring = (y0, r0, y1, r1, inside) => {
       const lo = at([x, y0, z]), hi = at([x, y1, z]);
       g.beginPath(); g.moveTo(lo[0] - r0, lo[1]); g.lineTo(hi[0] - r1, hi[1]); g.ellipse(hi[0], hi[1], r1, r1 * tilt, 0, Math.PI, 0); g.lineTo(lo[0] + r0, lo[1]); g.ellipse(lo[0], lo[1], r0, r0 * tilt, 0, 0, Math.PI); g.closePath();
-      const s = g.createLinearGradient(lo[0] - Math.max(r0, r1), 0, lo[0] + Math.max(r0, r1), 0); s.addColorStop(0, color[0]); s.addColorStop(0.35, color[1]); s.addColorStop(1, color[2]);
-      g.fillStyle = s; g.fill(); g.lineWidth = 0.7; g.strokeStyle = '#3d3833'; g.stroke();
-      if (inside && scale > 18 && tilt > 0.1) { g.beginPath(); g.ellipse(hi[0], hi[1], r1 * 0.86, r1 * 0.86 * tilt, 0, 0, 7); g.fillStyle = '#4a443e'; g.fill(); g.beginPath(); g.ellipse(hi[0], hi[1], pipe * 0.5, pipe * 0.5 * tilt, 0, 0, 7); g.fillStyle = '#8f877c'; g.fill(); }
+      const s = g.createLinearGradient(lo[0] - Math.max(r0, r1), 0, lo[0] + Math.max(r0, r1), 0); s.addColorStop(0, shade(color, -0.15)); s.addColorStop(0.35, shade(color, 0.42)); s.addColorStop(1, shade(color, -0.3));
+      g.fillStyle = s; g.fill(); g.lineWidth = 0.7; g.strokeStyle = shade(color, -0.6); g.stroke();
+      if (inside && scale > 18 && tilt > 0.1) { g.beginPath(); g.ellipse(hi[0], hi[1], r1 * 0.86, r1 * 0.86 * tilt, 0, 0, 7); g.fillStyle = shade(color, -0.6); g.fill(); g.beginPath(); g.ellipse(hi[0], hi[1], pipe * 0.5, pipe * 0.5 * tilt, 0, 0, 7); g.fillStyle = color; g.fill(); }
     };
-    const iron = ['#7d756b', '#d3ccc0', '#6a625a'], lift = p.shut ? 0 : tall * 1.5;
-    ring(y - tall, pipe * 0.62, y, pipe * 1.02, iron, !p.shut);
-    ring(y + lift, pipe * 1.0, y + lift + tall * 0.85, pipe * 0.72, iron);
-    if (scale > 18) { const q = at([x, y + lift + tall * 0.4, z]); g.fillStyle = '#5b534b'; g.fillRect(q[0] + pipe * 0.55, q[1] - pipe * 0.32, pipe * 0.62, pipe * 0.5); }   // the lug that is hit with the hammer
+    const lift = p.shut ? 0 : tall * 1.5;
+    ring(y - tall, pipe * 0.62, y, pipe * 1.02, !p.shut);
+    ring(y + lift, pipe * 1.0, y + lift + tall * 0.85, pipe * 0.72);
+    if (scale > 18) { const q = at([x, y + lift + tall * 0.4, z]); g.fillStyle = shade(color, -0.4); g.fillRect(q[0] + pipe * 0.55, q[1] - pipe * 0.32, pipe * 0.62, pipe * 0.5); }   // the lug that is hit with the hammer
   }
 
   // A wheel jack: threaded rod with its nut (goes into the leg), square plate, fork, and the cream wheel
