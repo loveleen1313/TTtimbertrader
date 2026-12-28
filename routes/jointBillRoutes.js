@@ -2,7 +2,7 @@
 //   GET  /print3/:id          the joint bill, when the id is a joint bill (else the normal bill opens as always).
 //                             The same address form, so WhatsApp PDF, phone PDF and shared links work without changes.
 //   GET  /joint/:receiptId    choose which receipts to put together (goes to the joint bill if already linked)
-//   GET  /joint/links.json    for the receipts list: which receipts are linked (shown there as one card), and who has more than one open
+//   GET  /joint/links.json    for the receipts list: which receipts are linked (shown there as one row), and who has more than one open
 //   GET  /joint/find.json     one open receipt by its number (the same person with another phone number)
 //   GET/POST /joint/:id/close one payment closes all open receipts of the joint bill, each with its own exact share
 //   POST /joint               link them;  POST /joint/:id/unlink   back to separate bills
@@ -11,7 +11,7 @@ const express = require('express');
 const JointBill = require('./jointBillModel');
 const Client = require('./client');
 const ttreceipt = require('./reciept');
-const { summarise, lastDayRent } = require('./receiptRent');
+const { summarise, together, lastDayRent } = require('./receiptRent');
 const receiptMoney = require('./receiptMoney');
 const { typed } = require('./receiptNumber');
 const people = require('./peopleSearch');
@@ -108,17 +108,12 @@ router.get('/joint/links.json', wrap(async (req, res) => {
   open.forEach(r => { const c = r.receiptclientname; if (!c) return; const k = people.keyOf(c); by.set(k, (by.get(k) || []).concat(S(r._id))); });
   const several = {};
   by.forEach(list => { if (list.length > 1) list.forEach(id => { several[id] = list.length; }); });
-  // The card of each link in the list: all its open receipts together, with the same amounts as on their bills
+  // The one row of each link in the list: all its open receipts together, with the same amounts as on their bills
   const cards = {}, inside = groups.length ? await ttreceipt.find(Object.assign({ _id: { $in: groups.flatMap(g => g.receipts) } }, OPEN)).sort({ receiptdate: 1, _id: 1 }).populate([...people.ITEMS, ...people.MONEY]).lean() : [];
   groups.forEach(g => {
     const mine = inside.filter(r => g.receipts.some(x => S(x) === S(r._id))); if (mine.length < 2) return;
-    const items = new Map(), c = mine[0].receiptclientname || {}; let due = 0, advance = 0, pending = 0;
-    mine.forEach(r => {
-      const m = summarise(r); due += m.due; advance += m.advance; pending += receiptMoney.pending(r);
-      people.itemsOf(r, true).forEach(x => items.set(x.name, (items.get(x.name) || 0) + x.qty));
-    });
-    cards[g._id] = { name: S(c.clientName).trim(), phone: S(c.phone).trim(), address: S(c.address).trim(), due: paise(due), advance: paise(advance), pending: paise(pending),
-      items: [...items].map(([name, qty]) => ({ name, qty })), receipts: mine.map(r => ({ id: S(r._id), no: S(r.receiptChallannumber), date: r.receiptdate })) };
+    const m = together(mine.map(summarise)), pending = mine.reduce((t, r) => t + receiptMoney.pending(r), 0);
+    cards[g._id] = { due: paise(m.due), rent: paise(m.rent), extra: paise(m.extra), advance: paise(m.advance), left: paise(m.remaining), days: m.runway, pending: paise(pending), receipts: mine.map(r => ({ id: S(r._id), no: S(r.receiptChallannumber), date: r.receiptdate, items: people.itemsOf(r, true).map(x => x.name + ' × ' + x.qty).join(', ').slice(0, 90) })) };
   });
   res.set('Cache-Control', 'no-store').json({ linked, several, groups: cards });
 }));
@@ -236,5 +231,11 @@ router.post('/joint/:id/unlink', wrap(async (req, res) => {
   const left = await ttreceipt.find({ _id: { $in: group.receipts } }).select('receiptChallannumber').sort({ receiptdate: 1, _id: 1 }).lean();
   res.render('joint/separate', { rows: left.map(r => ({ id: S(r._id), no: S(r.receiptChallannumber) })), name: S(group.name) });
 }));
+
+// The money of all open receipts linked with this one, for its own page. null when it is not linked
+router.totalOf = async group => {
+  const list = await full(Object.assign({ _id: { $in: group.receipts } }, OPEN));
+  return list.length > 1 ? together(list.map(summarise)) : null;
+};
 
 module.exports = router;

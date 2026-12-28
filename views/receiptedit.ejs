@@ -65,7 +65,8 @@
 <script src="/javascripts/check-amount.js" defer></script>
             </section>
             <% if (joint && joint.receipts.length > 1) { %><link rel="stylesheet" href="/stylesheets/joint-list.css">
-            <div class="rj-strip"><span><i class="fa-solid fa-link"></i> Linked with <% joint.receipts.forEach((id, i) => { if (String(id) === String(receiptEdit._id)) return; %><a href="/return/<%= id %>"><%= joint.numbers[i] %></a> <% }) %></span><a href="/print3/<%= joint._id %>">Joint bill</a><a href="/joint/<%= receiptEdit._id %>?change=1">Change</a></div><% } %>
+            <div class="rj-strip"><span><i class="fa-solid fa-link"></i> Linked with <% joint.receipts.forEach((id, i) => { if (String(id) === String(receiptEdit._id)) return; %><a href="/return/<%= id %>"><%= joint.numbers[i] %></a> <% }) %></span><a href="/print3/<%= joint._id %>">Joint bill</a><a href="/joint/<%= receiptEdit._id %>?change=1">Change</a><% if (jointSum) { const jr = v => '₹' + Math.abs(Math.round(v)).toLocaleString('en-IN'); %>
+              <span class="rj-sum">All together: security <b><%= jr(jointSum.advance) %></b>, bill <b><%= jr(jointSum.due) %></b>, <b class="<%= jointSum.remaining < 0 ? 'bad' : 'good' %>"><%= jr(jointSum.remaining) %> <%= jointSum.remaining < 0 ? 'to take' : 'left' %></b><% if (jointSum.runway) { %>, enough for <b><%= jointSum.runway %> <%= jointSum.runway === 1 ? 'day' : 'days' %></b><% } %></span><% } %></div><% } %>
             <section class="table__body">
                 <div class="flee">
                   <div class="container">

@@ -1618,10 +1618,16 @@ function receiptTab(kind) {
       const tab = RECEIPT_TABS[kind];
       const kinds = Object.keys(RECEIPT_TABS);
       // The list and every tab's count load at the same time
+      const links = (await require('./jointBillModel').find().select('receipts').lean().catch(() => [])).map(g => g.receipts.map(String)), linked = links.flat();
       const [allproducts, clear, ...counts] = await Promise.all([
         populateReceiptList(ttreceipt.find(tab.filter).sort({ pinned: -1, _id: -1 })),
         ttreceipt.countDocuments({ final: 1 }),
-        ...kinds.map(k => ttreceipt.countDocuments(RECEIPT_TABS[k].filter))
+        ...kinds.map(async k => {
+          // Linked receipts show as one row, so they count as one
+          const [n, inTab] = await Promise.all([ttreceipt.countDocuments(RECEIPT_TABS[k].filter), linked.length ? ttreceipt.find({ $and: [{ _id: { $in: linked } }, RECEIPT_TABS[k].filter] }).distinct('_id') : []]);
+          const here = new Set(inTab.map(String));
+          return n - links.reduce((t, g) => t + Math.max(0, g.filter(x => here.has(x)).length - 1), 0);
+        })
       ]);
       const navCounts = { clear };
       kinds.forEach((k, i) => { navCounts[k] = counts[i]; });
@@ -2557,8 +2563,8 @@ router.get('/return/:id', async (req, res) => {
       const rentSummary = require('./receiptRent').summarise(receiptEdit);
       const godowns = (await require('./stockModels').Godown.find({}).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
       const ourCosts = await require('./receiptCostRoutes').costsFor(receiptEdit._id).catch(() => null);
-      const joint = await require('./jointBillModel').findOne({ receipts: receiptEdit._id }).lean().catch(() => null);
-      res.render('receiptedit', { receiptEdit, joint, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
+      const joint = await require('./jointBillModel').findOne({ receipts: receiptEdit._id }).lean().catch(() => null), jointSum = joint && await require('./jointBillRoutes').totalOf(joint).catch(() => null);
+      res.render('receiptedit', { receiptEdit, joint, jointSum, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
@@ -2679,8 +2685,8 @@ router.get('/viewrender/:id', isLoggedIn , async (req, res) => {
       const rentSummary = require('./receiptRent').summarise(receiptEdit);
       const godowns = (await require('./stockModels').Godown.find({}).lean()).sort((x, y) => (x.order - y.order) || (new Date(x.createdAt) - new Date(y.createdAt)));
       const ourCosts = await require('./receiptCostRoutes').costsFor(receiptEdit._id).catch(() => null);
-      const joint = await require('./jointBillModel').findOne({ receipts: receiptEdit._id }).lean().catch(() => null);
-      res.render('receiptedit', { receiptEdit, joint, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
+      const joint = await require('./jointBillModel').findOne({ receipts: receiptEdit._id }).lean().catch(() => null), jointSum = joint && await require('./jointBillRoutes').totalOf(joint).catch(() => null);
+      res.render('receiptedit', { receiptEdit, joint, jointSum, rentSummary, godowns, ourCosts, siteSaved: req.query.site === 'saved', godownSaved: req.query.godown === 'saved' });
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');

@@ -1,6 +1,6 @@
 // Call today (/calls): one line for each customer worth a call today, and why.
 //   take      the rent is more than the advance and material is still with them
-//   ending    the advance finishes within 3 days
+//   ending    the advance of all their receipts together finishes within 3 days
 //   close     all material is back but the receipt is still open
 //   after     the "Call after" days written on the receipt are over and nobody called since
 //   promise   they were called before and today (or earlier) is the day to call again
@@ -9,7 +9,7 @@ const express = require('express');
 const ttreceipt = require('./reciept');
 const phoneModel = require('./phone');
 const JointBill = require('./jointBillModel');
-const { summarise } = require('./receiptRent');
+const { summarise, together } = require('./receiptRent');
 const people = require('./peopleSearch');
 
 const router = express.Router();
@@ -30,11 +30,18 @@ async function callList(now = Date.now()) {
   const calls = await phoneModel.find({ receipt: { $in: list.map(r => r._id) } }).sort({ date: 1, _id: 1 }).populate({ path: 'by', select: 'fullname username', options: { lean: true } }).lean();
   const linkOf = new Map(links.flatMap(g => g.receipts.map(r => [S(r), S(g._id)])));
 
-  // One customer = one phone number. Receipts in Dropbox are kept as a list of their own.
+  // One customer = one phone number, or receipts that were linked by hand. Receipts in Dropbox are kept as a list of their own,
+  // but linked ones stay together as long as one of them is not in Dropbox.
+  const same = new Map(), top = k => { while (same.has(k)) k = same.get(k); return k; }, inUse = new Set(), first = new Map();
+  list.forEach(r => {
+    const g = linkOf.get(S(r._id)), k = r.receiptclientname && people.keyOf(r.receiptclientname); if (!g || !k) return;
+    if (r.dropbox !== 'on') inUse.add(g);
+    if (!first.has(g)) first.set(g, k); else if (top(k) !== top(first.get(g))) same.set(top(k), top(first.get(g)));
+  });
   const persons = new Map(), callsOf = new Map(), keyByReceipt = new Map();
   list.forEach(r => {
     const c = r.receiptclientname; if (!c) return;
-    const who = people.keyOf(c), box = r.dropbox === 'on', key = who + (box ? '#box' : '');
+    const who = top(people.keyOf(c)), box = r.dropbox === 'on' && !inUse.has(linkOf.get(S(r._id))), key = who + (box ? '#box' : '');
     keyByReceipt.set(S(r._id), who);
     if (!persons.has(key)) persons.set(key, { who, box, receipts: [] });
     persons.get(key).receipts.push(r);
@@ -56,8 +63,8 @@ async function callList(now = Date.now()) {
     if (take > 0 && out.length) why.push({ kind: 'take' });
     if (back.length) why.push({ kind: 'close', nos: back.map(x => x.no) });
     if (take <= 0) {
-      const soon = rs.filter(x => x.m.remaining >= 0 && x.m.runway != null && x.m.runway <= SOON && x.left.length);
-      if (soon.length) why.push({ kind: 'ending', nos: soon.map(x => x.no), day: plus(today, Math.min(...soon.map(x => x.m.runway))) });
+      const all = together(rs.map(x => x.m));
+      if (out.length && all.runway != null && all.runway <= SOON) why.push({ kind: 'ending', nos: out.map(x => x.no), day: plus(today, all.runway) });
     }
     rs.forEach(x => {
       const n = Number(x.r.callafter);

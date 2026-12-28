@@ -1197,7 +1197,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function getReceiptRows() {
         return Array.from(
-            tbody.querySelectorAll('tr.receipt-row')
+            tbody.querySelectorAll('tr.receipt-row:not(.joint-head)')
         );
     }
 

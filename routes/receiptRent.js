@@ -128,9 +128,16 @@ function summarise(receipt) {
   const dailyNow = costOnDay(1);
   const dailyLater = costOnDay(Infinity);
 
-  // Runway: how many more days the remaining advance covers
-  let runway = null;       // null = nothing is charging rent any more
-  if (dailyLater > 0 || dailyNow > 0) {
+  const { runway, coveredTill } = lasts(remaining, costOnDay);
+
+  return { rent, extra, due, advance, remaining, dailyNow, dailyLater, runway, coveredTill, costOnDay };
+}
+
+// How many more days this money covers. costOnDay(d): the rent of the d-th day from today.
+// null = nothing is charging rent any more
+function lasts(remaining, costOnDay) {
+  let runway = null;
+  if (costOnDay(Infinity) > 0 || costOnDay(1) > 0) {
     if (remaining <= 0) runway = 0;
     else {
       let left = remaining, d = 0;
@@ -139,9 +146,13 @@ function summarise(receipt) {
     }
   }
   const today = new Date(Date.now() + IST_MS); today.setUTCHours(0, 0, 0, 0);
-  const coveredTill = runway ? new Date(today.getTime() + runway * DAY_MS) : null;
-
-  return { rent, extra, due, advance, remaining, dailyNow, dailyLater, runway, coveredTill };
+  return { runway, coveredTill: runway ? new Date(today.getTime() + runway * DAY_MS) : null };
 }
 
-module.exports = { summarise, billRent, billParts, mtFor, lastDayRent };
+// Several receipts of one customer as one account: what is left on one pays for the other
+function together(list) {
+  const sum = k => list.reduce((t, m) => t + m[k], 0), remaining = sum('remaining');
+  return { rent: sum('rent'), extra: sum('extra'), due: sum('due'), advance: sum('advance'), remaining, dailyNow: sum('dailyNow'), ...lasts(remaining, d => list.reduce((t, m) => t + m.costOnDay(d), 0)) };
+}
+
+module.exports = { summarise, together, billRent, billParts, mtFor, lastDayRent };
