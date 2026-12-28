@@ -644,6 +644,7 @@
         <% if (item.wheelscaffolding) { %>
           <div>Wheels: <%= item.wheelscaffolding %></div>
         <% } %>
+        <%- include("scaffoldingticks", { s: item }) %>
       </div>
     </td>
 

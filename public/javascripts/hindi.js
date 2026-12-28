@@ -67,7 +67,7 @@
   const words = t => t.replace(/[A-Za-z]+/g, w => WORD[w.toLowerCase()] || w);
   function item(t) {
     return words(t
-      .replace(/^Additional charges\s*:/i, 'अन्य खर्च:')
+      .replace(/^Additional charges\s*:/i, 'अन्य खर्च:').replace(/^Included\s*:/, 'शामिल:')
       .replace(/^(Scaffolding .*) Extension$/, '$1 (आगे के दिन)')
       .replace(/Rs\s*([\d.,]+) for (\d+) days then Rs\s*([\d.,]+) per day/, '₹$1 में $2 दिन, फिर ₹$3 रोज')
       .replace(/Rs\s*([\d.,]+) per day/, '₹$1 रोज')

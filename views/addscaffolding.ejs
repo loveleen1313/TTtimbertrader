@@ -338,7 +338,7 @@ input[type="submit"]:hover {
     
 
 
-    <form action="/savescaffolding/<%= receiptEdit._id %>" method="POST">
+    <form action="/savescaffolding/<%= receiptEdit._id %>" method="POST"><script src="/javascripts/scaffold-ticks.js"></script>
   
       
       <table class="icards s">
@@ -666,22 +666,22 @@ input[type="submit"]:hover {
 
         <div class="checkbox-row">
             <div class="checkbox-item">
-                <input type="checkbox" id="Labourup${rowCounter}" name="Labourup[]" value="Labourup" checked class="checkbox-input">
+                <input type="checkbox" id="Labourup${rowCounter}" name="Labourup[]" value="Labourup" class="checkbox-input">
                 <label for="Labourup${rowCounter}" class="checkbox-label">Include Labour up</label>
             </div>
             <div class="checkbox-item">
-                <input type="checkbox" id="Labourdown${rowCounter}" name="Labourdown[]" value="Labourdown" checked class="checkbox-input">
+                <input type="checkbox" id="Labourdown${rowCounter}" name="Labourdown[]" value="Labourdown" class="checkbox-input">
                 <label for="Labourdown${rowCounter}" class="checkbox-label">Include Labour down</label>
             </div>
         </div>
 
         <div class="checkbox-row">
             <div class="checkbox-item">
-                <input type="checkbox" id="Transportup${rowCounter}" name="Transportup[]" value="Transportup" checked class="checkbox-input">
+                <input type="checkbox" id="Transportup${rowCounter}" name="Transportup[]" value="Transportup" class="checkbox-input">
                 <label for="Transportup${rowCounter}" class="checkbox-label">Include Transport up</label>
             </div>
             <div class="checkbox-item">
-                <input type="checkbox" id="Transportdown${rowCounter}" name="Transportdown[]" value="Transportdown" checked class="checkbox-input">
+                <input type="checkbox" id="Transportdown${rowCounter}" name="Transportdown[]" value="Transportdown" class="checkbox-input">
                 <label for="Transportdown${rowCounter}" class="checkbox-label">Include Transport down</label>
             </div>
         </div>
