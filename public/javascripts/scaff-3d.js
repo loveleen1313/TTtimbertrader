@@ -40,6 +40,11 @@
     return legs.sort((a, b) => a.inner - b.inner).slice(0, n).map((l, i) => ({ ...l, turned: 0.35 + ((i * 7) % 5) * 0.12 }));   // each wheel is turned a little differently
   }
 
+  // Cups on one cuplock: the top edge of the highest bottom cup is 1.5 ft below the top end of the pipe (as the shop says),
+  // the others go down evenly to just above the lower end. The ledgers sit in the cups counted here from the top.
+  const CUPS = { 10: [6, [0, 3]], 8: [5, [0, 2]], 5: [3, [0]] }, CUP_TOP = 1.5, CUP_LOW = 0.3;
+  const cupsOf = h => { const [n, shut] = CUPS[h]; return Array.from({ length: n }, (_, i) => ({ y: h - CUP_TOP - ((h - CUP_TOP - CUP_LOW) * i) / (n - 1), shut: shut.includes(i) })); };
+
   // All pieces of one set, in feet: x along the length, y up, z across. A pin is a point.
   function model(s) {
     const b = window.ttScaffBays(s.length, s.with65, true), a = window.ttScaffAcross(s.breadth);
@@ -47,14 +52,13 @@
     const list = n => [...Array(n.five).fill(5), ...Array(n.six).fill(6.5), ...Array(n.three).fill(3)], stand = l => l.reduce((at, w) => [...at, at[at.length - 1] + w], [0]);
     const bays = list(b), across = list(a), xs = stand(bays), zs = stand(across), wide = zs[zs.length - 1], pieces = [];   // where the legs stand
     const uprights = Array(Math.floor(s.height / 10)).fill(10), top = s.height % 10; if (top) uprights.push(top);
-    const levels = top === 8 ? uprights.length * 2 : s.height / 5, ys = Array.from({ length: levels }, (_, i) => (s.height * (i + 1)) / levels - 0.6);
+    const cups = []; uprights.reduce((y, h) => { cupsOf(h).forEach(c => cups.push({ y: y + c.y, shut: c.shut, of: 'cuplock' + h })); return y + h; }, 0);
+    const ys = cups.filter(c => c.shut).map(c => c.y).sort((m, n) => m - n);   // the heights where ledgers go round
     for (const x of xs) for (const z of zs) {
       let y = 0;
       uprights.forEach((h, i) => { if (i) pieces.push({ k: 'pin', a: [x, y, z] }); pieces.push({ k: 'cuplock' + h, a: [x, y, z], b: [x, y + h, z] }); y += h; });
     }
-    // cups on every leg: one where the ledgers sit (closed) and two between (open), none on a joint
-    const gap = s.height / levels, joints = uprights.slice(0, -1).map((h, i) => uprights.slice(0, i + 1).reduce((t, v) => t + v, 0));
-    for (const x of xs) for (const z of zs) for (const at of ys) for (const n of [0, 1, 2]) { const y = at - (gap * n) / 3; if (y > 0.8 && !joints.some(j => Math.abs(j - y) < 0.35)) pieces.push({ k: 'cup', a: [x, y, z], shut: !n, of: 'cuplock' + uprights[joints.filter(j => j < y).length] }); }
+    for (const x of xs) for (const z of zs) for (const c of cups) pieces.push({ k: 'cup', a: [x, c.y, z], shut: c.shut, of: c.of });
     for (const y of ys) {
       bays.forEach((w, i) => { for (const z of zs) pieces.push({ k: LEDGER[w], a: [xs[i], y, z], b: [xs[i + 1], y, z] }); });
       for (const x of xs) across.forEach((w, i) => pieces.push({ k: LEDGER[w], a: [x, y, zs[i]], b: [x, y, zs[i + 1]] }));
