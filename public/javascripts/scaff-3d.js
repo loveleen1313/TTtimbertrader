@@ -1,6 +1,6 @@
 // 3D picture of what is being written: scaffolding here, farma in farma-3d.js (the window, turning and zoom are shared).
 // Every cuplock, ledger and pin of one set is drawn, so the picture and the part numbers always agree.
-// Chalis (wooden and steel) typed on the form lie on the top ledgers.
+// Chalis (wooden and steel) typed on the form lie on the top ledgers, wheels stand under the legs.
 // scaff-parts.js sends 'ttscaff' whenever length, height, breadth or quantity changes.
 (function () {
   const KINDS = {
@@ -33,6 +33,13 @@
     return out;
   }
 
+  // Wheels go under the corner legs first. The whole scaffolding then stands higher by LIFT.
+  const LIFT = 1.35;
+  function wheelsUnder(n, xs, zs) {
+    const end = (l, v) => (v === l[0] || v === l[l.length - 1] ? 0 : 1), legs = xs.flatMap(x => zs.map(z => ({ x, z, inner: end(xs, x) + end(zs, z) })));
+    return legs.sort((a, b) => a.inner - b.inner).slice(0, n).map((l, i) => ({ ...l, turned: 0.35 + ((i * 7) % 5) * 0.12 }));   // each wheel is turned a little differently
+  }
+
   // All pieces of one set, in feet: x along the length, y up, z across. A pin is a point.
   function model(s) {
     const b = window.ttScaffBays(s.length, s.with65, true), a = window.ttScaffAcross(s.breadth);
@@ -45,14 +52,18 @@
       let y = 0;
       uprights.forEach((h, i) => { if (i) pieces.push({ k: 'pin', a: [x, y, z] }); pieces.push({ k: 'cuplock' + h, a: [x, y, z], b: [x, y + h, z] }); y += h; });
     }
+    // cups on every leg: one where the ledgers sit (closed) and two between (open), none on a joint
+    const gap = s.height / levels, joints = uprights.slice(0, -1).map((h, i) => uprights.slice(0, i + 1).reduce((t, v) => t + v, 0));
+    for (const x of xs) for (const z of zs) for (const at of ys) for (const n of [0, 1, 2]) { const y = at - (gap * n) / 3; if (y > 0.8 && !joints.some(j => Math.abs(j - y) < 0.35)) pieces.push({ k: 'cup', a: [x, y, z], shut: !n }); }
     for (const y of ys) {
       bays.forEach((w, i) => { for (const z of zs) pieces.push({ k: LEDGER[w], a: [xs[i], y, z], b: [xs[i + 1], y, z] }); });
       for (const x of xs) across.forEach((w, i) => pieces.push({ k: LEDGER[w], a: [x, y, zs[i]], b: [x, y, zs[i + 1]] }));
     }
-    // chalis are typed for all sets; one set is drawn
+    // chalis and wheels are typed for all sets; one set is drawn
     const each = n => Math.min(200, Math.ceil((n || 0) / (s.sets || 1))), deck = ys[ys.length - 1];
     const chalis = lay([...Array(each(s.wood)).fill('wood'), ...Array(each(s.steel)).fill('steel')], bays, xs, across, zs, deck);
-    return { pieces, bays, xs, across, zs, wide, height: s.height, deck, chalis, long: xs[xs.length - 1], bounds: [0, xs[xs.length - 1], 0, wide], left: -4, pad: 4, high: chalis.length > 0 };
+    const legs = xs.length * zs.length, wheels = wheelsUnder(each(s.wheel), xs, zs);
+    return { legs, wheels, low: wheels.length ? -LIFT : 0, pieces, bays, xs, across, zs, wide, height: s.height, deck, chalis, long: xs[xs.length - 1], bounds: [0, xs[xs.length - 1], 0, wide], left: -4, pad: 4, high: chalis.length > 0 };
   }
 
   let box, canvas, state = null, from = null, scene = null, yaw = -0.6, pitch = 0.22, zoom = 1, view = '3d';
@@ -76,7 +87,7 @@
       #s3d .msg[hidden] { display: none; }
       #s3d .key { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 9px 14px; font-size: 12.5px; }
       #s3d .key span { display: inline-flex; align-items: center; gap: 6px; }
-      #s3d .key i { width: 16px; height: 5px; border-radius: 3px; } #s3d .key i.chali { height: 10px; border-radius: 2px; border: 1px solid rgba(0,0,0,.35); } #s3d .key i.dot { width: 8px; height: 8px; border-radius: 50%; }
+      #s3d .key i { width: 16px; height: 5px; border-radius: 3px; } #s3d .key i.chali { height: 10px; border-radius: 2px; border: 1px solid rgba(0,0,0,.35); } #s3d .key i.dot { width: 8px; height: 8px; border-radius: 50%; } #s3d .key i.wheel { width: 11px; height: 11px; border-radius: 50%; background: #efe3c2; border: 2px solid #7d6d45; }
       #s3d.full { inset: 0 !important; width: auto !important; max-width: none; border: 0; border-radius: 0; display: flex; flex-direction: column; background: #fff; }
       #s3d.full .h { cursor: default; padding-top: max(9px, env(safe-area-inset-top)); } #s3d.full .h b { font-size: 16px; } #s3d.full button { height: 40px; font-size: 14px; }
       #s3d.full .view { flex: 1; min-height: 0; } #s3d.full canvas { height: 100%; } #s3d.full .key { font-size: 14px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
@@ -127,43 +138,94 @@
     canvas.width = W * dpr; canvas.height = H * dpr;
     const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.lineCap = 'round';
     if (!scene) return;
-    const { long, height, wide } = scene, [bx0, bx1, bz0, bz1] = scene.bounds, mid = [long / 2, scene.height / 2, scene.wide / 2], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const { long, height, wide, low = 0 } = scene, [bx0, bx1, bz0, bz1] = scene.bounds, mid = [long / 2, scene.height / 2, scene.wide / 2], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const far = Math.hypot(long, scene.height, scene.wide) * 2.4 + 12;
     const turn = ([x, y, z]) => { x -= mid[0]; y -= mid[1]; z = mid[2] - z; const a = x * cy + z * sy, b = -x * sy + z * cy; return [a, y * cp - b * sp, y * sp + b * cp]; };
     const flat = q => { const [a, b, c] = turn(q), k = far / (far - c); return [a * k, b * k, k, c]; };
     // fit the whole thing, with the person and the labels, in the window
-    const edge = []; const close = view.startsWith('top'); for (const x of close ? [bx0, bx1] : [scene.left, long + 1]) for (const y of close ? [height - 2, height] : [0, height]) for (const z of [bz0, bz1]) edge.push(flat([x, y, z]));
+    const edge = []; const close = view.startsWith('top'); for (const x of close ? [bx0, bx1] : [scene.left, long + 1]) for (const y of close ? [height - 2, height] : [low, height]) for (const z of [bz0, bz1]) edge.push(flat([x, y, z]));
     const lo = i => Math.min(...edge.map(e => e[i])), hi = i => Math.max(...edge.map(e => e[i]));
     const scale = Math.min((W - 70) / (hi(0) - lo(0)), (H - 62) / (hi(1) - lo(1))) * zoom, ox = W / 2 - ((hi(0) + lo(0)) / 2) * scale, oy = H / 2 - 6 + ((hi(1) + lo(1)) / 2) * scale;
     const at = q => { const [a, b, k, c] = flat(q); return [ox + a * scale, oy - b * scale, k, c]; };
     const path = (pts, close) => { g.beginPath(); pts.map(at).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (close) g.closePath(); };
     // ground, one square is 5 ft
-    if (pitch > 0.01) { const p = scene.pad; path([[scene.left - 1, 0, -p], [long + p, 0, -p], [long + p, 0, wide + p], [scene.left - 1, 0, wide + p]], true); g.fillStyle = 'rgba(120,130,150,.16)'; g.fill(); }
+    if (pitch > 0.01) { const p = scene.pad; path([[scene.left - 1, low, -p], [long + p, low, -p], [long + p, low, wide + p], [scene.left - 1, low, wide + p]], true); g.fillStyle = 'rgba(120,130,150,.16)'; g.fill(); }
     const eye = [mid[0] - far * cp * sy, mid[1] + far * sp, mid[2] - far * cp * cy];
     // sizes
     const label = (q, text, dx, dy) => { const [x, y] = at(q); g.font = '600 ' + (isFull() ? 16 : 12) + 'px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(text, x + dx, y + dy); g.fillStyle = '#101828'; g.fillText(text, x + dx, y + dy); };
     if (scene.paint) { const c = { g, at, eye, scale, label, close, man: !close, person: () => person(g, at, wide / 2, scale, scene.man) }; scene.paint(c); scene.labels(c); return; }
-    const thick = Math.max(0.55, Math.min(1.5, scale / 14)), cut = scene.chalis.length ? scene.deck : Infinity, stubs = [];
+    const thick = Math.max(0.55, Math.min(1.5, scale / 14), scale * 0.036), cut = scene.chalis.length ? scene.deck : Infinity, stubs = [];
+    // what is nearer is drawn later: legs stand and ledgers lie, so only the distance on the ground counts
+    const away = q => turn([q[0], mid[1], q[2]])[2];
     // the leg ends standing above the chalis are drawn apart, so that they come in front of or behind them rightly
-    const list = scene.pieces.map(p => { if (p.b && p.b[1] > cut) { stubs.push({ ...p, a: [p.a[0], cut, p.a[2]] }); p = { ...p, b: [p.b[0], cut, p.b[2]] }; } const a = at(p.a), b = p.b ? at(p.b) : a; return { p, a, b, c: (a[3] + b[3]) / 2 + (p.b ? 0 : 0.4) }; });
-    list.push({ man: true, c: turn([-2.6, 3, scene.wide / 2])[2] }); list.sort((m, n) => m.c - n.c);
+    const list = scene.pieces.map(p => { if (p.b && p.b[1] > cut) { stubs.push({ ...p, a: [p.a[0], cut, p.a[2]] }); p = { ...p, b: [p.b[0], cut, p.b[2]] }; } const a = at(p.a), b = p.b ? at(p.b) : a; return { p, a, b, c: (away(p.a) + away(p.b || p.a)) / 2 + (p.k === 'cup' ? 0.02 : p.b ? 0 : 0.04) }; });
+    scene.wheels.forEach(w => list.push({ w, c: away([w.x, 0, w.z]) - 0.01 }));
+    const ground = q => at([q[0], q[1] + low, q[2]]);
+    list.push({ man: true, c: away([-2.6, 0, scene.wide / 2]) }); list.sort((m, n) => m.c - n.c);
+    const pipe = 4 * thick;
     const rod = (p, a, b) => {
+      if (p.k === 'cup') return cup(g, at, p, pipe * a[2], scale, sp);
       const [, color, w] = KINDS[p.k];
+      if (p.k.startsWith('ledger')) { const t = Math.min(0.2, (pipe * 0.85) / scale / Math.hypot(p.b[0] - p.a[0], p.b[2] - p.a[2])), mix = (m, n) => m.map((v, i) => v + (n[i] - v) * t); [a, b] = [at(mix(p.a, p.b)), at(mix(p.b, p.a))]; }   // ends in the cup
       if (!p.b) { g.beginPath(); g.arc(a[0], a[1], Math.max(2.4, 3.4 * thick), 0, 7); g.fillStyle = color; g.fill(); g.lineWidth = 1; g.strokeStyle = '#fff'; g.stroke(); return; }
       g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = color; g.lineWidth = w * thick * a[2]; g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = Math.max(0.5, w * thick * 0.28); g.stroke();
     };
     const above = eye[1] > scene.deck;
-    const frame = () => { for (const { p, a, b, man } of list) man ? person(g, at, scene.wide / 2, scale) : rod(p, a, b); }, ends = () => stubs.forEach(p => rod(p, at(p.a), at(p.b)));
+    const frame = () => { for (const { p, a, b, man, w } of list) man ? person(g, ground, scene.wide / 2, scale) : w ? wheel(g, at, turn, w, scale) : rod(p, a, b); }, ends = () => stubs.forEach(p => rod(p, at(p.a), at(p.b)));
     const floor = () => { const c = q => turn([(q.x[0] + q.x[1]) / 2, q.y[0], (q.z[0] + q.z[1]) / 2])[2]; [...scene.chalis].sort((m, n) => (above ? m.layer - n.layer : n.layer - m.layer) || c(m) - c(n)).forEach(q => chali(g, at, eye, q, scale)); };
     (above ? [frame, floor, ends] : [ends, floor, frame]).forEach(f => f());
     const near = turn([0, 0, 0])[2] > turn([0, 0, scene.wide])[2] ? 0 : scene.wide, endOn = Math.abs(cy) < 0.35;
     if (close) return;
-    if (!endOn && scene.bays.length <= 9) scene.bays.forEach((w, i) => label([scene.xs[i] + w / 2, 0, near], w + '', 0, 17)); else if (!endOn) label([long / 2, 0, near], long + ' ft', 0, 17);
-    if (Math.abs(sy) > 0.35) { const x = turn([0, 0, 0])[2] > turn([long, 0, 0])[2] ? 0 : long; const n = scene.across.length, one = at([x, 0, 0]), other = at([x, 0, scene.wide]), side = endOn ? 0 : x ? 16 : -16;
-      if (n > 1 && Math.hypot(one[0] - other[0], one[1] - other[1]) / n > 20) scene.across.forEach((w, i) => label([x, 0, scene.zs[i] + w / 2], w + '', side, 17)); else label([x, 0, scene.wide / 2], scene.wide + ' ft', side, 17); }
+    if (!endOn && scene.bays.length <= 9) scene.bays.forEach((w, i) => label([scene.xs[i] + w / 2, low, near], w + '', 0, 17)); else if (!endOn) label([long / 2, low, near], long + ' ft', 0, 17);
+    if (Math.abs(sy) > 0.35) { const x = turn([0, 0, 0])[2] > turn([long, 0, 0])[2] ? 0 : long; const n = scene.across.length, one = at([x, low, 0]), other = at([x, low, scene.wide]), side = endOn ? 0 : x ? 16 : -16;
+      if (n > 1 && Math.hypot(one[0] - other[0], one[1] - other[1]) / n > 20) scene.across.forEach((w, i) => label([x, low, scene.zs[i] + w / 2], w + '', side, 17)); else label([x, low, scene.wide / 2], scene.wide + ' ft', side, 17); }
     label([long, scene.height, near], scene.height + ' ft', cy >= 0 ? 24 : -24, 4);
   }
+
+  // One cup pair: the bottom cup is welded on and opens upwards, the loose top cup with its lug comes down on it and locks the ledgers
+  function cup(g, at, p, pipe, scale, sp) {
+    const [x, y, z] = p.a, tall = Math.max(0.15, (pipe * 0.75) / scale), tilt = Math.max(0, Math.min(0.5, sp));
+    const ring = (y0, r0, y1, r1, color, inside) => {
+      const lo = at([x, y0, z]), hi = at([x, y1, z]);
+      g.beginPath(); g.moveTo(lo[0] - r0, lo[1]); g.lineTo(hi[0] - r1, hi[1]); g.ellipse(hi[0], hi[1], r1, r1 * tilt, 0, Math.PI, 0); g.lineTo(lo[0] + r0, lo[1]); g.ellipse(lo[0], lo[1], r0, r0 * tilt, 0, 0, Math.PI); g.closePath();
+      const s = g.createLinearGradient(lo[0] - Math.max(r0, r1), 0, lo[0] + Math.max(r0, r1), 0); s.addColorStop(0, color[0]); s.addColorStop(0.35, color[1]); s.addColorStop(1, color[2]);
+      g.fillStyle = s; g.fill(); g.lineWidth = 0.7; g.strokeStyle = '#3d3833'; g.stroke();
+      if (inside && scale > 18 && tilt > 0.1) { g.beginPath(); g.ellipse(hi[0], hi[1], r1 * 0.86, r1 * 0.86 * tilt, 0, 0, 7); g.fillStyle = '#4a443e'; g.fill(); g.beginPath(); g.ellipse(hi[0], hi[1], pipe * 0.5, pipe * 0.5 * tilt, 0, 0, 7); g.fillStyle = '#8f877c'; g.fill(); }
+    };
+    const iron = ['#7d756b', '#d3ccc0', '#6a625a'], lift = p.shut ? 0 : tall * 1.5;
+    ring(y - tall, pipe * 0.62, y, pipe * 1.02, iron, !p.shut);
+    ring(y + lift, pipe * 1.0, y + lift + tall * 0.85, pipe * 0.72, iron);
+    if (scale > 18) { const q = at([x, y + lift + tall * 0.4, z]); g.fillStyle = '#5b534b'; g.fillRect(q[0] + pipe * 0.55, q[1] - pipe * 0.32, pipe * 0.62, pipe * 0.5); }   // the lug that is hit with the hammer
+  }
+
+  // A wheel jack: threaded rod with its nut (goes into the leg), square plate, fork, and the cream wheel
+  function wheel(g, at, turn, { x, z, turned }, scale) {
+    const R = 0.34, HALF = 0.1, axle = R - LIFT, plate = -0.55, side = 0.27, off = 0.12, fine = scale > 22;
+    const d = [Math.cos(turned), Math.sin(turned)], n = [-d[1], d[0]];                     // rolling direction, and along the axle
+    const pt = (f, y, s) => [x + d[0] * f + n[0] * s, y, z + d[1] * f + n[1] * s];            // f forward, s sideways
+    const deep = q => turn(q)[2], fill = (pts, color, edge, w) => { g.beginPath(); pts.map(at).forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b))); g.closePath(); g.fillStyle = color; g.fill(); if (edge) { g.lineWidth = w || 0.8; g.strokeStyle = edge; g.stroke(); } };
+    const ring = (r, s, m = 24) => Array.from({ length: m }, (_, i) => pt(off + r * Math.cos((i * 2 * Math.PI) / m), axle + r * Math.sin((i * 2 * Math.PI) / m), s));
+    const near = deep(pt(off, axle, 1)) > deep(pt(off, axle, -1)) ? 1 : -1, wide = HALF + 0.035;
+    const cheek = s => fill([pt(-0.1, plate, s), pt(0.12, plate, s), pt(off + 0.09, axle + 0.02, s), pt(off + 0.05, axle - 0.07, s), pt(off - 0.05, axle - 0.07, s), pt(off - 0.09, axle + 0.02, s)], '#5d6875', '#2f3843');
+    cheek(-near * wide);
+    const a = ring(R, -HALF), b = ring(R, HALF), tread = a.map((q, i) => { const j = (i + 1) % a.length; return { q: [q, a[j], b[j], b[i]], up: Math.sin(((i + 0.5) * 2 * Math.PI) / a.length) }; });
+    tread.sort((m, k) => deep(m.q[0]) + deep(m.q[2]) - deep(k.q[0]) - deep(k.q[2])).forEach(t => { const l = 66 + t.up * 14, c = 'hsl(42 38% ' + l + '%)'; fill(t.q, c, c); });
+    fill(ring(R, near * HALF), '#efe3c2', '#7d6d45', fine ? 1.2 : 0.8);
+    if (fine) fill(ring(R * 0.62, near * HALF), '#e2d3a8', 'rgba(110,94,56,.55)');
+    cheek(near * wide);
+    fill(ring(0.05, near * (wide + 0.02), 10), '#c4ccd4', '#2f3843');
+    // plate, then the rod on it
+    const top = plate + 0.05, corner = y => [[-side, y, -side], [side, y, -side], [side, y, side], [-side, y, side]].map(q => [x + q[0], y, z + q[2]]), up = corner(top), down = corner(plate);
+    [0, 1, 2, 3].map(i => [up[i], up[(i + 1) % 4], down[(i + 1) % 4], down[i]]).sort((m, k) => deep(m[0]) + deep(m[1]) - deep(k[0]) - deep(k[1])).forEach(q => fill(q, '#6d4630', '#4b2e1e', 0.6));
+    fill(up, '#8f6146', '#4b2e1e', 0.6);
+    const p0 = at([x, top, z]), p1 = at([x, 0.02, z]), w = Math.max(1.6, scale * 0.12);
+    const line = (color, width, dash) => { g.save(); g.lineCap = 'butt'; g.setLineDash(dash || []); g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.strokeStyle = color; g.lineWidth = width; g.stroke(); g.restore(); };
+    line('#a9714c', w); if (scale > 12) line('#5a3522', w * 1.12, [Math.max(0.8, scale * 0.018), Math.max(1, scale * 0.025)]);
+    fill([[-0.1, -0.17], [0.1, -0.17], [0.1, -0.09], [-0.1, -0.09]].map(([s, y]) => { const c = [turnSide(turn)[0] * s, turnSide(turn)[1] * s]; return [x + c[0], y, z + c[1]]; }), '#7a4c33', '#4b2e1e', 0.6);   // nut
+  }
+  // the direction on the ground that is left to right on the screen
+  function turnSide(turn) { const o = turn([0, 0, 0]), a = turn([1, 0, 0])[0] - o[0], b = turn([0, 0, 1])[0] - o[0], l = Math.hypot(a, b) || 1; return [a / l, b / l]; }
 
   // A steel chali is a frame of square pipes: 10 long ones, 6 across on top and one more under each end, open in between
   function steelChali(g, at, eye, q, scale) {
@@ -235,6 +297,7 @@
       const count = {}; scene.pieces.forEach(p => { count[p.k] = (count[p.k] || 0) + 1; });
       for (const k in KINDS) if (count[k]) { const e = document.createElement('span'), i = document.createElement('i'); i.style.background = KINDS[k][1]; if (k === 'pin') i.className = 'dot'; e.append(i, KINDS[k][0] + ': ' + count[k]); key.append(e); }
       for (const k in CHALIS) if (s[k]) { const e = document.createElement('span'), i = document.createElement('i'), n = Math.ceil(s[k] / s.sets); i.className = 'chali'; i.style.background = CHALIS[k][1]; e.append(i, CHALIS[k][0] + ': ' + n + (s[k] % s.sets ? ' (' + s[k] + ' in all)' : '')); key.append(e); }
+      if (s.wheel) { const e = document.createElement('span'), i = document.createElement('i'), n = Math.ceil(s.wheel / s.sets); i.className = 'wheel'; e.append(i, 'Wheel: ' + n + (n === scene.legs ? '' : ' for ' + scene.legs + ' legs') + (s.wheel % s.sets ? ' (' + s.wheel + ' in all)' : '')); key.append(e); }
       if (s.sets > 1) { const e = document.createElement('span'); e.style.color = '#667085'; e.textContent = 'for one set'; key.append(e); }
     }
     draw();

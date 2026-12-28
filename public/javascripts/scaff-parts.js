@@ -92,16 +92,16 @@
     tell(row);
   }
 
-  // For the 3D picture (scaff-3d.js): the size, and the chalis typed for all sets
-  const CHALI = { wood: 'Woodernchali[]', steel: 'Steelchali[]' };
+  // For the 3D picture (scaff-3d.js): the size, and the chalis and wheels typed for all sets
+  const EXTRA = { wood: 'Woodernchali[]', steel: 'Steelchali[]', wheel: 'wheelscaffolding[]' };
   function tell(row) {
     const count = n => { const e = row.querySelector('[name="' + n + '"]'); return Math.max(0, Math.floor(e ? e.value : 0) || 0); };
-    row.dispatchEvent(new CustomEvent('ttscaff', { bubbles: true, detail: { ...row.ttSize, wood: count(CHALI.wood), steel: count(CHALI.steel) } }));
+    row.dispatchEvent(new CustomEvent('ttscaff', { bubbles: true, detail: { ...row.ttSize, wood: count(EXTRA.wood), steel: count(EXTRA.steel), wheel: count(EXTRA.wheel) } }));
   }
 
   document.addEventListener('input', e => {
     const n = e.target.name;
-    if (n === CHALI.wood || n === CHALI.steel) { const row = rowOf(e.target); if (row && row.ttSize) tell(row); return; }
+    if (Object.values(EXTRA).includes(n)) { const row = rowOf(e.target); if (row && row.ttSize) tell(row); return; }
     if (n !== 'length[]' && n !== 'height[]' && n !== 'breadthscaffolding[]' && n !== 'quantityscaffolding[]') return;
     const row = rowOf(e.target); if (!row) return;
     if (n === 'length[]') row.dataset.with65 = '';
