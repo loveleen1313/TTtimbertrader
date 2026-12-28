@@ -4,7 +4,8 @@
 //  One list for both businesses. mount() puts the same pages under another address with another look.
 // ======================================================================
 const express = require('express');
-const { Contractor, WORKS, UNITS, STARS } = require('./contractorModel');
+const bodyParser = require('body-parser');
+const { Contractor, ContractorPhoto, WORKS, UNITS, STARS } = require('./contractorModel');
 const nameCase = require('./nameCase');
 const User = require('./users');
 
@@ -23,12 +24,28 @@ async function worksOf(list) {
   typed.forEach(w => { const k = known.find(x => same(x, w)) || nameCase(w); if (!out.some(x => same(x, k))) out.push(k); });
   return out;
 }
+const MAX_PHOTOS = 12;
+const money = v => Number(S(v).replace(/[,₹\s]/g, ''));
 function rateOf(b, works, req) {
-  const n = Number(S(b.rate).replace(/[,₹\s]/g, ''));
+  const n = money(b.rate);
   if (!S(b.rate).trim()) return null;
   if (!(n > 0) || n > 1e9) throw new Problem('Please write the rate as a number.');
-  return { work: works.find(w => same(w, b.rateWork)) || works[0], rate: Math.round(n * 100) / 100, unit: UNITS.includes(b.unit) ? b.unit : UNITS[0],
+  const to = S(b.rateTo).trim() ? money(b.rateTo) : 0;
+  if (S(b.rateTo).trim() && (!(to >= n) || to > 1e9)) throw new Problem('The “up to” rate must be a number bigger than the first rate.');
+  return { work: works.find(w => same(w, b.rateWork)) || works[0], kind: text(b.kind, 60), ...(to > n ? { to: Math.round(to * 100) / 100 } : {}), rate: Math.round(n * 100) / 100, unit: UNITS.includes(b.unit) ? b.unit : UNITS[0],
     material: ['labour', 'with'].includes(b.material) ? b.material : '', what: text(b.what, 160), by: req.user._id };
+}
+// Many rates typed at once, one on each line: "Gypsum 80-150", "PVC: ₹50 to 100", "Glass 250"
+function ratesOf(b, works, req) {
+  const lines = S(b.lines).split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!lines.length) throw new Problem('Please write the rates, one on each line.');
+  if (lines.length > 60) throw new Problem('Please write not more than 60 rates at once.');
+  return lines.map(l => {
+    const m = /^(.*?\D)??[\s:=–-]*(?:₹|rs\.?)?\s*(\d[\d,]*(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(?:₹|rs\.?)?\s*(\d[\d,]*(?:\.\d+)?))?$/i.exec(l);
+    const kind = m && S(m[1]).replace(/(?:₹|\brs\.?)\s*$/i, '').replace(/[\s:=–-]+$/, '').trim();
+    if (!kind) throw new Problem('This line is not clear: “' + l.slice(0, 60) + '”. Write it like: Gypsum 80-150');
+    return rateOf({ kind, rate: m[2], rateTo: m[3], rateWork: b.rateWork, unit: b.unit, material: b.material, what: b.what }, works, req);
+  });
 }
 function reviewOf(b, req) {
   const stars = Number(b.stars);
@@ -60,10 +77,11 @@ async function setBest(id, works) {
 
 async function viewer() {
   const names = new Map((await User.find({}).select('fullname username').lean()).map(u => [S(u._id), text(u.fullname || u.username, 40)]));
-  const by = id => names.get(S(id)) || '';
+  const by = id => names.get(S(id)) || '', photos = new Map();
+  (await ContractorPhoto.find({}).sort({ _id: -1 }).select('person').lean()).forEach(p => { const k = S(p.person); if (!photos.has(k)) photos.set(k, []); photos.get(k).push(S(p._id)); });
   return c => ({
-    id: S(c._id), name: c.name || '', phone: c.phone || '', phone2: c.phone2 || '', works: c.works || [], bestFor: c.bestFor || [], area: c.area || '', note: c.note || '', added: c.createdAt, by: by(c.by),
-    rates: (c.rates || []).map(r => ({ id: S(r._id), work: r.work, rate: r.rate, unit: r.unit, material: r.material || '', what: r.what || '', at: r.at, by: by(r.by) })).reverse(),     // newest first
+    id: S(c._id), name: c.name || '', phone: c.phone || '', phone2: c.phone2 || '', works: c.works || [], bestFor: c.bestFor || [], area: c.area || '', note: c.note || '', added: c.createdAt, by: by(c.by), photos: photos.get(S(c._id)) || [],
+    rates: (c.rates || []).map(r => ({ id: S(r._id), work: r.work, kind: r.kind || '', rate: r.rate, to: r.to || 0, unit: r.unit, material: r.material || '', what: r.what || '', at: r.at, by: by(r.by) })).reverse(),     // newest first
     reviews: (c.reviews || []).map(r => ({ id: S(r._id), stars: r.stars, used: !!r.used, from: r.from || '', text: r.text || '', at: r.at, by: by(r.by) })).reverse()
   });
 }
@@ -78,7 +96,7 @@ function mount(router, base, guard, render) {
   });
 
   // Every change answers with the whole person again, so the page can redraw it
-  const change = (path, work) => router.post(base + path, guard, async (req, res) => {
+  const change = (path, work, ...before) => router.post(base + path, guard, ...before, async (req, res) => {
     try {
       if (req.params.id !== undefined && !isId(req.params.id)) throw new Problem('This person was not found.');
       const out = await work(req, res) || {};
@@ -110,7 +128,32 @@ function mount(router, base, guard, render) {
     const c = await alive(req.params.id), r = rateOf(req.body, c.works, req);
     if (!r) throw new Problem('Please write the rate.');
     await Contractor.updateOne({ _id: c._id }, { $push: { rates: { $each: [r], $slice: -200 } } }, { runValidators: true });
-    res.locals.daybookCtx = c.name + ' · ' + r.work + ' ₹' + r.rate + ' per ' + r.unit;
+    res.locals.daybookCtx = [c.name, r.work, r.kind].filter(Boolean).join(' · ') + ' ₹' + r.rate + (r.to ? ' to ' + r.to : '') + ' per ' + r.unit;
+  });
+  change('/:id/rates', async (req, res) => {
+    const c = await alive(req.params.id), all = ratesOf(req.body, c.works, req);
+    await Contractor.updateOne({ _id: c._id }, { $push: { rates: { $each: all.reverse(), $slice: -200 } } }, { runValidators: true });   // shown newest first: turned round, so they stand as typed
+    res.locals.daybookCtx = c.name + ' · ' + all.length + ' rates';
+  });
+  // Photos: sent as a small JPEG
+  const jpeg = bodyParser.raw({ type: 'image/jpeg', limit: '900kb' });
+  router.get(base + '/:id/photo/:photo', guard, async (req, res, next) => {
+    try {
+      const p = isId(req.params.id) && isId(req.params.photo) && await ContractorPhoto.findOne({ _id: req.params.photo, person: req.params.id }).lean();
+      if (!p) return res.status(404).end();
+      res.set({ 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=31536000' }).end(Buffer.from(p.jpg.buffer || p.jpg));
+    } catch (e) { next(e); }
+  });
+  change('/:id/photo', async (req, res) => {
+    const c = await alive(req.params.id), jpg = req.body;
+    if (!Buffer.isBuffer(jpg) || jpg.length < 100 || jpg.readUIntBE(0, 3) !== 0xffd8ff) throw new Problem('This is not a photo.');
+    if (await ContractorPhoto.countDocuments({ person: c._id }) >= MAX_PHOTOS) throw new Problem('There are already ' + MAX_PHOTOS + ' photos. Please delete an old one first.');
+    await ContractorPhoto.create({ person: c._id, jpg, by: req.user._id });
+    res.locals.daybookCtx = c.name;
+  }, jpeg);
+  change('/:id/photo/:line/delete', async req => {
+    if (!isId(req.params.line)) throw new Problem('This photo was not found.');
+    await ContractorPhoto.deleteOne({ _id: req.params.line, person: (await alive(req.params.id))._id });
   });
   change('/:id/review', async (req, res) => {
     const c = await alive(req.params.id), r = reviewOf(req.body, req);

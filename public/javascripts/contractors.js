@@ -17,14 +17,15 @@
   const score = p => (p.reviews.length ? p.reviews.reduce((s, r) => s + r.stars, 0) / p.reviews.length : 0);
   const word = n => D.stars[Math.max(1, Math.min(5, Math.round(n)))];
   const isBest = (p, w) => (w ? p.bestFor.includes(w) : p.bestFor.length > 0);
-  // the newest rate of each kind (work + unit + labour or with material); p.rates is newest first
-  const latest = (p, w) => { const seen = new Set(); return p.rates.filter(r => (!w || r.work === w) && !seen.has(r.work + r.unit + r.material) && seen.add(r.work + r.unit + r.material)); };
-  const rateText = r => rs(r.rate) + (r.unit === 'full job' ? ' full job' : ' per ' + r.unit);
+  // the newest rate of each kind (work + type + unit + labour or with material); p.rates is newest first
+  const kindOf = r => [r.work, r.kind.toLowerCase(), r.unit, r.material].join('|');
+  const latest = (p, w) => { const seen = new Set(); return p.rates.filter(r => (!w || r.work === w) && !seen.has(kindOf(r)) && seen.add(kindOf(r))); };
+  const rateText = r => rs(r.rate) + (r.to ? ' to ' + rs(r.to) : '') + (r.unit === 'full job' ? ' full job' : ' per ' + r.unit);
   function stars(n, big) { const s = el('span', 'ct-stars' + (big ? ' big' : '')); s.setAttribute('aria-hidden', 'true'); for (let i = 1; i <= 5; i++) s.append(el('i', 'fa-star ' + (i <= Math.round(n) ? 'fa-solid' : 'fa-regular'))); return s; }
 
   function shown() {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const hit = people.filter(p => (!work || p.works.includes(work)) && words.every(w => [p.name, p.phone, p.phone2, p.area, p.note, ...p.works, ...p.rates.map(r => r.what)].join(' ').toLowerCase().includes(w)));
+    const hit = people.filter(p => (!work || p.works.includes(work)) && words.every(w => [p.name, p.phone, p.phone2, p.area, p.note, ...p.works, ...p.rates.map(r => r.kind + ' ' + r.what)].join(' ').toLowerCase().includes(w)));
     const best = (a, b) => isBest(b, work) - isBest(a, work) || score(b) - score(a) || b.reviews.length - a.reviews.length;
     if (sort === 'new') return hit.sort((a, b) => new Date(b.added) - new Date(a.added));
     if (sort === 'low') {   // rates can be compared only in one unit: the unit most people gave comes first
@@ -72,7 +73,7 @@
     const all = latest(p, work), n = p.reviews.length, used = p.reviews.filter(r => r.used).length;
     const open = btn('ct-name', () => openPerson(p.id), nameOf(p));
     const others = p.works.filter(w => w !== work);
-    const rates = el('div', 'ct-rates', all.length ? all.slice(0, 3).map(r => el('p', '', el('b', '', rateText(r)), ' ' + [work ? '' : r.work, MATERIAL[r.material], r.what].filter(Boolean).join(', '))) : el('p', 'none', 'No rate noted'), all.length > 3 ? el('p', 'none', '+' + (all.length - 3) + ' more') : '');
+    const rates = el('div', 'ct-rates', all.length ? all.slice(0, 3).map(r => el('p', '', el('b', '', rateText(r)), ' ' + [r.kind || (work ? '' : r.work), MATERIAL[r.material], r.what].filter(Boolean).join(', '))) : el('p', 'none', 'No rate noted'), all.length > 3 ? el('p', 'none', '+' + (all.length - 3) + ' more') : '');
     const how = el('div', 'ct-how', n ? [stars(score(p)), el('b', '', word(score(p))), el('small', '', n + (n === 1 ? ' review' : ' reviews') + (used ? ', we used them' : ''))] : el('small', '', 'No review yet'));
     const li = el('article', 'ct-row' + (n && score(p) < 1.5 ? ' avoid' : ''),
       el('div', 'ct-who', open, el('div', 'ct-badges', badges(p)), el('p', '', [work && others.length ? 'Also ' + others.join(', ') : work ? '' : p.works.join(', '), p.area].filter(Boolean).join(' · '))), rates, how, el('div', 'ct-call', contact(p)));
@@ -87,8 +88,8 @@
 
   // ---- saving ----
   async function send(path, body) {
-    let r, d;
-    try { r = await fetch(D.base + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body || {}) }); } catch (e) { throw new Error('No internet. It was not saved.'); }
+    let r, d; const photo = body instanceof Blob;
+    try { r = await fetch(D.base + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': photo ? 'image/jpeg' : 'application/json', Accept: 'application/json' }, body: photo ? body : JSON.stringify(body || {}) }); } catch (e) { throw new Error('No internet. It was not saved.'); }
     d = await r.json().catch(() => null);
     if (r.status === 401) throw new Error('You were logged out. Open the login page in a new tab, log in, then save again.');
     if (!r.ok || !d || !d.person) throw Object.assign(new Error((d && d.error) || 'It was not saved. Please try again.'), { id: d && d.id });
@@ -99,6 +100,21 @@
     }
     drawWorks(); drawList();
     return d;
+  }
+  // a photo from the phone is big: made small here, but a rate list must still be readable
+  function small(file) {
+    return new Promise((ok, bad) => {
+      const im = new Image(), u = URL.createObjectURL(file), no = () => bad(new Error('This photo could not be opened. Please choose another one.'));
+      im.onerror = no;
+      im.onload = () => {
+        if (!im.naturalWidth) return no();
+        const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'), x = c.getContext('2d');
+        c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+        x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        const make = q => c.toBlob(b => (!b ? no() : b.size > 8e5 && q > 0.4 ? make(q - 0.15) : ok(b)), 'image/jpeg', q); make(0.8);
+      };
+      im.src = u;
+    });
   }
   // a form that saves once, keeps what was typed when it fails, and says why
   function onSave(form, path, read, done) {
@@ -136,11 +152,18 @@
   }
   function rateFields(list, last) {   // last: their newest rate, so only the number has to be typed
     const w = select('rateWork', list.map(x => [x, x]));
-    const f = el('div', 'ct-grid', label('Rate (₹)', input('rate', '', { mode: 'decimal', max: 14 })), label('For each', select('unit', D.units.map(u => [u, u]))), label('Material', select('material', [['', 'Not said'], ['labour', 'Labour only'], ['with', 'With material']])), label('For work', w), label('What is included', input('what', '', { max: 160, ph: '2 coats with putty' }), 'all'));
+    const f = el('div', 'ct-grid', label('Rate (₹)', input('rate', '', { mode: 'decimal', max: 14 })), label('Up to (₹), if any', input('rateTo', '', { mode: 'decimal', max: 14 })), label('For each', select('unit', D.units.map(u => [u, u]))), label('Material', select('material', [['', 'Not said'], ['labour', 'Labour only'], ['with', 'With material']])), label('For work', w), label('Type, if any', input('kind', '', { max: 60, ph: 'Gypsum, PVC, 2 coats' })), label('What is included', input('what', '', { max: 160, ph: '2 coats with putty' }), 'all'));
     f.works = l => { const old = w.value; w.replaceChildren(...l.map(x => { const o = el('option', '', x); o.value = x; return o; })); if (l.includes(old)) w.value = old; w.closest('label').hidden = l.length < 2; };
     f.works(list);
-    if (last) ['unit', 'material', 'what'].forEach(k => { f.querySelector('[name=' + k + ']').value = last[k]; });
+    if (last) (last.kind ? ['unit', 'material'] : ['unit', 'material', 'what']).forEach(k => { f.querySelector('[name=' + k + ']').value = last[k]; });
     if (last && list.includes(last.work)) w.value = last.work;
+    return f;
+  }
+  function manyFields(list, last) {   // a whole rate list: one type on each line
+    const lines = input('lines', '', { area: true, max: 4000, ph: 'Gypsum 80-150\nPVC 50-100\nGlass 250' }); lines.rows = 7;
+    const w = label('For work', select('rateWork', list.map(x => [x, x]))); w.hidden = list.length < 2;
+    const f = el('div', 'ct-grid', label('One type and its rate on each line', lines, 'all'), label('For each', select('unit', D.units.map(u => [u, u]))), label('Material', select('material', [['', 'Not said'], ['labour', 'Labour only'], ['with', 'With material']])), w);
+    if (last) ['unit', 'material'].forEach(k => { f.querySelector('[name=' + k + ']').value = last[k]; });
     return f;
   }
   function reviewFields() {
@@ -184,17 +207,22 @@
     const again = () => openPerson(id), err = el('p', 'ct-err'); err.setAttribute('role', 'alert');
     const cut = (path, what) => { const b = btn('ct-link cut', act(path + '/delete', {}, again), 'Delete'); b.setAttribute('aria-label', 'Delete ' + what); return b; };
     const seen = new Set();
-    const rates = p.rates.map(r => { const k = r.work + r.unit + r.material, old = seen.has(k); seen.add(k);
-      return el('li', old ? 'old' : '', el('div', '', el('b', '', rateText(r)), el('span', '', [r.work, MATERIAL[r.material], r.what].filter(Boolean).join(', ')), el('small', '', (old ? 'Old rate, ' : '') + day(r.at) + (r.by ? ', noted by ' + r.by : ''))), cut('/rate/' + r.id, 'this rate')); });
+    const rates = p.rates.map(r => { const k = kindOf(r), old = seen.has(k); seen.add(k);
+      return el('li', old ? 'old' : '', el('div', '', el('b', '', rateText(r)), el('span', '', [r.kind || r.work, MATERIAL[r.material], r.what].filter(Boolean).join(', ')), el('small', '', (old ? 'Old rate, ' : '') + day(r.at) + (r.by ? ', noted by ' + r.by : ''))), cut('/rate/' + r.id, 'this rate')); });
     const reviews = p.reviews.map(r => el('li', '', el('div', '', el('b', '', stars(r.stars), ' ' + D.stars[r.stars]), r.text ? el('span', '', r.text) : '', el('small', '', (r.used ? 'We used them' : r.from ? r.from + ' told us' : 'Someone told us') + ', ' + day(r.at) + (r.by ? ', noted by ' + r.by : ''))), cut('/review/' + r.id, 'this review')));
-    const adder = (text, fields, path) => { const box = el('div'), open = btn('btn', () => { const f = el('form', 'ct-sub', fields(), foot('Save', btn('btn', () => box.replaceChildren(open), 'Cancel'))); f.noValidate = true; onSave(f, '/' + id + path, () => read(f), again); box.replaceChildren(f); const i = f.querySelector('input'); if (i) i.focus(); }, icon('fa-plus'), text); box.append(open); return box; };
+    const adder = (text, fields, path) => { const box = el('div'), open = btn('btn', () => { const f = el('form', 'ct-sub', fields(), foot('Save', btn('btn', () => box.replaceChildren(open), 'Cancel'))); f.noValidate = true; onSave(f, '/' + id + path, () => read(f), again); box.replaceChildren(f); const i = f.querySelector('input, textarea'); if (i) i.focus(); }, icon('fa-plus'), text); box.append(open); return box; };
     const best = p.works.map(w => { const on = p.bestFor.includes(w), b = btn('ct-mark' + (on ? ' on' : ''), act('/best', { work: w, on: !on }, d => { again(); if (d.before) dlg.querySelector('.ct-err').textContent = d.before + ' was the best for ' + w + ' before.'; }), icon('fa-trophy'), (on ? 'Best for ' : 'Mark best for ') + w); b.setAttribute('aria-pressed', String(on)); return b; });
+    const photos = p.photos.map((x, i) => { const url = D.base + '/' + id + '/photo/' + x, im = el('img'), a = el('a', '', im); im.src = url; im.loading = 'lazy'; im.alt = 'Photo ' + (i + 1) + ' of ' + nameOf(p); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return el('li', '', a, cut('/photo/' + x, 'photo ' + (i + 1))); });
+    const file = el('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
+    const addPhoto = btn('btn', () => file.click(), icon('fa-camera'), 'Add photo');
+    file.addEventListener('change', async () => { if (!file.files[0]) return; addPhoto.disabled = true; err.textContent = ''; try { await send('/' + id + '/photo', await small(file.files[0])); again(); } catch (x) { addPhoto.disabled = false; file.value = ''; err.textContent = x.message; err.scrollIntoView({ block: 'center' }); } });
     const n = p.reviews.length;
     show(head(nameOf(p), el('p', '', [p.works.join(', '), p.area].filter(Boolean).join(' · '))),
       el('div', 'ct-call', contact(p), p.phone2 ? (() => { const a = el('a', 'btn', icon('fa-phone'), p.phone2); a.href = 'tel:' + p.phone2; return a; })() : ''), err,
       p.note ? el('p', 'ct-note', p.note) : '',
       el('div', 'ct-marks', best),
-      el('section', '', el('h3', '', 'Rates'), rates.length ? el('ul', 'ct-lines', rates) : '', adder('Add rate', () => rateFields(p.works, p.rates[0]), '/rate')),
+      el('section', '', el('h3', '', 'Rates'), rates.length ? el('ul', 'ct-lines', rates) : '', el('div', 'ct-adds', adder('Add rate', () => rateFields(p.works, p.rates[0]), '/rate'), adder('Add many rates', () => manyFields(p.works, p.rates[0]), '/rates'))),
+      el('section', '', el('h3', '', 'Photos'), photos.length ? el('ul', 'ct-photos', photos) : '', file, addPhoto),
       el('section', '', el('h3', '', 'How good', n ? el('span', '', stars(score(p)), ' ' + word(score(p)) + ', ' + n + (n === 1 ? ' review' : ' reviews')) : ''), reviews.length ? el('ul', 'ct-lines', reviews) : '', adder('Add review', reviewFields, '/review')),
       el('div', 'ct-end', el('small', '', 'Saved ' + day(p.added) + (p.by ? ' by ' + p.by : '')), btn('btn', () => openForm(p), icon('fa-pen'), 'Edit'),
         btn('btn btn-bad', act('/delete', {}, () => { dlg.close(); tell(nameOf(p) + ' is deleted.', false, btn('ct-link', async () => { try { await send('/' + id + '/restore'); tell(nameOf(p) + ' is back.'); } catch (x) { tell(x.message, true); } }, 'Bring back')); }), icon('fa-trash-can'), 'Delete')));

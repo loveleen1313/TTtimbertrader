@@ -12,7 +12,9 @@ const STARS = { 1: 'Do not use', 2: 'Not good', 3: 'Okay', 4: 'Good', 5: 'Very g
 const who = { type: mongoose.Schema.Types.ObjectId, ref: 'User' };
 const rateSchema = new mongoose.Schema({
   work: { type: String, trim: true },
+  kind: { type: String, trim: true },                                      // "Gypsum", "PVC": one person can have a rate for each type
   rate: { type: Number, min: 0 },
+  to: { type: Number, min: 0 },                                            // the rate goes from `rate` up to this (empty: one fixed rate)
   unit: { type: String, trim: true },
   material: { type: String, enum: ['', 'labour', 'with'], default: '' },   // labour only / with material
   what: { type: String, trim: true },                                      // "2 coats with putty"
@@ -39,4 +41,11 @@ const contractorSchema = new mongoose.Schema({
   by: who
 }, { timestamps: true });
 
-module.exports = { Contractor: mongoose.model('Contractor', contractorSchema), WORKS, UNITS, STARS };
+// Photos of a person's rate list, card or work (made small by the browser before it is sent)
+const photoSchema = new mongoose.Schema({
+  person: { type: mongoose.Schema.Types.ObjectId, ref: 'Contractor', index: true },
+  jpg: { type: Buffer, required: true },
+  by: who
+}, { timestamps: true });
+
+module.exports = { ContractorPhoto: mongoose.model('ContractorPhoto', photoSchema), Contractor: mongoose.model('Contractor', contractorSchema), WORKS, UNITS, STARS };
