@@ -84,11 +84,11 @@
     });
 
     // money of all together
-    const sum = el('div'), use = g.due / g.advance * 100, warn = use > 100 ? 'Extremely Danger' : use > 75 ? 'Danger' : use > 50 ? 'Moderate Danger' : '';
+    const sum = el('div'), warn = g.danger;
     sum.append(el('h3', '', 'Security: ' + g.advance)); if (g.pending) { const p = el('h3', '', 'Pending: ' + g.pending); p.style.color = '#b45309'; sum.append(p); }
     sum.append(el('div', '', 'Final Amount: ' + g.due)); if (g.extra) { const x = el('div', '', 'Rent ' + g.rent + ' + charges ' + g.extra); x.style.cssText = 'font-size: 12px; opacity: .75'; sum.append(x); }
     const left = el('div', '', g.left < 0 ? 'To take: ' + -g.left : 'Left: ' + g.left + (g.days ? ' (' + g.days + (g.days === 1 ? ' day)' : ' days)') : '')); left.style.cssText = 'font-weight: bold; color: ' + (g.left < 0 ? '#b42318' : '#146534'); sum.append(left);
-    if (warn) { const w = el('div', '', warn); w.style.cssText = use > 75 ? 'background-color: red; color: white; padding: 5px;' + (use > 100 ? 'font-weight: bold;' : '') : 'background-color: yellow; color: black; padding: 5px;'; sum.append(w); }
+    if (warn) { const w = el('div', '', warn); w.style.cssText = warn !== 'Moderate Danger' ? 'background-color: red; color: white; padding: 5px;' + (warn === 'Extremely Danger' ? 'font-weight: bold;' : '') : 'background-color: yellow; color: black; padding: 5px;'; sum.append(w); }
     cell.lastElementChild.replaceWith(sum);
 
     // Linked receipts are one account: the danger mark comes from all together, not from one of them

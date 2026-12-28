@@ -1094,18 +1094,14 @@
                                   <% if (receiptMoney.pending(product)) { %><h3 style="color:#b45309">Pending: <%= receiptMoney.pending(product) %></h3><% } %>
                                   <%  
                                       finalsecurity = totalAmount;
-                                      let percentage = (finalAmount / finalsecurity) * 100;
-                                      let warningMessage = "";
+                                      let warningMessage = bill.danger;   // receiptRent.js: a package is used day by day
                                       let boxColor = "";
                               
-                                      if (percentage > 100) {
-                                          warningMessage = "Extremely Danger";
+                                      if (warningMessage === "Extremely Danger") {
                                           boxColor = "background-color: red; color: white; font-weight: bold; padding: 5px;";
-                                      } else if (percentage > 75) {
-                                          warningMessage = "Danger";
+                                      } else if (warningMessage === "Danger") {
                                           boxColor = "background-color: red; color: white; padding: 5px;";
-                                      } else if (percentage > 50) {
-                                          warningMessage = "Moderate Danger";
+                                      } else if (warningMessage) {
                                           boxColor = "background-color: yellow; color: black; padding: 5px;";
                                       }
                                   %>

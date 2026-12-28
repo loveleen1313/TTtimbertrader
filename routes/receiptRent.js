@@ -78,6 +78,8 @@ function daysSince(date) {
 function summarise(receipt) {
   let rent = 0;
   let dailyFlat = 0;          // rent per day from general / farma still out
+  let open = false;           // something is still with the customer
+  let ahead = 0;              // package rent of days that have not come yet (it is all in the bill from day 1)
   const scaff = [];           // scaffolding still out: { sets, perDay, daysLeftInPackage }
 
   (receipt.generalitemreceipt || []).forEach(item => {
@@ -85,7 +87,7 @@ function summarise(receipt) {
     const returns = item.onngoing || [];
     rent += billRent(item.Dateandtime, item.Quantity, item.rent, returns, 'quantity');
     const out = num(item.Quantity) - returns.reduce((s, r) => s + num(r && r.quantity), 0);
-    if (out > 0) dailyFlat += out * num(item.rent);
+    if (out > 0) { open = true; dailyFlat += out * num(item.rent); }
   });
 
   (receipt.farmaitemreceipt || []).forEach(item => {
@@ -93,7 +95,7 @@ function summarise(receipt) {
     const returns = item.onngoing || item.ongoing || [];
     rent += billRent(item.Dateandtimefarma, item.noofsetsfarma, item.rentpersetfarma, returns, 'noofsetsfarma');
     const out = num(item.noofsetsfarma) - returns.reduce((s, r) => s + num(r && r.noofsetsfarma), 0);
-    if (out > 0) dailyFlat += out * num(item.rentpersetfarma);
+    if (out > 0) { open = true; dailyFlat += out * num(item.rentpersetfarma); }
   });
 
   (receipt.scaffoldingitemreceipt || []).forEach(item => {
@@ -112,7 +114,9 @@ function summarise(receipt) {
       if (item.returnscaffolding[0].mtTick === 'on') daysUsed = Math.max(1, daysUsed - 1);
     } else {
       daysUsed = daysSince(item.Dateandtimescaffolding);
+      open = true;
       scaff.push({ sets, perDay, daysLeftInPackage: Math.max(0, packageDays - daysUsed) });
+      if (packageDays > daysUsed) ahead += packageRate * sets * Math.min(1, (packageDays - daysUsed) / packageDays);
     }
     rent += packageRate * sets;
     if (daysUsed > packageDays) rent += perDay * sets * (daysUsed - packageDays);
@@ -130,7 +134,17 @@ function summarise(receipt) {
 
   const { runway, coveredTill } = lasts(remaining, costOnDay);
 
-  return { rent, extra, due, advance, remaining, dailyNow, dailyLater, runway, coveredTill, costOnDay };
+  return { rent, extra, due, advance, remaining, dailyNow, dailyLater, runway, coveredTill, costOnDay, ahead, open, danger: dangerOf(due, ahead, advance, open) };
+}
+
+// The danger mark of the receipts list: how much of the advance is used up. A package (3666 for 30 days) is used
+// day by day here, so it is not in danger on its first day; a bill bigger than the advance always is.
+// When all material is back the bill does not grow any more, so only a bill bigger than the advance is in danger.
+function dangerOf(due, ahead, advance, open) {
+  if (Math.round(due * 100) > Math.round(advance * 100)) return 'Extremely Danger';
+  if (!open) return '';
+  const used = (due - ahead) / advance;
+  return used > 0.75 ? 'Danger' : used > 0.5 ? 'Moderate Danger' : '';
 }
 
 // How many more days this money covers. costOnDay(d): the rent of the d-th day from today.
@@ -138,7 +152,7 @@ function summarise(receipt) {
 function lasts(remaining, costOnDay) {
   let runway = null;
   if (costOnDay(Infinity) > 0 || costOnDay(1) > 0) {
-    if (remaining <= 0) runway = 0;
+    if (Math.round(remaining * 100) < 0) runway = 0;   // exactly 0 left can still be covered by a package
     else {
       let left = remaining, d = 0;
       while (d < 3650) { const c = costOnDay(d + 1); if (c > left) break; left -= c; d++; }
@@ -152,7 +166,7 @@ function lasts(remaining, costOnDay) {
 // Several receipts of one customer as one account: what is left on one pays for the other
 function together(list) {
   const sum = k => list.reduce((t, m) => t + m[k], 0), remaining = sum('remaining');
-  return { rent: sum('rent'), extra: sum('extra'), due: sum('due'), advance: sum('advance'), remaining, dailyNow: sum('dailyNow'), ...lasts(remaining, d => list.reduce((t, m) => t + m.costOnDay(d), 0)) };
+  return { rent: sum('rent'), extra: sum('extra'), due: sum('due'), advance: sum('advance'), remaining, danger: dangerOf(sum('due'), sum('ahead'), sum('advance'), list.some(m => m.open)), dailyNow: sum('dailyNow'), ...lasts(remaining, d => list.reduce((t, m) => t + m.costOnDay(d), 0)) };
 }
 
 module.exports = { summarise, together, billRent, billParts, mtFor, lastDayRent };

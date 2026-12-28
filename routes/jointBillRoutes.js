@@ -113,7 +113,7 @@ router.get('/joint/links.json', wrap(async (req, res) => {
   groups.forEach(g => {
     const mine = inside.filter(r => g.receipts.some(x => S(x) === S(r._id))); if (mine.length < 2) return;
     const m = together(mine.map(summarise)), pending = mine.reduce((t, r) => t + receiptMoney.pending(r), 0);
-    cards[g._id] = { due: paise(m.due), rent: paise(m.rent), extra: paise(m.extra), advance: paise(m.advance), left: paise(m.remaining), days: m.runway, pending: paise(pending), receipts: mine.map(r => ({ id: S(r._id), no: S(r.receiptChallannumber), date: r.receiptdate, items: people.itemsOf(r, true).map(x => x.name + ' × ' + x.qty).join(', ').slice(0, 90) })) };
+    cards[g._id] = { due: paise(m.due), rent: paise(m.rent), extra: paise(m.extra), advance: paise(m.advance), left: paise(m.remaining), days: m.runway, danger: m.danger, pending: paise(pending), receipts: mine.map(r => ({ id: S(r._id), no: S(r.receiptChallannumber), date: r.receiptdate, items: people.itemsOf(r, true).map(x => x.name + ' × ' + x.qty).join(', ').slice(0, 90) })) };
   });
   res.set('Cache-Control', 'no-store').json({ linked, several, groups: cards });
 }));
