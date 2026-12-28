@@ -97,7 +97,7 @@ display:flex;
                           </div>
                           <%- include('pendingmoney', { back: 'money' }) %>
                           <section class="table__body">
-                         <table>
+                         <table class="mi">
                           <thead>
                             <tr>
                                 <th > #  </th>
@@ -114,13 +114,13 @@ display:flex;
                           <% receiptEdit.moneyreceipt.forEach(item => { %>
                           <tr>
                             <td><%= serialNumber++ %></td>
-                            <td>
+                            <td class="mi-in<%= item.inandout == 1 ? '' : ' mi-no' %>">
                               <%   if(item.inandout==1) { %>
                               <%= item.amount %>
                               <% } %>
                               
                             </td>
-                            <td>
+                            <td class="mi-out<%= item.inandout == 0 ? '' : ' mi-no' %>">
                               <%   if(item.inandout==0) { %>
                                 <%= item.amount %>
                                 <% } %>
@@ -165,7 +165,7 @@ display:flex;
                             
                             </td>
                             <td>
-                              <a href=""><i class="fa-solid fa-pen-to-square"></i></a>
+                              <a href="#" class="money-edit" title="Edit this entry" aria-label="Edit this entry" data-id="<%= item._id %>" data-amount="<%= item.amount %>" data-comment="<%= item.comment || '' %>" data-type="<%= item.transactionType || 'Rent' %>" data-mode="<%= (item.modeofpayment || 'cash').toLowerCase() %>"><i class="fa-solid fa-pen-to-square"></i></a>
                               <a href="#" onclick="showConfirmation('<%= item._id %>', '<%= receiptEdit._id %>')">
                                 <i class="fa-solid fa-trash-can"></i>
                               </a>
@@ -184,7 +184,7 @@ display:flex;
                               }
                             }
                           </script>
-                          <tr>
+                          <tr class="mi-total">
                             <td>
 Total
                             </td>
@@ -211,7 +211,7 @@ Total
                             <% }); %>
                             <%= totallAmount %>
                             </td>
-                            <td></td><td></td>
+                            <td></td><td></td><td></td>
                           </tr>
                         </tbody>
                          </table>
@@ -235,10 +235,10 @@ Total
                               <input type="datetime-local" id="datetimee" name="datetimee" required>
                             </div>
                           <div>
-                              <h1><label >Works with selects</label></h1>
+                              <h1><label for="floatingSelect">Money in or out:</label></h1>
                                   <select name="itemCategory" id="floatingSelect" >
-                                      <option  value="1" selected>Credit</option>
-                                      <option value="0">Debit</option>                                     
+                                      <option value="1" selected>In (credit)</option>
+                                      <option value="0">Out (debit)</option>                                     
                                   </select>
                          </div>
                               </div>
@@ -458,4 +458,40 @@ function getCurrentDateTime() {
 
 
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<style>
+  /* Both cards fit next to each other on the laptop */
+  @media (min-width: 1025px) {
+    .form-conntainer > .table__body > .flee > .container2 { flex: 1 1 0; width: auto; min-width: 0; max-width: 740px; margin: 30px 15px 30px 30px; }
+    .form-conntainer > .table__body > .flee > .container { flex: 0 0 370px; width: 370px; margin: 30px 20px; }
+  }
+  .mi .money-edit { cursor: pointer; }
+  /* Phone and tablet: one card under the other, as high as needed; each payment is a small card */
+  @media (max-width: 1024px) {
+    body.m-nav main.table .container2, body.m-nav main.table .flee > .container { height: auto; margin: 14px 0; padding: 0 10px; box-sizing: border-box; }
+    body.m-nav main.table .card, body.m-nav main.table .card-head { height: auto; } body.m-nav main.table .card { border: 1px solid #c3c8d4; border-radius: 16px; box-shadow: none; overflow: hidden; }
+    body.m-nav main.table .product-detail { padding: 10px 14px 14px; }
+    body.m-nav main.table .product-detail > h1 { margin: 6px 0 !important; }
+    body.m-nav main.table .card .table__body { width: 100%; max-height: none; height: auto; margin: 0; padding: 0 12px 12px; box-sizing: border-box; background: none; box-shadow: none; }
+    body.m-nav main.table form[action^="/moneytransaction/"] .flee > * { flex: 0 0 auto; width: 100%; }
+    body.m-nav main.table form[action^="/moneytransaction/"] :is(input, select) { display: block; width: 100% !important; min-height: 46px; margin: 4px 0 10px !important; box-sizing: border-box; font-size: 16px; }
+    body.m-nav main.table form[action^="/moneytransaction/"] .submit-button { min-height: 50px; margin: 8px 0 4px; padding: 10px; }
+  }
+  /* Tablet lying down: both cards next to each other */
+  @media (min-width: 769px) and (max-width: 1024px) {
+    body.m-nav main.table .form-conntainer > .table__body > .flee { flex-wrap: nowrap; align-items: flex-start; }
+    body.m-nav main.table .flee > .container2 { flex: 1 1 0; width: auto; min-width: 0; } body.m-nav main.table .flee > .container { flex: 0 0 310px; width: 310px; padding-left: 0; }
+  }
+  @media (max-width: 640px) {
+    body.m-nav main.table .mi, body.m-nav main.table .mi tbody { display: block; width: 100%; }
+    body.m-nav main.table .mi thead, body.m-nav main.table .mi .mi-no, body.m-nav main.table .mi tr:not(.mi-total) td:nth-child(1) { display: none; }
+    body.m-nav main.table .mi tr { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; margin: 0 0 10px; padding: 10px 12px; border: 1px solid #d0d5dd; border-radius: 12px; background: rgba(255, 255, 255, .85); }
+    body.m-nav main.table .mi td { display: block; width: auto; min-width: 0; padding: 0; border: 0; background: none; font-size: 15px; text-align: left; overflow-wrap: anywhere; }
+    body.m-nav main.table .mi tr:not(.mi-total) td:nth-child(4) { order: 1; } body.m-nav main.table .mi td:nth-child(6) { order: 2; display: flex; gap: 6px; } body.m-nav main.table .mi td:nth-child(6) a { min-width: 42px; min-height: 42px; font-size: 18px; }
+    body.m-nav main.table .mi .mi-in, body.m-nav main.table .mi .mi-out { order: 3; font-size: 17px; font-weight: 700; } body.m-nav main.table .mi tr:not(.mi-total) td:nth-child(5) { order: 4; font-size: 13.5px; }
+    body.m-nav main.table .mi .mi-in { color: #17693a; } body.m-nav main.table .mi .mi-in::before { content: "In ₹"; } body.m-nav main.table .mi .mi-out { color: #a02a1c; } body.m-nav main.table .mi .mi-out::before { content: "Out ₹"; }
+    body.m-nav main.table .mi .mi-total { grid-template-columns: 1fr auto auto; gap: 4px 16px; margin: 0; font-weight: 700; } body.m-nav main.table .mi .mi-total td:nth-child(n+4) { display: none; }
+    body.m-nav main.table .mi .mi-total td:nth-child(2)::before { content: "In ₹"; } body.m-nav main.table .mi .mi-total td:nth-child(3)::before { content: "Out ₹"; }
+  }
+</style>
+<%- include('moneyedit') %>
 <%- include('nav bar/navbardown.ejs') %>
