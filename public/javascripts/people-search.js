@@ -200,8 +200,10 @@
       b.addEventListener('click', () => { boxes.forEach((x, k) => { x.hidden = k !== i; tabs.children[k].setAttribute('aria-selected', String(k === i)); }); });
     };
     tab('Who has it', box => {
-      if (!d.holders.length) return box.append(el('div', 'tts-msg', 'None is with a customer now.'));
+      const boxed = () => { if (d.parked) box.append(el('div', 'tts-msg', n(d.parked) + ' more on Dropbox receipts, not counted.')); };
+      if (!d.holders.length) { box.append(el('div', 'tts-msg', 'None is with a customer now.')); return boxed(); }
       cut(box, d.holders.map(h => line([el('b', '', h.name || 'No name'), el('small', '', [h.no, 'since ' + day(h.date), h.phone].filter(Boolean).join(' · ')), ...(h.quiet ? [el('small', 'tts-warn', 'Nothing happened for 90 days. Was it returned?')] : [])], [el('b', '', n(h.qty)), el('div', '', times(h.days, 'day'))], '/return/' + h.id)), d.holdersAll);
+      boxed();
     });
     tab('Month by month', box => {
       const b = d.months.some(m => m.bought), tb = el('table', 'tts-months'), row = (tag, cells) => { const r = el('tr'); r.append(...cells.map((c, i) => { const x = el(i ? tag : 'th', '', c); return x; })); return r; };

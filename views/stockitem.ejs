@@ -29,19 +29,16 @@
 
     <div class="op-gcards">
       <div class="lab-stat"><span class="lb"><i class="fa-solid fa-warehouse" aria-hidden="true"></i>In the shop</span><b class="lab-num <%= row.shop < 0 ? 'op-bad' : '' %>"><%= row.count ? n(row.shop) : 'Not counted' %></b><small>all godowns together</small></div>
-      <div class="lab-stat"><span class="lb"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i>With customers</span><b class="lab-num"><%= n(row.rent) %></b><small>on <%= holders.length %> receipt<%= holders.length === 1 ? '' : 's' %></small></div>
+      <div class="lab-stat"><span class="lb"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i>With customers</span><b class="lab-num"><%= n(row.rent) %></b><small>on <%= holders.length %> receipt<%= holders.length === 1 ? '' : 's' %><%= row.parked ? ', without ' + n(row.parked) + ' in Dropbox' : '' %></small></div>
       <% if (row.count) { %><div class="lab-stat"><span class="lb"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>Ours in all</span><b class="lab-num"><%= n(row.owned) %></b><small>in the shop + with customers</small></div><% } %>
     </div>
 
-    <% if (row.count) { const c = row.count, s = row.since; %>
+    <% if (row.count) { const c = row.count, s = row.since, back = Math.round((c.qty - c.shop - row.rent - row.parked) * 1000) / 1000; %>
       <section class="lab-card">
         <div class="lab-card-head"><h2><i class="fa-solid fa-calculator" aria-hidden="true"></i>How this number is made</h2></div>
         <div class="lab-card-body op-tablewrap"><table class="op-table"><tbody>
           <tr><td>Counted in the shop on <%= when(c.createdAt) %></td><td class="r lab-num"><%= n(c.shop) %></td></tr>
-          <tr><td>With customers at that time</td><td class="r lab-num">+ <%= n(c.rent) %></td></tr>
-          <% [['Bought or came in since then', s.bought, '+'], ['Found again', s.found, '+'], ['Sold or went out since then', s.sold, '−'], ['Broken or lost', s.lost, '−']].filter(x => x[1]).forEach(x => { %><tr><td><%= x[0] %></td><td class="r lab-num"><%= x[2] %> <%= n(x[1]) %></td></tr><% }) %>
-          <tr><td><b>Ours in all</b></td><td class="r lab-num"><b><%= n(row.owned) %></b></td></tr>
-          <tr><td>With customers now</td><td class="r lab-num">− <%= n(row.rent) %></td></tr>
+          <% [['Came back from rent since then', Math.max(0, back), '+'], ['Went out on rent since then', Math.max(0, -back), '−'], ['Bought or came in since then', s.bought, '+'], ['Found again', s.found, '+'], ['Sold or went out since then', s.sold, '−'], ['Broken or lost', s.lost, '−']].filter(x => x[1]).forEach(x => { %><tr><td><%= x[0] %></td><td class="r lab-num"><%= x[2] %> <%= n(x[1]) %></td></tr><% }) %>
           <tr><td><b>In the shop now</b></td><td class="r lab-num"><b><%= n(row.shop) %></b></td></tr>
         </tbody></table></div>
       </section>

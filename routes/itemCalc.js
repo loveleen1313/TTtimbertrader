@@ -75,7 +75,7 @@ function build(raw) {
     const cl = r.receiptclientname && clients.get(S(r.receiptclientname));
     const rec = {
       id: rid, no: S(r.receiptChallannumber), client: cl ? S(cl.clientName) : '', phone: cl ? S(cl.phone) : '',
-      day: rd, open, callafter: num(r.callafter), pending: new Map(), rentSoFar: 0, charges: 0,
+      day: rd, open, parked: open && r.dropbox === 'on', callafter: num(r.callafter), pending: new Map(), rentSoFar: 0, charges: 0,
       moneyIn: 0, moneyOut: 0, lastPay: null, firstDay: null, scaffEnds: []
     };
     for (const id of r.moneyreceipt || []) { const m = moneyById.get(S(id)); if (m) addMoney(rid, m); }
@@ -391,7 +391,7 @@ function warm(delayMs) {
 async function fetchAll() {
   const m = name => require('./' + name);
   const [receipts, generalOuts, returns, farmaOuts, farmaIns, scaffOuts, scaffIns, charges, money, items] = await Promise.all([
-    m('reciept').find({}).select('receiptdate receiptChallannumber final callafter receiptclientname generalitemreceipt farmaitemreceipt scaffoldingitemreceipt moneyreceipt additionalcharges').lean(),
+    m('reciept').find({}).select('receiptdate receiptChallannumber final dropbox callafter receiptclientname generalitemreceipt farmaitemreceipt scaffoldingitemreceipt moneyreceipt additionalcharges').lean(),
     m('generalout').find({}).select('itemoutname Quantity Dateandtime rent onngoing').lean(),
     m('returnitem').find({}).select('quantity returndateAt mtTick').lean(),
     m('farmaout').find({}).select('-length1farma -length2farma -heightfarma -__v').lean(),

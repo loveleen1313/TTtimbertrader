@@ -46,7 +46,7 @@ const people = async () => new Map((await userModel.find({}).select('username fu
 async function habits() {
   const D = await IC.load(600000), used = new Map(), quiet = new Map(), add = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
   D.moves.forEach(m => { if (m.out && m.day > D.today - 90) add(used, m.key, 1); });
-  D.recs.forEach(r => { if (r.open && r.stale) r.pending.forEach((n, k) => add(quiet, k, n)); });
+  D.recs.forEach(r => { if (r.open && r.stale && !r.parked) r.pending.forEach((n, k) => add(quiet, k, n)); });
   return { used, quiet };
 }
 
@@ -56,7 +56,7 @@ router.get('/stock', isLoggedIn, safe(async (req, res) => {
   const monthAgo = moment.tz(TZ).subtract(30, 'days').toDate();
   const usedIds = new Set([...(await ttreceipt.distinct('godown', { godown: { $ne: null } })).map(S), ...G.moves.flatMap(m => [S(m.godown), S(m.toGodown)])]);
   res.render('stock', {
-    rows, allGodowns, usedIds, names, KINDS, when, me: S(req.user._id), openCount: G.receipts.length,
+    rows, allGodowns, usedIds, names, KINDS, when, me: S(req.user._id), openCount: G.receipts.filter(r => r.dropbox !== 'on').length,
     recent: G.moves.filter(m => new Date(m.createdAt) >= monthAgo).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 40),
     noGodownReceipts: G.receipts.filter(r => !r.godown && Calc.receiptLines(r).some(l => l.pending)).length,
     message: MESSAGES[req.query.msg] || '',
@@ -79,11 +79,11 @@ router.post('/stock/count', isLoggedIn, async (req, res) => {
     if (!key || raw === '' || !Number.isFinite(shop) || shop < 0 || shop > 1000000) return res.status(400).json({ error: 'Please write how many you see in the shop.' });
     const r = (await stockNow.load()).rows.get(key);   // read again now: something may have gone out since the page was opened
     if (!r) return res.status(404).json({ error: 'This item was not found.' });
-    const qty = Math.round((shop + r.rent) * 1000) / 1000, diff = r.shop === null ? null : Math.round((shop - r.shop) * 1000) / 1000;
-    const m = await StockMove.create({ key, name: r.name, kind: 'count', qty, shop, rent: r.rent, expected: r.shop === null ? undefined : r.shop, by: req.user._id });
+    const qty = Math.round((shop + r.rent + r.parked) * 1000) / 1000, total = Math.round((shop + r.rent) * 1000) / 1000, diff = r.shop === null ? null : Math.round((shop - r.shop) * 1000) / 1000;
+    const m = await StockMove.create({ key, name: r.name, kind: 'count', qty, shop, rent: r.rent, parked: r.parked, expected: r.shop === null ? undefined : r.shop, by: req.user._id });
     stockNow.forget();
-    res.locals.daybookCtx = r.name + ' · ' + shop + ' in the shop + ' + r.rent + ' with customers = ' + qty + (diff ? ' · ' + Math.abs(diff) + (diff < 0 ? ' fewer' : ' more') + ' than expected' : '');
-    res.json({ shop, rent: r.rent, total: qty, diff, at: +new Date(m.createdAt) });
+    res.locals.daybookCtx = r.name + ' · ' + shop + ' in the shop + ' + r.rent + ' with customers = ' + total + (diff ? ' · ' + Math.abs(diff) + (diff < 0 ? ' fewer' : ' more') + ' than expected' : '');
+    res.json({ shop, rent: r.rent, total, diff, at: +new Date(m.createdAt) });
   } catch (e) { console.error('stock count', e); res.status(500).json({ error: 'Not saved. Please try again.' }); }
 });
 

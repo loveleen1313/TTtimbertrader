@@ -60,7 +60,7 @@ router.get('/itemsearch', async (req, res, next) => {
     const q = S(req.query.q).replace(/\s+/g, ' ').trim().slice(0, 60), words = q.toLowerCase().split(/[^a-z0-9.]+|(?<=\d)(?=[a-z])|(?<=[a-z])(?=\d)/).filter(Boolean).slice(0, 6);
     if (q.length < 2 || !/[a-z]{2}/i.test(q) || !words.length || /^tt\W*\d/i.test(q)) return res.json({ q, items: [], more: 0 });
     const D = IC.peek(), now = new Map();
-    if (D) D.recs.forEach(r => { if (r.open) r.pending.forEach((n, k) => now.set(k, (now.get(k) || 0) + n)); });
+    if (D) D.recs.forEach(r => { if (r.open && !r.parked) r.pending.forEach((n, k) => now.set(k, (now.get(k) || 0) + n)); });
     let hits = (await names()).map(o => ({ o, key: o.key, name: o.name, rank: fits(o, q, words), out: now.get(o.key) || 0 })).filter(o => o.rank !== null);
     const best = Math.min(...hits.map(o => o.rank));
     if (best < 3) hits = hits.filter(o => o.rank < 3);        // nearly the same only when nothing really fits
@@ -84,10 +84,10 @@ router.get('/itemsearch/:key', async (req, res, next) => {
     const moves = (pack ? D.packs : D.moves).filter(m => m.key === key).sort((a, b) => b.day - a.day);
     const sum = (l, f) => l.reduce((s, x) => s + x[f], 0), out = sum(moves, 'out'), back = sum(moves, 'back');
 
-    // still with customers: one line per receipt
-    const left = new Map();
-    if (pack) moves.forEach(m => { if (m.rec.open) left.set(m.rec, (left.get(m.rec) || 0) + m.out - m.back); });
-    else D.recs.forEach(r => { if (r.open && r.pending.get(key) > 0) left.set(r, r.pending.get(key)); });
+    // still with customers: one line per receipt. Receipts in Dropbox are not counted, only their pieces are told
+    const left = new Map(); let parked = 0;
+    if (pack) moves.forEach(m => { if (m.rec.parked) parked += m.out - m.back; else if (m.rec.open) left.set(m.rec, (left.get(m.rec) || 0) + m.out - m.back); });
+    else D.recs.forEach(r => { const n = r.open && r.pending.get(key); if (!(n > 0)) return; if (r.parked) parked += n; else left.set(r, n); });
     const since = new Map(); moves.forEach(m => { if (m.out && !(since.get(m.rec) <= m.day)) since.set(m.rec, m.day); });
     const holders = [...left].filter(x => x[1] > 0).map(([r, qty]) => { const s = since.has(r) ? since.get(r) : r.day; return { id: r.id, no: r.no, name: r.client, phone: r.phone, qty, date: IC.dayStr(s), days: D.today - s + 1, quiet: r.stale }; }).sort((a, b) => a.quiet - b.quiet || b.qty - a.qty);
     const now = sum(holders, 'qty');
@@ -107,7 +107,7 @@ router.get('/itemsearch/:key', async (req, res, next) => {
 
     const about = {
       key, name: o.name, pack: !!pack, unit: S((mine[0] || {}).unit), rent: first('rentPrice'), price: first('sellingPrice'), listed: mine.length > 0 || !!pack, at: D.builtAt,
-      now, holders: holders.slice(0, 200), holdersAll: holders.length, out, back, first: moves.length ? IC.dayStr(moves[moves.length - 1].day) : '',
+      now, parked: Math.max(0, parked), holders: holders.slice(0, 200), holdersAll: holders.length, out, back, first: moves.length ? IC.dayStr(moves[moves.length - 1].day) : '',
       shop, counted, months,
       moves: moves.slice(0, ROWS).map(m => ({ date: IC.dayStr(m.day), out: m.out, back: m.back, closing: !!m.byClosing, id: m.rec.id, no: m.rec.no, name: m.rec.client })),
       sold: totals(sold), bought: totals(bought)

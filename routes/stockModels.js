@@ -16,7 +16,7 @@ const godownSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 const KINDS = {
-  count: { label: 'Counted' },                                 // qty = seen in the shop + with customers then
+  count: { label: 'Counted' },                                 // qty = seen in the shop + with customers then + on Dropbox receipts then
   damage: { label: 'Broken or lost', form: true },             // taken out of the stock
   adjust: { label: 'Found again', form: true },                // put back (an old entry with a minus takes out)
   purchase: { label: 'Came in without a bill', form: true },
@@ -33,6 +33,7 @@ const stockMoveSchema = new mongoose.Schema({
   qty: { type: Number, required: true },
   shop: { type: Number },       // count: pieces seen in the shop
   rent: { type: Number },       // count: pieces with customers at that moment
+  parked: { type: Number },     // count: pieces on Dropbox receipts at that moment (not written before 29 Dec 2026: they are in rent)
   expected: { type: Number },   // count: what the software had for the shop (empty at the first count)
   note: { type: String, trim: true, maxlength: 200 },
   by: { type: ObjectId, ref: 'User' },

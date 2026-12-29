@@ -2,7 +2,11 @@
 //
 //   ours now  = the last count (pieces seen in the shop + pieces with customers at that moment)
 //               + bought, came in, found   − sold, went out, broken or lost      (everything entered after the count)
-//   in shop   = ours now − with customers now
+//   in shop   = ours now − out on receipts now
+//
+// Receipts in Dropbox are not "with customers" (their material is often back already, or lost): what is still open on them
+// is kept apart (parked) and shown in no total. It stays in the sum of the shop, so a receipt that is moved into Dropbox,
+// or a return entered on it later, never makes the shop number wrong.
 //
 // Sales, purchases and items charged on a receipt are read from their own bills each time, so an edited
 // or deleted bill corrects the stock by itself. An item nobody has counted yet has no stock number.
@@ -35,7 +39,7 @@ const PLATE_FIELDS = Calc.PLATES.map(n => 'plate' + n + 'inchfarma').join(' ');
 const PART_FIELDS = Calc.SCAFF_PARTS.map(p => p[0]).join(' ');
 async function openReceipts(extra) {
   const rs = await ttreceipt.find(Object.assign({ final: { $ne: 1 } }, extra || {}))
-    .select('godown final receiptChallannumber receiptdate receiptclientname generalitemreceipt farmaitemreceipt scaffoldingitemreceipt').lean();
+    .select('godown final dropbox receiptChallannumber receiptdate receiptclientname generalitemreceipt farmaitemreceipt scaffoldingitemreceipt').lean();
   const idsOf = (list, k) => list.flatMap(d => d[k] || []);
   const byId = list => new Map(list.map(d => [S(d._id), d]));
   const [gl, fl, sl, cl] = await Promise.all([
@@ -67,10 +71,10 @@ async function openReceipts(extra) {
 //   moves: StockMove, oldest or newest first   sales / buys: { createdAt, items }   charges: { addedAt, additionalchargesName, qty }
 function work({ items, moves, sales, buys, charges, receipts }) {
   const rows = new Map(), chargeName = n => S(n).replace(/\s*[x×=-]\s*\d+(\.\d+)?$/i, '');
-  const row = (key, name) => { if (!rows.has(key)) rows.set(key, { key, name: S(name).trim() || key, unit: '', alert: 0, listed: false, rent: 0, count: null, since: { bought: 0, sold: 0, lost: 0, found: 0 }, owned: null, shop: null, entries: [] }); return rows.get(key); };
+  const row = (key, name) => { if (!rows.has(key)) rows.set(key, { key, name: S(name).trim() || key, unit: '', alert: 0, listed: false, rent: 0, parked: 0, count: null, since: { bought: 0, sold: 0, lost: 0, found: 0 }, owned: null, shop: null, entries: [] }); return rows.get(key); };
   (items || []).forEach(i => { const k = keyOf(Calc.stockName(i)); if (!k) return; const r = row(k, Calc.stockName(i)); r.listed = true; r.unit = r.unit || S(i.unit); r.alert = Math.max(r.alert, num(i.alertQuantity)); });
-  const out = Calc.onRent(receipts || []);
-  out.rent.forEach(m => m.forEach((q, k) => { row(k, out.names.get(k)).rent += q; }));
+  const isParked = r => r && r.dropbox === 'on', out = Calc.onRent((receipts || []).filter(r => !isParked(r))), parked = Calc.onRent((receipts || []).filter(isParked));
+  [[out, 'rent'], [parked, 'parked']].forEach(([o, f]) => o.rent.forEach(m => m.forEach((q, k) => { row(k, o.names.get(k))[f] += q; })));
   const list = (moves || []).map(m => ({ ...m, key: canon(m.key) })).sort((a, b) => madeAt(a) - madeAt(b));
   list.forEach(m => { const r = row(m.key, m.name); r.entries.push(m); if (m.kind === 'count') r.count = m; });
   const after = (key, at) => { const r = rows.get(key); return r && r.count && at > madeAt(r.count) ? r : null; };
@@ -83,8 +87,9 @@ function work({ items, moves, sales, buys, charges, receipts }) {
   lines(sales, 'sold'); lines(buys, 'bought');
   (charges || []).forEach(c => { const r = num(c.qty) > 0 && after(keyOf(chargeName(c.additionalchargesName)), madeAt(c)); if (r) r.since.sold += num(c.qty); });
   rows.forEach(r => {
-    r.rent = round(r.rent);
-    if (r.count) { const s = r.since; r.owned = round(num(r.count.qty) + s.bought + s.found - s.sold - s.lost); r.shop = round(r.owned - r.rent); }
+    r.rent = round(r.rent); r.parked = round(r.parked);
+    // a count keeps everything that was out then, Dropbox too (qty), so the same is taken away now
+    if (r.count) { const s = r.since; r.shop = round(num(r.count.qty) + s.bought + s.found - s.sold - s.lost - r.rent - r.parked); r.owned = round(r.shop + r.rent); }
     r.low = r.shop !== null && r.alert > 0 && r.shop <= r.alert;
     r.entries.reverse();
   });
