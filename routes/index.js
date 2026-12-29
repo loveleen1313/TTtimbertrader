@@ -27,6 +27,7 @@ router.use(require('./hardwareRoutes'));    // /hardware: TT Hardware shop (priv
 router.use(require('./callRoutes'));        // /calls: whom to call today and why, what they said, when to call again
 router.use(require('./shopPrintRoutes'));   // /shopprint: bills from a phone come out of the shop's printer
 router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)
+router.use(require('./saleRoutes'));        // /saleall, /saleedit/<id>: the list of sales, changing and deleting one
 router.use(require('./itemSearch'));        // /itemsearch: items in the same search box
 router.use(require('./address').router);      // /address-areas: areas typed on new receipts
 router.use(require('./quotationRoutes'));   // /quotations, and /print/:id of a quotation (must stay above the other /print/:id)
@@ -75,17 +76,6 @@ const payLines = require('./payLines');
 
 
 // GET: Render form to add new supplier
-
-router.get('/deleteclient/:id', async (req, res) => {
-  try {
-    console.log(req.params.id);
-    await Sale.findByIdAndDelete(req.params.id);
-    res.redirect('/saleall'); // or wherever your client list page is
-  } catch (err) {
-    console.error('Error deleting client:', err);
-    res.status(500).send('Server Error');
-  }
-});
 
 router.post("/receipt/:id/toggle-pin", async (req, res) => {
   const { id } = req.params;
@@ -1782,24 +1772,6 @@ router.get('/clientall', isLoggedIn , async function(req, res) {
   }
 });
 
-router.get('/saleall', isLoggedIn, async function (req, res) {
-  try {
-    const saleRecords = await Sale.find({})
-      .populate('moneyreceipt')
-      .populate('additionalcharges');
-
-    await Daybook.create({
-      daybookinandout: `All sale records accessed from database. Total entries: ${saleRecords.length}`,
-      Dateandtimedaybook: moment.utc().toDate(),
-      maker: req.user.username
-    });
-
-    res.render('saleall', { Sale: saleRecords });
-  } catch (error) {
-    console.error('Error fetching sales:', error);
-    res.render('error', { error });
-  }
-});
 
 
 
@@ -5717,26 +5689,6 @@ router.get('/generaloutall', async (req, res) => {
   
 
 
-  router.post('/client/:id/update', async (req, res) => {
-    try {
-
-        await Sale.findByIdAndUpdate(
-            req.params.id,
-            {
-                name: req.body.name,
-                phone: req.body.phone,
-                address: req.body.address,
-                gstNumber: req.body.gstNumber
-            }
-        );
-
-        res.json({ success: true });
-
-    } catch (err) {
-        console.error(err);
-        res.json({ success: false });
-    }
-});
 
 
 

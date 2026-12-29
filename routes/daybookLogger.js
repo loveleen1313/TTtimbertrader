@@ -15,7 +15,6 @@ const Client = require('./client');
 const todo = require('./todo');
 const transport = require('./transport');
 const buyitem = require('./buyitem');
-const Sale = require('./Sale');
 const generalout = require('./generalout');
 const farmaout = require('./farmaout');
 const scaffoldingout = require('./scaffoldingout');
@@ -151,8 +150,8 @@ const A = {
 
   // Sales and purchases
   'POST /sale': { text: 'Sale bill created', ctx: async req => [req.body.Name, req.body.Phone].filter(Boolean).join(' · ') + ' · ' + filled(req.body['item[]']).length + ' item(s)' },
-  'POST /client/:id/update': { text: 'Sale bill customer edited', ctx: async req => req.body.name || '' },
-  'GET /deleteclient/:id': { text: 'Sale bill deleted', before: true, ctx: req => nameOf(Sale, 'name')(req.params.id) },
+  'POST /saleedit/:id': { text: 'Sale bill changed' },
+  'POST /deletesale/:id': { text: 'Sale bill deleted' },
   'POST /buy': { text: 'Purchase saved', ctx: async req => (req.body.supplier || req.body.supplierName || '') + ' · ' + filled(req.body['item[]']).length + ' item(s)' },
   'POST /buy/:id/add-payment': { text: 'Purchase payment added', ctx: async req => (await nameOf(buyitem, 'supplier')(req.params.id)) + ' · ' + inr(req.body.paymentAmount) + ' ' + (req.body.paymentMode || '') },
   'POST /editbuy/:id': { text: 'Purchase edited', ctx: req => nameOf(buyitem, 'supplier')(req.params.id) },

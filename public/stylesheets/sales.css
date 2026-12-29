@@ -1,0 +1,27 @@
+/* Sales: the list and the change form. The base is items.css */
+#it table.sl-t td { padding: 12px 10px; vertical-align: top; } #it .sl-t b { font-weight: 600; } #it .sl-t td { overflow-wrap: anywhere; }
+#it .sl-no, #it .sl-sum { white-space: nowrap; } #it .sl-t small.warn { color: var(--warn); font-weight: 600; }
+.sl-items div { display: flex; justify-content: space-between; gap: 14px; max-width: 420px; padding: 1px 0; } .sl-items .num { white-space: nowrap; color: var(--ink-2); }
+#it .sl-acts { white-space: nowrap; text-align: right; } #it .sl-acts form { display: inline; } #it .sl-acts .btn { height: 40px; padding: 0 11px; font-size: 14px; margin-left: 6px; vertical-align: top; }
+#it .sl-acts .icon-btn { display: inline-grid; width: 40px; height: 40px; margin-left: 6px; color: var(--ink-2); vertical-align: top; } #it .sl-more { margin: 16px 0 0; text-align: center; }
+
+#it #slForm .card { max-width: 980px; margin-bottom: 14px; } .sl-full { grid-column: 1 / -1; } #it #slForm > .it-foot { max-width: 980px; }
+.sl-line { display: grid; grid-template-columns: minmax(0, 1fr) 110px 130px 110px 42px; gap: 10px; align-items: end; margin-bottom: 10px; } .sl-line.charge .sl-name { grid-column: 1 / 3; }
+.sl-amt { line-height: 42px; text-align: right; font-weight: 600; } #it .sl-del { width: 42px; height: 42px; }
+.sl-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; } #it .sl-total { margin: 0 52px 0 auto; font-size: 16px; } #it .sl-total b { margin-left: 8px; font-size: 20px; }
+.sl-money { display: grid; grid-template-columns: 200px 200px minmax(0, 1fr); gap: 14px; align-items: end; } #it #slHint { margin: 0; line-height: 42px; font-size: 14.5px; }
+
+/* tablet: the buttons go under the items */
+@media (max-width: 1100px) and (min-width: 701px) { #it table.sl-t thead { display: none; } #it table.sl-t tbody { display: block; } #it table.sl-t { display: block; }
+  #it table.sl-t tr { display: grid; grid-template-columns: 170px minmax(0, 1fr) 130px; gap: 8px 16px; padding: 14px 0; border-bottom: 1px solid var(--border); } #it table.sl-t td { display: block; padding: 0; border: 0; }
+  #it .sl-items { grid-column: 2; grid-row: 2; } #it .sl-sum { grid-column: 3; grid-row: 1; } #it .sl-acts { grid-column: 1 / -1; } }
+/* phone: each sale is a card */
+@media (max-width: 700px) {
+  #it table.sl-t tr { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; } #it table.sl-t td { padding: 0; } #it .sl-t td.sl-sum { text-align: right; } #it .sl-t td.sl-who, #it .sl-t td.sl-items, #it .sl-t td.sl-acts { grid-column: 1 / -1; }
+  #it .sl-t td.sl-sum { grid-column: 2; grid-row: 1; } #it .sl-t td.sl-sum b { font-size: 17px; } .sl-items div { max-width: none; } #it .sl-t td.sl-acts { display: flex; gap: 8px; } #it .sl-acts .btn { flex: 1; height: 44px; margin: 0; } #it .sl-acts .icon-btn { width: 46px; height: 44px; margin: 0; }
+  #it .it-tools .btn { flex: 1; } #it #slForm .card { padding: 14px; }
+  .sl-line, .sl-line.charge { grid-template-columns: 1fr 1fr 42px; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 14px; } .sl-line .sl-name, .sl-line.charge .sl-name { grid-column: 1 / 3; grid-row: 1; } .sl-line .sl-del { grid-column: 3; grid-row: 1; } .sl-line .sl-qty { grid-column: 1; } .sl-line .sl-price { grid-column: 2; } .sl-line.charge .sl-price { grid-column: 1; }
+  .sl-line .sl-amt { grid-column: 1 / -1; line-height: 1.3; text-align: left; } .sl-line .sl-amt:empty { display: none; } .sl-add .btn { flex: 1; } #it .sl-total { flex: 1 0 100%; margin: 4px 0 0; }
+  #slForm .it-form .it-f:nth-child(n+3) { grid-column: 1 / -1; }
+  .sl-money { grid-template-columns: 1fr 1fr; } #it #slHint { grid-column: 1 / -1; line-height: 1.4; } #it #slHint:empty { display: none; }
+}

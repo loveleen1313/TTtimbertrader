@@ -1,0 +1,50 @@
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>Change sale <%= s.saleNo || '' %> | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/items.css">
+    <link rel="stylesheet" href="/stylesheets/sales.css">
+<% const v = x => (x === null || x === undefined ? '' : x), many = s.moneyreceipt.length > 1;
+   const line = (kind, x) => { %>
+      <div class="sl-line <%= kind %>" data-id="<%= v(x.id) %>">
+        <label class="it-f sl-name"><span><%= kind === 'item' ? 'Item' : 'Extra charge' %></span><input class="field" data-k="name" value="<%= v(x.name) %>" maxlength="90"<%- kind === 'item' ? ' list="slNames"' : '' %>></label>
+        <% if (kind === 'item') { %><label class="it-f sl-qty"><span>How many</span><input class="field" data-k="qty" value="<%= v(x.qty) %>" inputmode="decimal" maxlength="10"></label><% } %>
+        <label class="it-f sl-price"><span><%= kind === 'item' ? 'Price of 1 ₹' : 'Amount ₹' %></span><input class="field" data-k="price" value="<%= v(x.price) %>" inputmode="decimal" maxlength="12"></label>
+        <output class="sl-amt num"></output>
+        <button type="button" class="icon-btn sl-del" title="Take away" aria-label="Take this line away"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div><% } %>
+<main class="table eq-frame">
+<div class="eq" id="it">
+  <header class="eq-head"><div><h1>Change sale <%= s.saleNo || '' %></h1></div><a class="btn" href="/saleall">All sales</a></header>
+  <form id="slForm" autocomplete="off" novalidate data-url="/saleedit/<%= s._id %>" data-state="<%= state %>" data-got="<%= money ? money.amount : '' %>" data-same="<%= money && Math.abs(money.amount - total) < 0.01 ? 1 : '' %>">
+    <section class="card it-form">
+      <label class="it-f"><span>Name</span><input class="field" name="name" value="<%= v(s.name) %>" maxlength="90"></label>
+      <label class="it-f"><span>Phone</span><input class="field" name="phone" value="<%= v(s.phone) %>" inputmode="tel" maxlength="40"></label>
+      <label class="it-f"><span>GST number</span><input class="field" name="gst" value="<%= v(s.gstNumber) %>" maxlength="20"></label>
+      <label class="it-f"><span>Date</span><input class="field" type="datetime-local" name="date" value="<%= s.date ? new Date(s.date).toISOString().slice(0, 16) : '' %>"></label>
+      <label class="it-f sl-full"><span>Address</span><input class="field" name="address" value="<%= v(s.address) %>" maxlength="200"></label>
+    </section>
+    <section class="card sl-lines">
+      <div id="slItems"><% s.items.forEach(i => line('item', { name: i.itemName, qty: i.quantity, price: i.price })) %></div>
+      <div id="slCharges"><% s.additionalcharges.forEach(c => line('charge', { id: c._id, name: c.additionalchargesName, price: c.additionalchargesCost })) %></div>
+      <div class="sl-add"><button type="button" class="btn" data-add="item">Add item</button><button type="button" class="btn" data-add="charge">Add extra charge</button><p class="sl-total">Total <b class="num" id="slTotal"></b></p></div>
+    </section>
+    <section class="card sl-money">
+      <% if (many) { %><p class="muted">This sale has <%= s.moneyreceipt.length %> money entries. Change them in Money in/out.</p><% } else { %>
+      <label class="it-f"><span>Money received ₹</span><input class="field" name="received" value="<%= money ? v(money.amount) : '' %>" inputmode="decimal" maxlength="12"></label>
+      <label class="it-f"><span>Paid by</span><select class="field" name="mode"><% if (!modes[mode]) { %><option value="" selected><%= modeName(mode) %></option><% } %><% Object.entries(modes).forEach(([k, t]) => { %><option value="<%= k %>"<%= mode === k ? ' selected' : '' %>><%= t %></option><% }) %></select></label>
+      <p class="muted" id="slHint"></p><% } %>
+    </section>
+    <p class="form-err" id="slErr" role="alert"></p>
+    <div class="it-foot"><a class="btn" href="/saleall">Cancel</a><button class="btn btn-primary" id="slSave">Save changes</button></div>
+  </form>
+  <template id="slTplItem"><% line('item', {}) %></template>
+  <template id="slTplCharge"><% line('charge', {}) %></template>
+  <datalist id="slNames"><% items.forEach(i => { %><option value="<%= i.itemName %>" data-p="<%= v(i.sellingPrice) %>"></option><% }) %></datalist>
+</div>
+</main>
+<script src="/javascripts/sale-edit.js"></script>
+</body>
+</html>
