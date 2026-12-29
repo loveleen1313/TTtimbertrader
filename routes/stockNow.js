@@ -40,7 +40,7 @@ async function openReceipts(extra) {
   const byId = list => new Map(list.map(d => [S(d._id), d]));
   const [gl, fl, sl, cl] = await Promise.all([
     generalout.find({ _id: { $in: idsOf(rs, 'generalitemreceipt') } }).select('itemoutname Quantity onngoing').lean(),
-    farmaout.find({ _id: { $in: idsOf(rs, 'farmaitemreceipt') } }).select(PLATE_FIELDS + ' noofsetsfarma onngoing').lean(),
+    farmaout.find({ _id: { $in: idsOf(rs, 'farmaitemreceipt') } }).select(PLATE_FIELDS + ' heightfarma noofsetsfarma onngoing').lean(),
     scaffoldingout.find({ _id: { $in: idsOf(rs, 'scaffoldingitemreceipt') } }).select(PART_FIELDS + ' returnscaffolding').lean(),
     Client.find({ _id: { $in: rs.map(r => r.receiptclientname).filter(Boolean) } }).select('clientName').lean(),
   ]);
@@ -68,7 +68,7 @@ async function openReceipts(extra) {
 function work({ items, moves, sales, buys, charges, receipts }) {
   const rows = new Map(), chargeName = n => S(n).replace(/\s*[x×=-]\s*\d+(\.\d+)?$/i, '');
   const row = (key, name) => { if (!rows.has(key)) rows.set(key, { key, name: S(name).trim() || key, unit: '', alert: 0, listed: false, rent: 0, count: null, since: { bought: 0, sold: 0, lost: 0, found: 0 }, owned: null, shop: null, entries: [] }); return rows.get(key); };
-  (items || []).forEach(i => { const k = keyOf(i.itemName); if (!k) return; const r = row(k, i.itemName); r.listed = true; r.unit = r.unit || S(i.unit); r.alert = Math.max(r.alert, num(i.alertQuantity)); });
+  (items || []).forEach(i => { const k = keyOf(Calc.stockName(i)); if (!k) return; const r = row(k, Calc.stockName(i)); r.listed = true; r.unit = r.unit || S(i.unit); r.alert = Math.max(r.alert, num(i.alertQuantity)); });
   const out = Calc.onRent(receipts || []);
   out.rent.forEach(m => m.forEach((q, k) => { row(k, out.names.get(k)).rent += q; }));
   const list = (moves || []).map(m => ({ ...m, key: canon(m.key) })).sort((a, b) => madeAt(a) - madeAt(b));
@@ -92,7 +92,7 @@ function work({ items, moves, sales, buys, charges, receipts }) {
 }
 
 async function load() {
-  const [items, moves, receipts] = await Promise.all([Item.find({}).select('itemName alertQuantity unit').lean(), StockMove.find({}).lean(), openReceipts()]);
+  const [items, moves, receipts] = await Promise.all([Item.find({}).select('itemName itemCategory alertQuantity unit').lean(), StockMove.find({}).lean(), openReceipts()]);
   const first = Math.min(...moves.filter(m => m.kind === 'count').map(madeAt)), since = new Date(first);
   const [sales, buys, charges] = Number.isFinite(first) ? await Promise.all([
     Sale.find({ createdAt: { $gt: since } }).select('items createdAt').lean(), Buy.find({ createdAt: { $gt: since } }).select('items createdAt').lean(),
@@ -114,7 +114,7 @@ async function show(items) {
   try {
     if (!(await StockMove.exists({ kind: 'count' }))) return items;
     const { rows } = await quick();
-    return items.map(i => { const r = rows.get(keyOf(i.itemName)); if (!r || r.shop === null) return i; const o = i.toObject ? i.toObject() : { ...i }; o.workingQuantity = o.totalQuantity = Math.max(0, r.shop); return o; });
+    return items.map(i => { const r = rows.get(keyOf(Calc.stockName(i))); if (!r || r.shop === null) return i; const o = i.toObject ? i.toObject() : { ...i }; o.workingQuantity = o.totalQuantity = Math.max(0, r.shop); return o; });
   } catch (e) { console.error('stock for the item list', e.message); return items; }
 }
 

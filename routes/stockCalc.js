@@ -25,6 +25,13 @@ const listName = name => {
 };
 
 const PLATES = [9, 12, 15, 18, 21, 24, 27];
+// A 9 inch plate of 5ft and one of 10ft are different pieces, so in the stock each height has its own name:
+// 'Farma Plate 9" 10ft'. The item list keeps the height in the category (3 = 5ft … 6 = 10ft).
+const HEIGHTS = { 3: '5ft', 4: '6ft', 5: '9ft', 6: '10ft' };
+const heightOf = v => (/(\d+)\s*ft/i.exec(S(v)) || [])[1];                       // 'Height 10ft' → 10
+const plateName = (n, height) => 'Farma Plate ' + n + '"' + (heightOf(height) ? ' ' + heightOf(height) + 'ft' : '');
+const stockName = item => (/^FARMAPLATE\d+$/.test(rawKey(item.itemName)) && HEIGHTS[item.itemCategory] ? S(item.itemName).trim() + ' ' + HEIGHTS[item.itemCategory] : S(item.itemName));
+const allHeights = key => (/^(FARMAPLATE(?:9|12|15|18|21|24|27))(?:5|6|9|10)FT$/.exec(key) || [])[1] || key;   // FARMAPLATE910FT → FARMAPLATE9
 // Scaffolding parts: field on the issue / return line → item name (same names the stock code uses)
 const SCAFF_PARTS = [
   ['cuplock10ftno', 'Cuplock 10ft'], ['cuplock8ftno', 'Cuplock 8ft'], ['cuplock5ftno', 'Cuplock 5ft'],
@@ -58,7 +65,7 @@ function receiptLines(r) {
     };
     PLATES.forEach(n => {
       const f = 'plate' + n + 'inchfarma';
-      add('Farma Plate ' + n + '"', it[f], Math.min(num(it[f]), rets.reduce((s, x) => s + platesBack(x, f), 0)));
+      add(plateName(n, it.heightfarma), it[f], Math.min(num(it[f]), rets.reduce((s, x) => s + platesBack(x, f), 0)));
     });
   });
   (r.scaffoldingitemreceipt || []).forEach(it => {
@@ -94,4 +101,4 @@ function onRent(receipts) {
   return { rent, names, where };
 }
 
-module.exports = { keyOf, rawKey, canon, setAliases, aliasMap, nameMap, listName, receiptLines, onRent, PLATES, SCAFF_PARTS };
+module.exports = { keyOf, rawKey, canon, setAliases, aliasMap, nameMap, listName, receiptLines, onRent, PLATES, SCAFF_PARTS, stockName, allHeights };

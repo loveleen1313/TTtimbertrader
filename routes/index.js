@@ -1154,9 +1154,28 @@ router.get('/itemsummary', access.only('itemSummary'), async function(req, res, 
   }
 });
 
-router.get('/ttproduct', isLoggedIn , function(req, res, next){
-  res.render('product');
-});
+// ---------- The item list: /ttproductall (list), /ttproduct (add), /edit/<id> (change) ----------
+const ITEM_KINDS = { '': 'General', 1: 'Machine', 2: 'Scaffolding', 3: 'Farma 5ft', 4: 'Farma 6ft', 5: 'Farma 9ft', 6: 'Farma 10ft' };
+const itemForm = (res, id, item, err) => res.status(err ? 400 : 200).render('productedit', { id, item, err: err || '', kinds: ITEM_KINDS });
+// What the form sent. Only the boxes that are on the form: the old stock number and the supplier stay as they are
+async function readItem(b, id) {
+  const f = { itemName: String(b.itemName || '').trim().slice(0, 90), itemCategory: String(b.itemCategory || ''), useIn: String(b.usein || ''), comment: String(b.Comment || '').trim().slice(0, 500) };
+  for (const [key, name, label] of [['rentPrice', 'rentprice', 'rent'], ['sellingPrice', 'sellingprice', 'selling price'], ['buyingPrice', 'buyingprice', 'buying price'], ['totalQuantity', 'totalquantity', 'number we own'], ['alertQuantity', 'alertquantity', 'alert number']]) {
+    const t = String(b[name] === undefined ? '' : b[name]).replace(/[,₹\s]/g, '');
+    f[key] = t === '' ? null : Number(t);
+    if (f[key] !== null && !(f[key] >= 0 && f[key] < 1e9)) return { f: Object.assign(f, { [key]: null }), err: 'Please write the ' + label + ' as a number.' };
+  }
+  if (!f.itemName) return { f, err: 'Please write the item name.' };
+  // the same name twice in one category: receipts would not know which one is meant
+  const kind = f.itemCategory === '' ? { $in: ['', 'General', null] } : f.itemCategory, me = id && await productModel.findById(id).select('itemName itemCategory').lean();
+  const same = await productModel.findOne({ itemName: f.itemName, itemCategory: kind, _id: { $ne: id || null } }).select('itemName').lean();
+  const moved = !me || nameCaseOf(me.itemName) !== nameCaseOf(f.itemName) || (me.itemCategory === 'General' ? '' : me.itemCategory || '') !== f.itemCategory;
+  if (same && moved) return { f, err: same.itemName + ' is already in the list.' };
+  return { f };
+}
+const nameCaseOf = v => require('./nameCase')(String(v || ''));
+
+router.get('/ttproduct', isLoggedIn, (req, res) => itemForm(res, '', {}));
 
 
 // A logged-in person adds a login for someone else; they stay logged in as themselves
@@ -1266,33 +1285,23 @@ function isLoggedIn(req, res, next){
 };
 
 
- router.post('/ttproduct' , async function(req, res){
-  try {
-     const product = await productModel.create({
-        itemName: req.body.itemName,
-        rentPrice: req.body.rentprice,
-        sellingPrice: req.body.sellingprice,
-        totalQuantity:req.body.totalquantity,
-        alertQuantity: req.body.alertquantity,
-        buyingPrice: req.body.buyinggprice,
-        workingQuantity: req.body.Workingquantity,
-        comment: req.body.Comment,
-        itemCategory : req.body.itemCategory,
-        supplier: req.body.supplier,
-        useIn : req.body.usein,
-});
-
-     
-     res.redirect('/ttproduct');
-  } catch (error) {
-     // Handle error, e.g., send an error response
-     res.status(500).send('Internal Server Error');
-  }
+router.post('/ttproduct', isLoggedIn, async function (req, res) {
+  const { f, err } = await readItem(req.body);
+  if (err) { res.locals.skipDaybook = true; return itemForm(res, '', f, err); }
+  const item = await productModel.create(f);
+  res.redirect('/ttproductall?added=' + item._id);
 });
   
 router.get('/ttproductall', isLoggedIn , async function (req, res) {
-  let allproducts = await productModel.find();
-  res.render( 'productall', {allproducts} );
+  const [list, stock] = await Promise.all([productModel.find().lean(), require('./stockNow').quick().catch(e => { console.error('stock for the item list', e.message); return null; })]);
+  const { keyOf, stockName } = require('./stockCalc'), group = k => (k === '1' ? 'machine' : k === '2' ? 'scaffolding' : /^[3-6]$/.test(k) ? 'farma' : 'general');
+  const items = list.map(x => {
+    const k = String(x.itemCategory || ''), g = group(k), r = stock && stock.rows.get(keyOf(stockName(x)));
+    return { id: String(x._id), name: x.itemName, kind: ITEM_KINDS[k] || k, group: g, rent: x.rentPrice, sell: x.sellingPrice, out: r ? r.rent : 0, shop: r ? r.shop : null, base: g === 'farma' || g === 'scaffolding' };
+  });
+  const groups = [['', 'All'], ['scaffolding', 'Scaffolding'], ['farma', 'Farma'], ['machine', 'Machine'], ['general', 'General']].map(([key, name]) => ({ key, name, count: key ? items.filter(x => x.group === key).length : items.length }));
+  const told = [['added', 'added'], ['saved', 'saved']].find(([q]) => req.query[q]), it = told && items.find(x => x.id === String(req.query[told[0]]));
+  res.render('productall', { items, groups, counted: !!stock && [...stock.rows.values()].some(r => r.count), said: it ? it.name + ' is ' + told[1] + '.' : req.query.deleted ? 'The item is deleted.' : '' });
  
 });
 
@@ -3009,16 +3018,16 @@ router.get('/addmoney/:id', async (req, res) => {
 router.post("/updateprice", isLoggedIn, async (req, res) => {
   try {
 
-    const { id, field, value } = req.body;
+    const { id, field, value, clear } = req.body, empty = clear === true && value === '' && ['rentPrice', 'sellingPrice'].includes(field);
     // Only the prices on the item list, and only real numbers
-    if (!['rentPrice', 'sellingPrice', 'buyingPrice', 'totalQuantity', 'alertQuantity'].includes(field) || value === '' || !Number.isFinite(Number(value))) return res.json({ success: false });
+    if (!['rentPrice', 'sellingPrice', 'buyingPrice', 'totalQuantity', 'alertQuantity'].includes(field) || (!empty && (value === '' || !Number.isFinite(Number(value)) || Number(value) < 0))) return res.json({ success: false });
 
-    await productModel.findByIdAndUpdate(id, {
-      [field]: Number(value)
-    });
+    const before = await productModel.findByIdAndUpdate(id, { [field]: empty ? null : Number(value) }).lean();   // as it was
+    if (!before) return res.json({ success: false, error: 'This item is not in the list any more.' });
+    const what = { rentPrice: 'rent', sellingPrice: 'selling price', buyingPrice: 'buying price' }[field] || field, rs = v => (v === null || v === undefined || v === '' ? 'none' : (/Price$/.test(field) ? '₹' : '') + v);
 
     await Daybook.create({
-      daybookinandout: `${field} updated to ₹${value}.`,
+      daybookinandout: `Item price changed: ${before.itemName}${ITEM_KINDS[before.itemCategory] && before.itemCategory ? ' (' + ITEM_KINDS[before.itemCategory] + ')' : ''}, ${what} ${rs(before[field])} → ${rs(empty ? null : Number(value))}`,
       Dateandtimedaybook: moment.utc().toDate(),
       maker: req.user.username
     });
@@ -5573,7 +5582,7 @@ router.get('/generaloutall', async (req, res) => {
       const productEdit = await productModel.findOne({ _id: userId });
   
       if (productEdit) {
-        res.render('productedit', { productEdit }); // Pass the product information as an object
+        itemForm(res, String(productEdit._id), productEdit.toObject());
       } else {
         // Handle the case where the product with the given ID is not found
         res.status(404).send('Product not found');
@@ -5792,40 +5801,13 @@ router.post('/toggleFlag/:id', async (req, res) => {
 
 
 
-  router.post('/edit/:id', async (req, res) => {
-    const updateData = {
-        itemName: req.body.itemName,
-        rentPrice: req.body.rentprice,
-        sellingPrice: req.body.sellingprice,
-        totalQuantity: req.body.totalquantity,
-        alertQuantity: req.body.alertquantity,
-        buyingPrice: req.body.buyingprice,
-        workingQuantity: req.body.WorkingQuantity,
-        comment: req.body.Comment,
-        itemCategory: req.body.itemCategory,
-        supplier: req.body.supplier,
-        useIn: req.body.usein,
-    };
-
-    const productId = req.params.id;
-
-    try {
-        const updatedProduct = await productModel.findByIdAndUpdate(
-            productId,
-            updateData,
-            { new: true } 
-        );
-
-        if (!updatedProduct) {
-            return res.status(404).send('Product not found');
-        }
-
-      
-        res.redirect('/ttproductall');
-    } catch (error) {
-        console.error(error);
-        res.status(500).send('Internal Server Error');
-    }
+  router.post('/edit/:id', isLoggedIn, async (req, res) => {
+    const id = mongoose.isValidObjectId(req.params.id) ? req.params.id : '';
+    if (!id || !(await productModel.exists({ _id: id }))) { res.locals.skipDaybook = true; return res.status(404).send('Product not found'); }
+    const { f, err } = await readItem(req.body, id);
+    if (err) { res.locals.skipDaybook = true; return itemForm(res, id, f, err); }
+    await productModel.findByIdAndUpdate(id, f);
+    res.redirect('/ttproductall?saved=' + id);
 });
 
 
@@ -5930,7 +5912,7 @@ router.get('/deleteitem/:id', async (req, res) => {
       return res.status(404).send('Product not found');
     }
 
-    res.redirect('/ttproductall');
+    res.redirect('/ttproductall?deleted=1');
   } catch (error) {
     console.error(error);
     res.status(500).send('Internal Server Error');

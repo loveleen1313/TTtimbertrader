@@ -1,253 +1,54 @@
-<%- include('nav bar/navbar.ejs') %>
+<%- include('nav bar/navbar.ejs', { mobileNav: true }) %>
+    <title>All items | TT Timber Trader</title>
+    <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+    <link rel="stylesheet" href="/stylesheets/receipt.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/stylesheets/eq-page.css">
+    <link rel="stylesheet" href="/stylesheets/items.css">
+<%
+  const n = v => Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const has = v => v !== null && v !== undefined && v !== '' && !isNaN(v);
+%>
+<main class="table eq-frame">
+<div class="eq" id="it">
+  <header class="eq-head"><div><h1>All items</h1><p class="sub">Press a price to change it.<% if (!counted) { %> For stock, first <a class="it-link" href="/stock/count">count the shop</a>.<% } %></p></div>
+    <a class="btn btn-primary" href="/ttproduct"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add item</a></header>
+  <% if (said) { %><p class="eq-alert ok" role="status"><%= said %></p><% } %>
+  <p class="eq-alert bad" id="itSay" role="alert" hidden></p>
+  <div class="it-tools">
+    <input class="field" type="search" id="itFind" placeholder="Search item" aria-label="Search item" autocomplete="off">
+    <div class="seg" role="group" aria-label="Show"><% groups.forEach((g, i) => { %><button type="button" data-group="<%= g.key %>" aria-pressed="<%= i ? 'false' : 'true' %>"><%= g.name %> <%= g.count %></button><% }) %></div>
+    <label class="it-sort"><span>Sort</span><select class="field" id="itSort"><option value="">As added</option><option value="name">Name</option><option value="rent">Rent, high first</option><option value="sell">Selling price, high first</option><option value="out">With customers, most first</option></select></label>
+  </div>
+  <section class="card it-card">
+    <table class="tbl" id="itTable">
+      <thead><tr><th>Item</th><th class="r">Rent per day</th><th class="r">Selling price</th><th class="r">With customers</th><% if (counted) { %><th class="r">In the shop</th><% } %><th><span class="sr">Change or delete</span></th></tr></thead>
+      <tbody><% items.forEach((x, i) => { %>
+        <tr data-i="<%= i %>" data-id="<%= x.id %>" data-group="<%= x.group %>" data-name="<%= x.name %>" data-rent="<%= has(x.rent) ? x.rent : '' %>" data-sell="<%= has(x.sell) ? x.sell : '' %>" data-out="<%= x.out || 0 %>">
+          <td class="it-name"><b><%= x.name %></b><small><%= x.kind %></small></td>
+          <% [['rentPrice', x.rent, 'Rent per day'], ['sellingPrice', x.sell, 'Selling price']].forEach(([f, v, t]) => { %>
+          <td class="r it-price"><span class="it-lb"><%= t %></span><button type="button" class="it-p<%= has(v) ? '' : ' none' %>" data-field="<%= f %>" data-value="<%= has(v) ? v : '' %>" aria-label="<%= t %> of <%= x.name %>"><%= has(v) ? '₹' + n(v) : 'Add' %></button></td>
+          <% }) %>
+          <td class="r it-out"><span class="it-lb">Customers</span><span class="num"><%= x.out ? n(x.out) : '–' %></span></td>
+          <% if (counted) { %><td class="r it-shop"><span class="it-lb">In the shop</span><span class="num"><%= has(x.shop) ? n(x.shop) : 'not counted' %></span></td><% } %>
+          <td class="it-acts"><a class="icon-btn" href="/edit/<%= x.id %>" title="Change" aria-label="Change <%= x.name %>"><i class="fa-solid fa-pen" aria-hidden="true"></i></a><button type="button" class="icon-btn it-del" title="Delete" aria-label="Delete <%= x.name %>"<% if (x.base) { %> data-base="1"<% } %>><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></td>
+        </tr><% }) %>
+      </tbody>
+    </table>
+    <p class="empty" id="itNone" hidden>No item found. <a class="it-link" href="/ttproduct">Add it</a></p>
+  </section>
 
-<!-- Price Edit Modal -->
-<div id="priceModal" class="price-modal">
-    <div class="price-modal-content">
-
-        <h2>Edit Price</h2>
-
-        <input type="number" id="newPrice" placeholder="Enter new price">
-
-        <div class="btn-group">
-            <button id="savePrice">Save</button>
-            <button id="cancelPrice">Cancel</button>
-        </div>
-
-    </div>
+  <dialog class="eq-dlg it-dlg" id="itDlg" aria-labelledby="itDlgName">
+    <form class="card" id="itForm" autocomplete="off" novalidate>
+      <h2 id="itDlgName"></h2>
+      <label class="it-f"><span id="itDlgWhat"></span><input class="field" id="itValue" inputmode="decimal" maxlength="12"></label>
+      <p class="muted">Leave it empty to take the price away.</p>
+      <p class="form-err" id="itErr" role="alert"></p>
+      <div class="it-foot"><button type="button" class="btn" id="itCancel">Cancel</button><button class="btn btn-primary" id="itSave">Save</button></div>
+    </form>
+  </dialog>
 </div>
-<style>
-    .price-modal{
-display:none;
-position:fixed;
-left:0;
-top:0;
-width:100%;
-height:100%;
-background:rgba(0,0,0,.45);
-justify-content:center;
-align-items:center;
-z-index:9999;
-}
-
-.price-modal-content{
-background:#fff;
-padding:25px;
-border-radius:10px;
-width:320px;
-text-align:center;
-box-shadow:0 10px 30px rgba(0,0,0,.2);
-}
-
-.price-modal input{
-width:100%;
-padding:10px;
-font-size:18px;
-margin-top:15px;
-margin-bottom:20px;
-}
-
-.btn-group{
-display:flex;
-justify-content:space-between;
-}
-
-.btn-group button{
-padding:10px 20px;
-cursor:pointer;
-border:none;
-border-radius:6px;
-font-size:15px;
-}
-
-#savePrice{
-background:#007bff;
-color:white;
-}
-
-#cancelPrice{
-background:#dc3545;
-color:white;
-}
-
-.editable-price{
-cursor:pointer;
-font-weight:bold;
-color:#007bff;
-}
-
-.editable-price:hover{
-text-decoration:underline;
-}
-</style>
-
-
-
-    <title>ITEM Database</title>
-    <link rel='stylesheet' href='/stylesheets/productallstyle.css' />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-</head>
-
-
-    <main class="table">
-        <section class="table__header">
-            <div class="custom-container">
-                <h1 class="custom-heading">Product Database</h1>
-                <a href="/ttproduct" class="custom-link"><i class="fa-solid fa-file-circle-plus"></i></a>
-            </div>
-            <div class="input-group">
-                <input type="search" placeholder="Search Data...">
-                <img src="images/search.png" alt="">
-            </div>
-            
-        </section>
-        <section class="table__body">
-            <table>
-                <thead>
-                    <tr>
-                        <th data-sort-type="numeric"> #<span class="icon-arrow">&UpArrow;</span> </th>
-                        <th data-sort-type="string"> Product Name <span class="icon-arrow">&UpArrow;</span></th>
-                        <th data-sort-type="numeric"> Rent Price <span class="icon-arrow">&UpArrow;</span></th>
-                        <th data-sort-type="numeric"> Selling Price <span class="icon-arrow">&UpArrow;</span></th>
-                        <th data-sort-type="numeric"> Stock <span class="icon-arrow">&UpArrow;</span></th>
-                        <th data-sort-type="string"> Category <span class="icon-arrow">&UpArrow;</span></th>
-                        <th data-sort-type="string"> Action <span class="icon-arrow">&UpArrow;</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <% let serialNumber = 1; %>
-                    <% allproducts.forEach(function(post) { %>
-                        <tr>
-                            <td><%= serialNumber++ %></td>
-                            <td><%= post.itemName %></td>
-                            <td>
-    <span class="editable-price"
-          data-id="<%= post._id %>"
-          data-field="rentPrice"
-          data-value="<%= post.rentPrice %>">
-        ₹<%= post.rentPrice %>
-    </span>
-</td>
-
-<td>
-    <span class="editable-price"
-          data-id="<%= post._id %>"
-          data-field="sellingPrice"
-          data-value="<%= post.sellingPrice %>">
-        ₹<%= post.sellingPrice %>
-    </span>
-</td>
-                            <td><%= post.workingQuantity %></td>
-                            
-                            <% if (post.itemCategory == 1) { %>
-                                <td>machine</td>
-                            <% } else if (post.itemCategory == 2) { %>
-                                <td>Scaffolding</td>
-                                <% } else if (post.itemCategory == 3) { %>
-                                    <td>Farma 5ft</td>
-                                    <% } else if (post.itemCategory == 4) { %>
-                                        <td>Farma 6ft</td>
-                                        <% } else if (post.itemCategory == 5) { %>
-                                            <td>Farma 9ft</td>
-                                            <% } else if (post.itemCategory == 6) { %>
-                                                <td>Farma 10ft</td>
-                            <% } else { %>
-                                <td><%= post.itemCategory %></td>
-                            <% } %>
-                            
-                        
-                            <td>
-                                <a href="/edit/<%= post._id %>"><i class="fa-solid fa-pen-to-square"></i></a>
-                                <a href="#" onclick="confirmDelete('<%= post._id %>')" class="delete-link"><i class="fa-solid fa-trash-can"></i></a>
-                            </td>
-                        </tr>
-                    <% }); %>
-                </tbody>
-            </table>
-        </section>
-        <script>
-
-let currentId="";
-let currentField="";
-let currentElement=null;
-
-const modal=document.getElementById("priceModal");
-const input=document.getElementById("newPrice");
-
-document.querySelectorAll(".editable-price").forEach(e=>{
-
-e.onclick=function(){
-
-currentId=this.dataset.id;
-currentField=this.dataset.field;
-currentElement=this;
-
-input.value=this.dataset.value;
-
-modal.style.display="flex";
-
-}
-
-});
-
-document.getElementById("cancelPrice").onclick=function(){
-
-modal.style.display="none";
-
-}
-
-document.getElementById("savePrice").onclick=async function(){
-
-const value=input.value;
-
-const res=await fetch("/updateprice",{
-
-method:"POST",
-
-headers:{
-"Content-Type":"application/json"
-},
-
-body:JSON.stringify({
-
-id:currentId,
-
-field:currentField,
-
-value:value
-
-})
-
-});
-
-const data=await res.json();
-
-if(data.success){
-
-currentElement.innerHTML="₹"+value;
-
-currentElement.dataset.value=value;
-
-modal.style.display="none";
-
-}else{
-
-alert("Unable to update.");
-
-}
-
-}
-
-window.onclick=function(e){
-
-if(e.target==modal){
-
-modal.style.display="none";
-
-}
-
-}
-
-</script>
-    </main>
-    <script src="/javascripts/productall.js"></script>
-    <%- include('nav bar/navbardown.ejs') %>
+</main>
+<script src="/javascripts/items.js"></script>
+</body>
+</html>

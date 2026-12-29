@@ -68,7 +68,7 @@ router.get('/stock', isLoggedIn, safe(async (req, res) => {
 router.get('/stock/count', isLoggedIn, safe(async (req, res) => {
   const [G, H, names] = await Promise.all([stockNow.load(), habits(), people()]);
   const items = [...G.rows.values()].filter(r => r.listed || r.count || r.rent)
-    .map(r => ({ key: r.key, name: r.name, rent: r.rent, quiet: H.quiet.get(r.key) || 0, used: H.used.get(r.key) || 0, at: r.count ? +new Date(r.count.createdAt) : 0, last: r.count ? r.count.shop : null, by: r.count ? names.get(S(r.count.by)) || '' : '' }))
+    .map(r => ({ key: r.key, name: r.name, rent: r.rent, quiet: H.quiet.get(r.key) || 0, used: H.used.get(Calc.allHeights(r.key)) || 0, at: r.count ? +new Date(r.count.createdAt) : 0, last: r.count ? r.count.shop : null, by: r.count ? names.get(S(r.count.by)) || '' : '' }))
     .sort((a, b) => b.used - a.used || b.rent - a.rent || a.name.localeCompare(b.name));
   res.render('stockcount', { items, TOP: 20 });
 }));

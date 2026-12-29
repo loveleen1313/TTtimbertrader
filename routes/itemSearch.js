@@ -9,7 +9,7 @@ const Sale = require('./Sale');
 const Buy = require('./buyitem');
 const IC = require('./itemCalc');
 const stockNow = require('./stockNow');
-const { keyOf, rawKey, aliasMap } = require('./stockCalc');
+const { keyOf, rawKey, aliasMap, allHeights } = require('./stockCalc');
 const { can } = require('./access');
 
 const router = express.Router();
@@ -101,7 +101,9 @@ router.get('/itemsearch/:key', async (req, res, next) => {
     while (months.length > 1 && !['out', 'back', 'sold', 'bought'].some(f => months[months.length - 1][f])) months.pop();
 
     // in the shop: only when somebody counted this item (Stock page)
-    const st = stock && stock.rows.get(key), shop = st ? st.shop : null, counted = st && st.count ? st.count.createdAt : null;
+    // A farma plate is counted by height; here all heights are together, so its number shows when every height is counted
+    const st = stock ? [...stock.rows.values()].filter(r => r.key === key || (r.listed && allHeights(r.key) === key)) : [], all = st.length > 0 && st.every(r => r.count);
+    const shop = all ? st.reduce((n, r) => n + r.shop, 0) : null, counted = all ? st.map(r => r.count.createdAt).sort((a, b) => a - b)[0] : null;
 
     const about = {
       key, name: o.name, pack: !!pack, unit: S((mine[0] || {}).unit), rent: first('rentPrice'), price: first('sellingPrice'), listed: mine.length > 0 || !!pack, at: D.builtAt,
