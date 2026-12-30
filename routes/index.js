@@ -66,6 +66,13 @@ const itembuy = require('./itembuy');
 const scaffoldingin = require('./scaffoldingin');
 const additionalcharge = require('./additionalcharges');
 const charges = require('./charges');
+const receiptCheck = require('../public/javascripts/receipt-check');   // quantity, rate and size must be written
+function receiptNotSaved(res, missing) {
+  const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  res.status(400).send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not saved yet</title>' +
+    '<body style="font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px"><h2>Not saved yet</h2><ul>' +
+    missing.map(m => '<li>' + esc(m.text) + '</li>').join('') + '</ul><p>Go back, fill this and press Submit again.</p><button onclick="history.back()" style="font:inherit;padding:10px 18px">Go back</button>');
+}
 const Labour = require('./Labour');
 const Sale = require('./Sale');
 const buyitem = require('./buyitem');
@@ -5342,6 +5349,8 @@ router.get('/ttproductbuy', (req, res) => {
 
  router.post('/savedata/:id', async function(req, res) {
   try {
+    const missing = receiptCheck.ofBody(req.body);   // nothing is saved half: the page asks first, this is for a page that did not
+    if (missing.length) return receiptNotSaved(res, missing);
 console.log(req.body);
     const items = ensureArray(req.body['item[]']);
     const quantities = ensureArray(req.body['quantity[]']);
@@ -5350,6 +5359,7 @@ console.log(req.body);
     const receiptId = req.params.id;
     if (items.length === quantities.length && quantities.length === datetimes.length && datetimes.length === rents.length) {
       for (let i = 0; i < items.length; i++) {
+        if (!String(items[i] || '').trim()) continue;   // an empty line
         const itemWithStock = items[i];
         
         // Extract only the item name using a regular expression
@@ -6057,6 +6067,8 @@ router.post('/receipt1234', isLoggedIn, async (req, res) => {
   try
    {
     const  user = await userModel.findOne({username : req.session.passport.user})
+    const missing = receiptCheck.ofBody(req.body);   // nothing is saved half: the page asks first, this is for a page that did not
+    if (missing.length) return receiptNotSaved(res, missing);
     console.log(req.body);
     req.body.serialNumber = await receiptNumber.take();   // not the number the page showed: someone else may have saved meanwhile
     const receipttt = await ttreceipt.create({ 
@@ -6187,6 +6199,7 @@ if(items && quantities)
   {
     for (let i = 0; i < items.length; i++) {
 
+      if (!String(items[i] || '').trim()) continue;   // an empty line
       const itemWithStock = items[i];      
       const itemName = itemWithStock.replace(/\s*\(\-?\d+\sin\sstock\)/i, '');
 
