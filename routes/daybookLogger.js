@@ -321,7 +321,8 @@ module.exports = async function daybookLogger(req, res, next) {
       await Daybook.create({
         daybookinandout: action.text + (ctx ? ': ' + ctx : ''),
         Dateandtimedaybook: new Date(),   // real time, same as the existing login / access entries
-        maker: (req.user && req.user.username) || 'unknown'
+        maker: (req.user && req.user.username) || 'unknown',
+        phone: require('./currentUser').isPhone(req.headers) || undefined
       });
     } catch (e) {
       console.error('Daybook log failed for', req.method, req.path, e.message);

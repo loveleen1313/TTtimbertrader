@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const currentUser = require('./currentUser');
 
 const daybookSchema = new mongoose.Schema({
   daybookinandout: {
@@ -17,6 +18,7 @@ const daybookSchema = new mongoose.Schema({
     type: String,
     required: false, // Optional field
   },
+  phone: { type: Boolean, default: () => currentUser.onPhone() },   // done on a phone or tablet: computers beep
 });
 
 // Keep the daybook to the last 3 months: MongoDB deletes each entry automatically

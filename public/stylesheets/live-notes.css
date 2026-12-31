@@ -13,3 +13,7 @@
 @media (max-width: 768px) { .ln-box { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .ln { animation: none; } }
 @media print { .ln-box { display: none; } }
+.ln .ln-hint { margin-top: 6px; color: #b4530a; font-weight: 700; }
+.ln .ln-b { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
+.ln-b button { padding: 4px 0; border: 0; background: none; color: #1d4ed8; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.ln-b button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; border-radius: 4px; }

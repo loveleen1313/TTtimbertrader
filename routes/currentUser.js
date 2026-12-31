@@ -14,4 +14,11 @@ function userId() {
   return s && s.req && s.req.user ? s.req.user._id : undefined;
 }
 
-module.exports = { middleware, userId };
+// Was it done on a phone or tablet? The computers beep for that (routes/liveNotes.js)
+const isPhone = headers => headers['sec-ch-ua-mobile'] === '?1' || /Android|iPhone|iPad|iPod|Mobile/i.test(headers['user-agent'] || '');
+function onPhone() {
+  const s = store.getStore();
+  return s && s.req && isPhone(s.req.headers) ? true : undefined;
+}
+
+module.exports = { middleware, userId, isPhone, onPhone };
