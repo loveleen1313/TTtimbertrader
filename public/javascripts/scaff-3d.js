@@ -171,7 +171,7 @@
       if (p.k === 'cup') return cup(g, at, p, pipe * a[2], scale, sp);
       const [, color, w] = KINDS[p.k];
       if (p.k.startsWith('ledger')) { const t = Math.min(0.2, (pipe * 0.85) / scale / Math.hypot(p.b[0] - p.a[0], p.b[2] - p.a[2])), mix = (m, n) => m.map((v, i) => v + (n[i] - v) * t); [a, b] = [at(mix(p.a, p.b)), at(mix(p.b, p.a))]; }   // ends in the cup
-      if (!p.b) { g.beginPath(); g.arc(a[0], a[1], Math.max(2.4, 3.4 * thick), 0, 7); g.fillStyle = color; g.fill(); g.lineWidth = 1; g.strokeStyle = '#fff'; g.stroke(); return; }
+      if (!p.b) { g.beginPath(); g.arc(a[0], a[1], Math.max(1.6, 3.4 * thick * Math.min(1, 0.6 + scale / 45)), 0, 7); g.fillStyle = color; g.fill(); g.lineWidth = scale < 12 ? 0.6 : 1; g.strokeStyle = '#fff'; g.stroke(); return; }
       g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = color; g.lineWidth = w * thick * a[2]; g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = Math.max(0.5, w * thick * 0.28); g.stroke();
     };
@@ -188,16 +188,24 @@
   }
 
   // One cup pair: the bottom cup is welded on and opens upwards, the loose top cup with its lug comes down on it and locks the ledgers
-  // It has the colour of its cuplock, a little lighter and darker so that its shape is seen
+  // It has the colour of its cuplock, a little lighter and darker so that its shape is seen.
+  // From far the cups must not look bigger than the scaffolding: an empty cup is only a thin mark (none when very small),
+  // a cup with ledgers is small, and both grow to their full shape when it comes nearer
   const shade = (hex, f) => 'rgb(' + [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); }).join(',') + ')';
   function cup(g, at, p, pipe, scale, sp) {
-    const color = KINDS[p.of][1];
-    const [x, y, z] = p.a, tall = Math.max(0.15, (pipe * 0.75) / scale), tilt = Math.max(0, Math.min(0.5, sp));
+    const color = KINDS[p.of][1], near = Math.max(0, Math.min(1, (scale - 9) / 24));
+    const [x, y, z] = p.a;
+    if (!p.shut && near < 0.25) {
+      if (scale < 5) return;
+      const [a, b] = at(p.a), r = pipe * 0.72, h = Math.max(0.9, pipe * 0.3); g.fillStyle = shade(color, -0.3); g.fillRect(a - r, b - h / 2, r * 2, h); return;
+    }
+    pipe *= 0.62 + 0.38 * near;
+    const tall = Math.max(0.15, (pipe * 0.75) / scale), tilt = Math.max(0, Math.min(0.5, sp));
     const ring = (y0, r0, y1, r1, inside) => {
       const lo = at([x, y0, z]), hi = at([x, y1, z]);
       g.beginPath(); g.moveTo(lo[0] - r0, lo[1]); g.lineTo(hi[0] - r1, hi[1]); g.ellipse(hi[0], hi[1], r1, r1 * tilt, 0, Math.PI, 0); g.lineTo(lo[0] + r0, lo[1]); g.ellipse(lo[0], lo[1], r0, r0 * tilt, 0, 0, Math.PI); g.closePath();
       const s = g.createLinearGradient(lo[0] - Math.max(r0, r1), 0, lo[0] + Math.max(r0, r1), 0); s.addColorStop(0, shade(color, -0.15)); s.addColorStop(0.35, shade(color, 0.42)); s.addColorStop(1, shade(color, -0.3));
-      g.fillStyle = s; g.fill(); g.lineWidth = 0.7; g.strokeStyle = shade(color, -0.6); g.stroke();
+      g.fillStyle = s; g.fill(); g.lineWidth = 0.4 + 0.3 * near; g.strokeStyle = shade(color, -0.6); g.stroke();
       if (inside && scale > 18 && tilt > 0.1) { g.beginPath(); g.ellipse(hi[0], hi[1], r1 * 0.86, r1 * 0.86 * tilt, 0, 0, 7); g.fillStyle = shade(color, -0.6); g.fill(); g.beginPath(); g.ellipse(hi[0], hi[1], pipe * 0.5, pipe * 0.5 * tilt, 0, 0, 7); g.fillStyle = color; g.fill(); }
     };
     const lift = p.shut ? 0 : tall * 1.5;
