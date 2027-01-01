@@ -531,6 +531,7 @@ router.get('/ttdashboard', isLoggedIn, async function(req, res, next) {
 
     res.render('dashboardtt', {
       receiptEdit,
+      moneyLinks: await require('./moneyLinks').linksFor(receiptEdit),   // what opens on a tap on Detail
       alldaybook,
       user,
       last7DaysPayments,

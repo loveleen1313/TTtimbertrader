@@ -310,19 +310,11 @@ display:flex;
 
       <!-- Transaction Detail -->
       <td class="comment">
-        <% if (item.receipt) { %>
-          <a href="/return/<%= item.receipt %>"
-             style="all: unset; cursor: pointer; display: inline-block;">
-            <%= item.comment || '' %>
-            <% if (item.modeofpayment !== 'cash') { %>
-              (<%= item.modeofpayment %>)
-            <% } %>
-          </a>
-        <% } else { %>
-          <%= item.comment || '' %>
-          <% if (item.modeofpayment !== 'cash') { %>
-            (<%= item.modeofpayment %>)
-          <% } %>
+        <% const miLink = moneyLinks.get(String(item._id)), miText = [item.comment || '', item.modeofpayment !== 'cash' ? '(' + item.modeofpayment + ')' : ''].filter(Boolean).join(' ') || 'No comment'; %>
+        <% if (miLink) { %>
+          <a class="mi-open" href="<%= miLink.href %>" title="<%= miLink.name %>"><%= miText %></a>
+        <% } else { /* belongs to nothing else: open the entry itself */ %>
+          <a class="mi-open" href="javascript:void(0)" title="Open this entry" onclick="this.closest('tr').querySelector('a[data-id]').click()"><%= miText %></a>
         <% } %>
       </td>
 
@@ -475,7 +467,7 @@ display:flex;
     if (row) {
       row.querySelector(".amount").innerText = response.amount;
 
-      row.querySelector(".comment").innerText =
+      (row.querySelector(".comment a") || row.querySelector(".comment")).innerText =
         response.comment +
         (response.modeofpayment === "paytm" ? " (Paytm)" : "");
 
@@ -630,7 +622,7 @@ display:flex;
 
       if (row) {
         var amountCell = row.querySelector(".amount");
-        var commentCell = row.querySelector(".comment");
+        var commentCell = row.querySelector(".comment a") || row.querySelector(".comment");   // keep its link
         var typeCell = row.querySelector(".transactionType");
 
         if (amountCell) {
@@ -5010,6 +5002,10 @@ function getCurrentDateTime() {
   .container2 .table__body table td:last-child { white-space: nowrap; }
   .container2 .table__body table td:last-child a { margin: 0 2px; }
   .mi-when { display: inline-flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
+  /* Detail opens its receipt, sale, purchase, worker or driver: the whole box can be tapped */
+  .container2 .table__body table td.comment a.mi-open, .container2 .table__body table td.comment a.mi-open:hover { display: block; margin: 0; padding: 4px 0; background: none; color: inherit; text-decoration: underline; text-decoration-color: rgba(105, 92, 254, .45); text-underline-offset: 3px; cursor: pointer; }
+  .container2 .table__body table td.comment a.mi-open:hover { color: #3b2fc9; text-decoration-color: currentColor; }
+  body.dark .container2 .table__body table td.comment a.mi-open:hover { color: #b9b2ff; }
   .mi-time { font-weight: 600; }
   .mi-date { font-size: 12px; opacity: .65; }
 </style>
