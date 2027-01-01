@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<%# Main page of TT Construction: the company's website. Rates and stages come from the rate list. Private for now: see routes/access.js. %>
+<%
+  const by = k => rates.packages.find(p => p.key === k), first = list => Math.min.apply(null, [].concat.apply([], list.map(p => p.rates)));
+  const labour = rates.packages.filter(p => !p.material), full = rates.packages.filter(p => p.material);
+  // what is seen in the model at each payment stage, and what is said about it
+  const SHOW = [
+    [0.12, 'The plot is measured', 'We measure the plot with you, mark the corners and fix the plan, the finish and the price on paper. Digging starts only after that.', ['Corners marked and agreed with you', 'Soil looked at by the engineer', 'Approved map kept at the site']],
+    [1, 'Foundation', 'Footings, columns up to the plinth, and the floor of the house lifted above the road so rain water stays outside.', ['Anti-termite spray before concrete', 'Steel size and distance checked', 'Damp proof course laid']],
+    [2, 'Columns and slabs', 'Floor after floor, on our own cuplock and shuttering. Every slab stays wet for days and the props stay until the concrete is strong.', ['Steel checked before it is covered', 'Cubes filled for testing', 'Props open only after the IS 456 days']],
+    [4, 'Brick walls and plaster', 'Walls go up, pipes and wires go in, and plaster closes them. The pipes are pressure tested before anything is covered.', ['Plumb and line of every wall', 'Mesh where wall meets column', 'Watered for 7 days']],
+    [5, 'Tiles, electric, plumbing, paint', 'Bathrooms are made waterproof first, then tiles, doors, windows, fittings and paint.', ['Water held 24 hours in every bathroom', 'Slope to every drain', 'Each light, tap and socket tried']],
+    [6, 'Your house', 'We walk through it with you, write down every small fault and repair it. Then you get the keys.', ['Faults written and repaired', 'Bills and warranty cards handed over', 'Photos of hidden pipes and wires given']]
+  ];
+  const listed = a => a.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ');
+  const gaj = [60, 100, 120, 200, 250];
+%>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#8f2a1c">
+  <title>TT Construction, houses built in Faridabad</title>
+  <meta name="description" content="TT Construction builds houses in Faridabad, labour only or with all material. See the price for your plot and every stage of the work.">
+  <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,300..800&display=swap">
+  <link rel="stylesheet" href="/stylesheets/cn-home.css">
+</head>
+<body>
+<a class="skip" href="#after">Go past the house model</a>
+<header class="top">
+  <a class="logo" href="/construction"><img class="tt" src="/images/TT-remove.png" alt="" width="42" height="42"><span>TT Construction</span></a>
+  <nav aria-label="On this page"><a href="#build">How we build</a><a href="#ways">Ways to work</a><a href="#finish">Finish</a><a href="#ask">Questions</a><a href="#contact">Contact</a></nav>
+  <a class="desk" href="/construction/office"><% if (desk.running) { %><small><%= desk.running %> <%= desk.running === 1 ? 'site' : 'sites' %> running, <%= desk.people %> people today<%= desk.due > 0 ? ', ' + short(desk.due) + ' to get' : '' %></small><% } %><b>Office</b></a>
+</header>
+<main>
+<div class="track">
+  <div class="hello">
+    <h1>Your house, from empty plot to keys.</h1>
+    <p>Houses in Faridabad, with our own shuttering and scaffolding. Choose the size and the finish, and see the price.</p>
+  </div>
+  <div class="view"><canvas id="house" role="img" aria-label="3D model of a house that is built stage by stage. Drag to turn it."></canvas><noscript></noscript></div>
+  <form class="calc" id="calc" autocomplete="off">
+    <fieldset class="pk"><legend>What do you want?</legend>
+      <% rates.packages.forEach(function (p) { %><label><input type="radio" name="type" value="<%= p.key %>" <%= p.key === 'standard' ? 'checked' : '' %>><span><%= p.name.replace('Full house, ', '').replace(', structure only', ', structure').replace('Structure with material', 'Structure') %><small><%= p.material ? (p.key === 'structure' ? 'with material' : 'full house') : 'you bring material' %></small></span></label><% }) %>
+    </fieldset>
+    <div class="ln2">
+      <fieldset class="fl"><legend>Floors</legend><% [1, 2, 3, 4].forEach(function (n) { %><label><input type="radio" name="floors" value="<%= n %>" <%= n === 3 ? 'checked' : '' %>><span><%= n %></span></label><% }) %></fieldset>
+      <div class="ar"><label for="area">Covered area of one floor <output id="areaNow" for="area"></output></label><input type="range" id="area" name="area" min="300" max="3000" step="10" value="810"><div id="gaj" role="group" aria-label="Size of the plot"><% gaj.forEach(function (g) { %><button type="button" value="<%= Math.round(g * 9 * 0.75 / 10) * 10 %>"><%= g %> gaj</button><% }) %></div></div>
+    </div>
+    <div class="sum" aria-live="polite"><strong id="price"></strong><p id="priceMore"></p></div>
+    <div class="go"><a class="b1" id="make" href="/construction/estimate/new">Make this estimate</a><a class="b2" href="tel:<%= COMPANY.phones[0] %>">Call <%= COMPANY.phones[0].replace(/(\d{5})(\d{5})/, '$1 $2') %></a></div>
+  </form>
+  <% rates.stages.forEach(function (s, i) { const x = SHOW[i] || SHOW[5]; %>
+  <section class="step" <%= i ? '' : 'id=build' %> data-stage="<%= x[0] %>"><div>
+    <h2><%= x[1] %></h2><p><%= x[2] %></p>
+    <ul><% x[3].forEach(function (c) { %><li><%= c %></li><% }) %></ul>
+    <p class="pay"><b data-part="<%= s.percent %>"></b> <%= i === 0 ? 'with the order' : s.eachFloor ? 'an equal part after each slab' : i === rates.stages.length - 1 ? 'when you get the keys' : 'when this is done' %>, <%= s.percent %>% of the price above</p>
+  </div></section><% }) %>
+</div>
+
+<div id="after"></div>
+<section class="ways" id="ways"><div class="in">
+  <h2>You bring the material, or we bring everything</h2>
+  <div class="pair">
+    <div><h3>Labour only</h3><p class="from">from <b>₹<%= qn(first(labour)) %></b> a sq ft</p><p>You buy cement, steel, bricks and the rest, and keep the bills. We bring the mason, the helpers, the steel and shuttering people, and run the site.</p>
+      <dl><% labour.forEach(function (p) { %><div><dt><%= p.name.replace('Labour, ', '').replace(/^./, function (c) { return c.toUpperCase(); }) %></dt><dd><%= p.what %></dd></div><% }) %><div><dt>Apart</dt><dd><%= listed(rates.notIncludedLabour.slice(1)) %></dd></div></dl></div>
+    <div><h3>With material</h3><p class="from">from <b>₹<%= qn(first(full)) %></b> a sq ft</p><p>One price for each floor, all material in it. You choose the finish, we buy, build and hand over the house.</p>
+      <dl><% full.slice(0, 1).forEach(function (p) { %><div><dt>Structure</dt><dd><%= p.what %></dd></div><% }) %><div><dt>Full house</dt><dd>Everything up to paint, lights and taps, in Basic, Standard or Premium</dd></div><div><dt>Apart</dt><dd><%= listed(rates.notIncluded) %></dd></div></dl></div>
+  </div>
+  <p class="need" id="need"></p>
+</div></section>
+
+<section class="finish" id="finish"><div class="in">
+  <h2>What is inside Basic, Standard and Premium</h2>
+  <div class="tb"><table><thead><tr><th></th><% ['basic', 'standard', 'premium'].forEach(function (k) { const p = by(k); if (p) { %><th scope="col"><%= p.name.replace('Full house, ', '') %><small>₹<%= qn(p.rates[0]) %> a sq ft on the ground floor, ₹<%= qn(p.rates[1]) %> on the first</small></th><% } }) %></tr></thead><tbody><% rates.spec.forEach(function (s) { %><tr><th scope="row"><%= s[0] %></th><td data-k="Basic"><%= s[1] %></td><td data-k="Standard"><%= s[2] %></td><td data-k="Premium"><%= s[3] %></td></tr><% }) %></tbody></table></div>
+</div></section>
+
+<section class="own" aria-labelledby="ownT"><svg aria-hidden="true" preserveAspectRatio="xMidYMax slice" viewBox="0 0 1200 420"><defs><pattern id="cup" width="150" height="140" patternUnits="userSpaceOnUse"><path d="M20 0v140M0 70h150" stroke="#f6bd3a" stroke-width="7"/><path d="M11 58h18v9H11zM13 74h14v8H13z" fill="#f6bd3a"/></pattern></defs><rect width="1200" height="420" fill="url(#cup)"/></svg>
+  <div class="in"><h2 id="ownT">The scaffolding is ours.</h2><p>Cuplock, ledgers, props and shuttering plates come from our own godowns in Faridabad. Your slab does not wait for somebody else’s truck.</p></div></section>
+
+<% if (photos.length) { %><section class="work"><div class="in"><h2>From our sites</h2><div class="ph"><% photos.forEach(function (p) { %><figure><img loading="lazy" src="/construction/photo/<%= p.id %>" alt="<%= p.work %>"><figcaption><%= p.work %><span><%= p.when %></span></figcaption></figure><% }) %></div></div></section><% } %>
+
+<section class="word"><div class="in"><h2>How you always know where your house stands</h2>
+  <ol><li><h3>You pay for finished work</h3><p>The price is divided over the stages. The next part is asked when a stage is done and you have seen it.</p></li><li><h3>Extra work is agreed first</h3><p>If you want something more, we write the work and its price, and start after you say yes.</p></li><li><h3>A report with photos</h3><p>What was done, how many people worked, and pictures of steel, pipes and wires before they are covered.</p></li></ol></div></section>
+
+<section class="ask" id="ask"><div class="in"><h2>Questions people ask</h2><div class="qa">
+  <details><summary>How is the area counted?</summary><p>Covered area: everything under the slab of a floor, with walls, stairs and balconies. The final area is measured at the site, and you pay for what is built.</p></details>
+  <details><summary>How much of my plot can be covered?</summary><p>It depends on the size of the plot and the sector or colony. The buttons above take about three quarters of the plot. The approved map decides.</p></details>
+  <details><summary>Why is the ground floor dearer?</summary><p>The foundation is in it. With labour only, the upper floors cost a little more, because everything is carried up.</p></details>
+  <details><summary>Is GST in the price?</summary><p>No. GST 18% comes on top and is shown apart on the estimate.</p></details>
+  <details><summary>Who gets the map approved?</summary><p>Your architect. Drawings, approval and fees are not in our rates, and the work starts after the approval.</p></details>
+  <details><summary>Can you build one more floor on my house?</summary><p>Yes, after an engineer has looked at the columns and the foundation. Call us and we come to see it.</p></details></div></div></section>
+
+<section class="contact" id="contact"><div class="in"><h2>Show us your plot</h2><p>We come, measure and write the estimate.</p><div class="ct"><div><% COMPANY.phones.forEach(function (t) { %><a class="tel" href="tel:<%= t %>"><%= t.replace(/(\d{5})(\d{5})/, '$1 $2') %></a><% }) %></div><address><%= COMPANY.address %><br><a href="https://www.google.com/maps/search/?api=1&query=<%= encodeURIComponent(COMPANY.address) %>" target="_blank" rel="noopener">Open the map</a></address></div></div>
+  <footer class="in"><span>TT Construction, Faridabad</span><a href="/construction/office">Office</a></footer></section>
+</main>
+<script type="application/json" id="homeData"><%- JSON.stringify({ packages: rates.packages, floors: FLOORS, need: [['bags of cement', 400], ['kg of steel', 4000], ['bricks', 9000]] }).replace(/</g, '\\u003c') %></script>
+<script type="module" src="/javascripts/cn-home.js"></script>
+</body>
+</html>

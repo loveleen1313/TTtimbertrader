@@ -1,0 +1,39 @@
+<%- include('_head', { title: 'Enquiries', heading: 'Enquiries', sub: 'Everyone who asked about building. Write when to call again and they come up in the office on that day.', actions: '<button class="btn btn-primary" type="button" data-open="ldDlg" data-fill=\'{"title":"New enquiry"}\'><i class="fa-solid fa-plus"></i>New enquiry</button>' }) %>
+<nav class="tabs" style="margin-top:0" aria-label="Which enquiries"><a href="?show=open" class="<%= show === 'open' ? 'on' : '' %>">Open <%= counts.open %></a><a href="?show=won" class="<%= show === 'won' ? 'on' : '' %>">Work taken <%= counts.won %></a><a href="?show=lost" class="<%= show === 'lost' ? 'on' : '' %>">Not taken <%= counts.lost %></a></nav>
+<section class="card">
+  <% if (!list.length) { %><div class="empty"><%= show === 'open' ? 'No open enquiry. Add the next person who calls about building a house.' : 'Nothing here yet.' %></div><% } %>
+  <div class="rows"><% list.forEach(function (l) { %>
+    <div class="rw"><div class="a"><b><%= l.name || l.phone %></b> <span class="tag <%= l.status === 'won' ? 'run' : l.status === 'lost' ? 'no' : '' %>"><%= LEAD_STATUS[l.status] %></span><% if (l.late) { %> <span class="tag stop">Call <%= l.callOn === today ? 'today' : 'since ' + dm(l.callOn) %></span><% } %>
+      <small><%= [l.want, l.place, l.plot ? qn(l.plot) + ' gaj plot' : '', l.floors ? l.floors + (l.floors === 1 ? ' floor' : ' floors') : '', l.source ? 'from ' + l.source : ''].filter(Boolean).join(', ') %></small>
+      <% if (l.note) { %><small style="color:var(--ink-2)"><%= l.note %></small><% } %>
+      <% l.log.forEach(function (x) { %><small><%= x.at %>: <%= x.text %></small><% }) %>
+      <% l.estimates.forEach(function (e) { %><a class="lnk" href="/construction/estimate/<%= e.id %>">Estimate <%= e.no %>, <%= rs(e.total) %></a> <% }) %></div>
+      <div class="m"><small>Asked <%= l.since %></small><% if (l.callOn && !l.late) { %><small>Call <%= dm(l.callOn) %></small><% } %></div>
+      <div class="b"><% if (l.phone) { %><a class="btn btn-sm" href="tel:<%= l.phone %>"><i class="fa-solid fa-phone"></i><%= l.phone %></a><% } %>
+        <button class="btn btn-sm" type="button" data-open="lgDlg" data-action="/construction/enquiries/<%= l.id %>/log" data-fill="<%= JSON.stringify({ who: l.name || l.phone, status: l.status, callOn: l.callOn || '' }) %>">What happened</button>
+        <a class="btn btn-sm" href="/construction/estimate/new?lead=<%= l.id %>">Estimate</a>
+        <button class="btn btn-sm" type="button" aria-label="Change <%= l.name || l.phone %>" data-open="ldDlg" data-fill="<%= JSON.stringify({ title: 'Change enquiry', id: l.id, name: l.name, phone: l.phone, place: l.place, plot: l.plot, floors: l.floors, want: l.want, source: l.source, note: l.note, callOn: l.callOn }) %>"><i class="fa-solid fa-pen"></i></button>
+        <form method="post" action="/construction/enquiries/<%= l.id %>/delete" data-confirm="Delete the enquiry of <%= l.name || l.phone %>?"><button class="btn btn-sm btn-bad" aria-label="Delete"><i class="fa-solid fa-trash"></i></button></form></div></div>
+  <% }) %></div>
+</section>
+<dialog class="eq-dlg" id="ldDlg"><div class="card">
+  <div class="ch"><h2 data-text="title">New enquiry</h2><button class="icon-btn" type="button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+  <form method="post" action="/construction/enquiries" class="fg" autocomplete="off"><input type="hidden" name="id">
+    <label class="f c6">Name<input class="field" name="name" maxlength="80"></label><label class="f c6">Phone<input class="field" name="phone" type="tel" maxlength="20"></label>
+    <label class="f c12">Place of the plot<input class="field" name="place" maxlength="120" placeholder="Sector 21, Faridabad"></label>
+    <label class="f c6">Plot, in gaj<input class="field" name="plot" inputmode="decimal"></label><label class="f c6">Floors<input class="field" name="floors" inputmode="numeric"></label>
+    <label class="f c6">What they want<input class="field" name="want" maxlength="120" list="wants"></label><label class="f c6">Who sent them <small>(if known)</small><input class="field" name="source" maxlength="60"></label>
+    <datalist id="wants"><option>Full house with material<option>Structure with material<option>Labour only<option>Repair<option>One more floor<option>Boundary wall</datalist>
+    <label class="f c6">Call again on<input class="field" type="date" name="callOn"></label>
+    <label class="f c12">Note<textarea class="field" name="note" rows="2" maxlength="600"></textarea></label>
+    <div class="fend c12"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary">Save enquiry</button></div>
+  </form></div></dialog>
+<dialog class="eq-dlg" id="lgDlg"><div class="card">
+  <div class="ch"><h2 data-text="who"></h2><button class="icon-btn" type="button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+  <form method="post" class="fg" autocomplete="off">
+    <label class="f c12">What was said<input class="field" name="text" maxlength="300" placeholder="Will tell after talking at home"></label>
+    <label class="f c6">Now it is<select class="field" name="status"><% Object.keys(LEAD_STATUS).forEach(function (k) { %><option value="<%= k %>"><%= LEAD_STATUS[k] %></option><% }) %></select></label>
+    <label class="f c6">Call again on<input class="field" type="date" name="callOn"></label>
+    <div class="fend c12"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary">Save</button></div>
+  </form></div></dialog>
+<%- include('_foot') %>

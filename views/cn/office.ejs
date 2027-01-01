@@ -1,0 +1,38 @@
+<%- include('_head', { title: 'Office', heading: 'Office', sub: 'How the building work stands today, ' + fmtDay(today) + '.', actions: '<a class="btn" href="/construction/labour"><i class="fa-solid fa-person-digging"></i>Write attendance</a><a class="btn" href="/construction/material"><i class="fa-solid fa-truck"></i>Material bought</a><a class="btn btn-primary" href="/construction/money#add"><i class="fa-solid fa-plus"></i>Money in or out</a>' }) %>
+<div class="band">
+  <a class="hot" href="/construction/sites"><small>Customers have to pay</small><b><%= rs(toGet) %></b><em>for stages that are done</em></a>
+  <a class="band-l" href="/construction/money"><small>Money in hand</small><b><%= rs(cash.total) %></b><em>cash <%= rs(cash.cash) %></em></a>
+  <a class="band-l" href="/construction/labour"><small>People at work today</small><b><%= people %></b><em><%= people ? 'on all sites' : 'attendance not written yet' %></em></a>
+  <a class="band-l" href="/construction/money"><small>In <%= m.label.split(' ')[0] %></small><b><%= rs((mon.in || 0) - (mon.out || 0)) %></b><em><%= rs(mon.in || 0) %> in, <%= rs(mon.out || 0) %> out</em></a>
+</div>
+
+<div class="two">
+  <section class="card">
+    <div class="ch"><h2>Sites</h2><a class="lnk" href="/construction/sites">All sites</a></div>
+    <% if (!sites.length) { %><div class="empty">No site is running. A site starts from an estimate the customer said yes to, or you can add one directly.<br><a class="btn btn-primary" href="/construction/sites#new">Add a site</a></div><% } %>
+    <div class="rows"><% sites.forEach(function (s) { %>
+      <div class="rw"><div class="a"><a class="lnk" href="/construction/site/<%= s.id %>"><%= s.name %></a> <% if (s.status === 'paused') { %><span class="tag stop">Stopped</span><% } %>
+        <small><%= s.sum.next ? 'Now: ' + s.sum.next.name : s.sum.stages ? 'All stages are done' : 'No payment stages yet' %>. <%= s.here ? s.here + (s.here === 1 ? ' person' : ' people') + ' today' : 'Nobody written today' %></small>
+        <div class="wall" style="margin-top:7px;max-width:340px" role="img" aria-label="<%= s.sum.done %> of <%= s.sum.stages %> stages done"><% for (let i = 0; i < s.sum.stages; i++) { %><i class="<%= i < s.sum.done ? 'd' : '' %>"></i><% } %></div></div>
+        <div class="m"><%= s.sum.due > 0 ? rs(s.sum.due) : s.sum.due < 0 ? rs(-s.sum.due) : '₹0' %><small><%= s.sum.due > 0 ? 'to get' : s.sum.due < 0 ? 'in advance' : 'all paid' %></small></div><div class="b"></div></div>
+    <% }) %></div>
+    <% if (finishedDue > 0) { %><p class="hint" style="margin:12px 0 0"><a class="lnk" href="/construction/sites?show=finished">Finished sites</a> still have to pay <%= rs(finishedDue) %>.</p><% } %>
+  </section>
+  <div>
+    <% if (concrete.length || needs.length) { %><section class="card">
+      <div class="ch"><h2>To do at the sites</h2></div>
+      <div class="rows"><% concrete.forEach(function (c) { %><div class="rw"><div class="a"><b><%= c.text %></b><small><a href="/construction/site/<%= c.id %>?tab=quality"><%= c.what %>, <%= c.site %></a></small></div><% if (c.now) { %><span class="tag stop">Now</span><% } %></div><% }) %>
+      <% needs.slice(0, 12).forEach(function (n) { %><div class="rw"><div class="a"><b><%= n.text %></b><small><a href="/construction/site/<%= n.id %>"><%= n.site %></a>, asked <%= dm(n.day) %></small></div><div class="m"><form method="post" action="/construction/site/<%= n.id %>/need/<%= n._id %>/done"><input type="hidden" name="back" value="/construction/office"><button class="btn btn-sm">Done</button></form></div></div><% }) %></div>
+    </section><% } %>
+    <section class="card">
+      <div class="ch"><h2>We have to pay</h2><b class="num" style="font-size:20px"><%= rs(owe.suppliers + owe.workers + owe.contractors) %></b></div>
+      <div class="kv"><div><a class="lnk" href="/construction/material#suppliers">Suppliers</a><b><%= rs(owe.suppliers) %></b></div><div><a class="lnk" href="/construction/labour#people">Workers</a><b><%= rs(owe.workers) %></b></div><div><span>Contractors</span><b><%= rs(owe.contractors) %></b></div></div>
+    </section>
+    <section class="card">
+      <div class="ch"><h2>Call today</h2><a class="lnk" href="/construction/enquiries"><%= open %> open <%= open === 1 ? 'enquiry' : 'enquiries' %></a></div>
+      <% if (!calls.length) { %><p class="hint" style="margin:0">Nobody to call today.</p><% } %>
+      <div class="rows"><% calls.slice(0, 8).forEach(function (l) { %><div class="rw"><div class="a"><b><%= l.name || l.phone %></b><small><%= [l.want, l.place].filter(Boolean).join(', ') %><%= l.callOn < today ? ' (since ' + dm(l.callOn) + ')' : '' %></small></div><div class="m"><% if (l.phone) { %><a class="btn btn-sm" href="tel:<%= l.phone %>"><i class="fa-solid fa-phone"></i>Call</a><% } %></div><div class="b"></div></div><% }) %></div>
+    </section>
+  </div>
+</div>
+<%- include('_foot') %>

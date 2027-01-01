@@ -1,0 +1,11 @@
+<%# Write a payment to a worker, supplier or contractor: opened with data-open="payDlg" data-action="…/pay" data-fill='{"who":"…","amount":…}' %>
+<dialog class="eq-dlg" id="payDlg"><div class="card">
+  <div class="ch"><h2>Pay <span data-text="who"></span></h2><button class="icon-btn" type="button" data-close aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+  <form method="post" class="fg" autocomplete="off"><input type="hidden" name="back" value="<%= back %>">
+    <label class="f c6">Amount ₹<input class="field" name="amount" inputmode="decimal" required></label>
+    <label class="f c6">Date<input class="field" type="date" name="day" value="<%= today %>" max="<%= today %>" required></label>
+    <div class="f c12">Paid by<br><span class="seg" style="margin-top:4px"><% Object.keys(MODES).forEach(function (k, i) { %><label><input type="radio" name="mode" value="<%= k %>" <%= i ? '' : 'checked' %>><span><%= MODES[k] %></span></label><% }) %></span></div>
+    <label class="f c12">Note <small>(if needed)</small><input class="field" name="note" maxlength="200"></label>
+    <div class="fend c12"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary">Save payment</button></div>
+  </form>
+</div></dialog>

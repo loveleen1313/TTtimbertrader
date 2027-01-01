@@ -1,0 +1,26 @@
+<%- include('_head', { title: e.id ? 'Change estimate' : 'New estimate', heading: e.id ? 'Change estimate ' + estNo(e) : 'New estimate', sub: 'Choose the kind of work and write the area. The rates come from the rate list; you can change any of them for this customer.' }) %>
+<form method="post" action="/construction/estimate" id="est" autocomplete="off">
+  <input type="hidden" name="id" value="<%= e.id || '' %>"><input type="hidden" name="lead" value="<%= e.id ? '' : e.lead %>">
+  <section class="card"><div class="ch"><h2>Customer</h2></div><div class="fg">
+    <label class="f">Name<input class="field" name="name" value="<%= e.name || '' %>" maxlength="80" required></label><label class="f">Phone<input class="field" name="phone" type="tel" value="<%= e.phone || '' %>" maxlength="20"></label>
+    <label class="f c4">Place of the plot<input class="field" name="place" value="<%= e.place || '' %>" maxlength="160"></label><label class="f c2">Date<input class="field" type="date" name="day" value="<%= e.day %>" required></label></div></section>
+  <section class="card"><div class="ch"><h2>House</h2>
+      <label class="f" style="display:flex;align-items:center;gap:10px"><span>Work</span><select class="field" name="type" id="type" style="margin:0;width:auto"><% rates.packages.forEach(function (p) { %><option value="<%= p.key %>" <%= p.key === e.type ? 'selected' : '' %>><%= p.name %></option><% }) %><option value="" <%= e.type ? '' : 'selected' %>>Only single works, no house</option></select></label></div>
+    <div id="house"><p class="hint" id="what" style="margin:0 0 12px"></p>
+      <div class="ln fl hd"><span>Floor</span><span>Covered area, sq ft</span><span>Rate for a sq ft ₹</span><span class="r">Amount</span><span></span></div>
+      <div class="lns" id="floors" data-rows><template><div class="ln fl"><input class="field" name="floorName" aria-label="Floor" maxlength="40"><input class="field ar" name="floorArea" aria-label="Covered area in sq ft" inputmode="decimal" placeholder="sq ft"><input class="field rt" name="floorRate" aria-label="Rate for a sq ft" inputmode="decimal" placeholder="Rate"><span class="amt"></span><button class="icon-btn rm" type="button" aria-label="Take this floor away"><i class="fa-solid fa-xmark"></i></button></div></template></div>
+      <button class="btn btn-sm" type="button" id="addFloor" style="margin-top:10px"><i class="fa-solid fa-plus"></i>One more floor</button></div></section>
+  <section class="card"><div class="ch"><h2>More works</h2><span class="hint">Boundary wall, extra points, demolition. Leave empty if there is nothing.</span></div>
+    <div class="ln wk hd"><span>Work</span><span>Quantity</span><span>For each</span><span>Rate ₹</span><span class="r">Amount</span><span></span></div>
+    <div class="lns" id="works" data-rows><template><div class="ln wk"><input class="field nm" name="xName" list="wl" aria-label="Work" maxlength="120" placeholder="Work"><input class="field qt" name="xQty" aria-label="Quantity" inputmode="decimal" placeholder="Quantity"><select class="field un" name="xUnit" aria-label="For each"><% C.WORK_UNITS.forEach(function (u) { %><option><%= u %></option><% }) %></select><input class="field rt" name="xRate" aria-label="Rate" inputmode="decimal" placeholder="Rate"><span class="amt"></span><button class="icon-btn rm" type="button" aria-label="Take this work away"><i class="fa-solid fa-xmark"></i></button></div></template></div>
+    <datalist id="wl"></datalist><button class="btn btn-sm" type="button" data-add="works" style="margin-top:10px"><i class="fa-solid fa-plus"></i>Add a work</button></section>
+  <section class="card"><div class="two" style="margin:0">
+    <div class="fg"><label class="f c6">Less (discount) ₹<input class="field" name="discount" id="disc" inputmode="decimal" value="<%= e.discount || '' %>"></label><label class="f c6">Price is good for, days<input class="field" name="validDays" inputmode="numeric" value="<%= e.validDays %>"></label>
+      <label class="tick c12"><input type="checkbox" name="gst" value="1" id="gst" <%= e.gst ? 'checked' : '' %>>GST 18% comes on top</label>
+      <label class="f c12">Note on the estimate<textarea class="field" name="note" rows="3" maxlength="1500"><%= e.note || '' %></textarea></label></div>
+    <div><div class="kv" aria-live="polite"><div><span id="tA">House</span><b id="tHouse"></b></div><div><span>More works</span><b id="tMore"></b></div><div id="rDisc"><span>Less</span><b id="tDisc"></b></div><div id="rGst"><span>GST 18%</span><b id="tGst"></b></div><div class="sum"><span>Total</span><b id="tAll"></b></div></div>
+      <div class="fend" style="margin-top:16px"><a class="btn" href="<%= e.id ? '/construction/estimate/' + e.id : '/construction/estimates' %>">Cancel</a><button class="btn btn-primary"><%= e.id ? 'Save changes' : 'Save estimate' %></button></div></div></div></section>
+</form>
+<script type="application/json" id="estData"><%- JSON.stringify({ rates: rates, floors: e.floors || [], extras: e.extras || [], names: FLOORS }).replace(/</g, '\\u003c') %></script>
+<script src="/javascripts/cn-estimate.js" defer></script>
+<%- include('_foot') %>

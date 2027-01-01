@@ -1,0 +1,14 @@
+<%- include('_head', { title: 'Statement ' + site.name, heading: 'Statement', sub: site.name + ': what is done, what is paid and what is left. For the customer.' }) %>
+<div class="fend no-print" style="justify-content:flex-start;margin-bottom:16px"><button class="btn btn-primary" type="button" onclick="print()"><i class="fa-solid fa-print"></i>Print or save PDF</button><a class="btn" href="/construction/site/<%= site.id %>">Back to the site</a></div>
+<article class="paper">
+  <%- include('_paperhead', { kind: 'Statement', right: fmtDay(today) }) %>
+  <div class="to"><div>For<br><b><%= site.customer || site.name %></b><% if (site.phone) { %><br><%= site.phone %><% } %></div><div>Site<br><b><%= site.place || site.name %></b><br><%= site.typeName %></div></div>
+  <h2>Work</h2><div class="scroll"><table class="t"><tr><th>Stage</th><th>Done on</th><th>Contract</th><th>To pay</th></tr>
+  <% site.stages.forEach(function (x) { %><tr><td><%= x.name %></td><td><%= x.done ? fmtDay(x.done) : 'not yet' %></td><td><%= rs(x.amount) %></td><td><%= x.done ? rs(x.amount) : '' %></td></tr><% }) %>
+  <% site.extras.forEach(function (x) { %><tr><td>Extra: <%= x.name %></td><td><%= fmtDay(x.day) %></td><td><%= rs(x.amount) %></td><td><%= rs(x.amount) %></td></tr><% }) %>
+  <% if (g) { %><tr><td>GST 18%</td><td></td><td><%= rs(sum.total * g) %></td><td><%= rs(sum.work * g) %></td></tr><% } %><tr><td><b>Sum</b></td><td></td><td><b><%= rs(sum.totalGst) %></b></td><td><b><%= rs(sum.billed) %></b></td></tr></table></div>
+  <h2>Paid</h2><% if (!paid.length) { %><p>Nothing paid yet.</p><% } else { %><table class="t"><tr><th>Date</th><th class="l">How</th><th>Amount</th></tr><% paid.forEach(function (p) { %><tr><td><%= fmtDay(p.day) %></td><td class="l"><%= MODES[p.mode] %><%= p.no ? ', receipt ' + p.no : '' %></td><td><%= rs(p.amount) %></td></tr><% }) %><tr><td><b>Sum</b></td><td></td><td><b><%= rs(sum.received) %></b></td></tr></table><% } %>
+  <table class="t" style="margin-top:14px"><tr class="big"><td><%= sum.due < 0 ? 'Paid in advance' : 'To pay now' %></td><td><%= rs(Math.abs(sum.due)) %></td></tr></table>
+  <% if (sum.totalGst - sum.billed > 0) { %><p>Later, as the next stages are done: <%= rs(sum.totalGst - sum.billed) %>.</p><% } %>
+</article>
+<%- include('_foot') %>

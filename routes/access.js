@@ -5,6 +5,7 @@ const LISTS = {
   moneyChart: ['Loveleen1313', 'narinderbanga', 'gurpreet'],   // /totalmoneychart (Cash flow)
   itemSummary: ['Loveleen1313', 'narinderbanga', 'gurpreet'],  // /itemsummary (rent earned, to collect)
   hardware: ['Loveleen1313'],                                   // /hardware: TT Hardware, the new shop (only Loveleen until it is final)
+  construction: ['Loveleen1313'],                               // /construction: TT Construction, building houses (only Loveleen until it is final; then also 'narinderbanga' and 'gurpreet')
   hardwarePlan: ['Loveleen1313']                                // new hardware work not final yet (/hardware/suggested)
 };
 
@@ -27,6 +28,7 @@ function locals(req, res, next) {
   res.locals.canMoneyChart = can(req, 'moneyChart');
   res.locals.canItemSummary = can(req, 'itemSummary');
   res.locals.canHardware = can(req, 'hardware');
+  res.locals.canConstruction = can(req, 'construction');
   res.locals.canHardwarePlan = can(req, 'hardwarePlan');
   next();
 }

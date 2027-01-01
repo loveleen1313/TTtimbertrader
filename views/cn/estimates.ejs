@@ -1,0 +1,12 @@
+<%- include('_head', { title: 'Estimates', heading: 'Estimates', sub: 'The price for a customer, from your rate list. When they say yes, it becomes a site with its payment stages.', actions: '<a class="btn btn-primary" href="/construction/estimate/new"><i class="fa-solid fa-plus"></i>New estimate</a>' }) %>
+<% const ST = { made: ['', 'Not sent'], sent: ['stop', 'Sent'], won: ['run', 'Said yes'], lost: ['no', 'Said no'] }; %>
+<section class="card">
+  <% if (!list.length) { %><div class="empty">No estimate yet. Write the area and the floors and the price comes from the rate list.</div><% } %>
+  <div class="rows"><% list.forEach(function (e) { %>
+    <div class="rw"><div class="a"><a class="lnk" href="/construction/estimate/<%= e.id %>"><%= e.name %></a> <span class="tag <%= ST[e.status][0] %>"><%= ST[e.status][1] %></span>
+      <small><%= [estNo(e), fmtDay(e.day), e.typeName, e.math.area ? qn(e.math.area) + ' sq ft' : '', e.place].filter(Boolean).join(', ') %></small></div>
+      <div class="m"><%= rs(e.math.total) %><small><%= e.gst ? 'with GST' : 'without GST' %></small></div>
+      <div class="b"><% if (e.site) { %><a class="btn btn-sm" href="/construction/site/<%= e.site %>">Open site</a><% } %></div></div>
+  <% }) %></div>
+</section>
+<%- include('_foot') %>

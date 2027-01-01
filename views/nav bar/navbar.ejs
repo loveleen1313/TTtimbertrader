@@ -650,6 +650,15 @@
             </a>
           </li>
           <% } %>
+          <% if (typeof canConstruction !== 'undefined' && canConstruction) { %>
+          <li class="nav-link">
+            <a href="/construction" class="tooltip" data-also="/construction/">
+              <i class='bx bx-building-house icon'></i>
+              <span class="text nav-text">TT Construction</span>
+              <span class="tooltiptext">Building houses: enquiries, estimates, sites, labour, material, money (only you see this)</span>
+            </a>
+          </li>
+          <% } %>
           <% if (typeof canHardware !== 'undefined' && canHardware) { %>
           <li class="nav-link">
             <a href="/hardware" class="tooltip" data-also="/hardware/">

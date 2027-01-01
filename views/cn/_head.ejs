@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<%# The office pages of TT Construction. Own look (red oxide, Anek), own menu: nothing of the rental business is loaded here.
+    title, heading; optional: sub, actions (html), bare (paper pages) %>
+<%
+  const MENU = [
+    ['office', '/construction/office', 'fa-compass-drafting', 'Office'],
+    ['sites', '/construction/sites', 'fa-building', 'Sites'],
+    ['enquiries', '/construction/enquiries', 'fa-phone', 'Enquiries'],
+    ['estimates', '/construction/estimates', 'fa-file-lines', 'Estimates'],
+    ['labour', '/construction/labour', 'fa-person-digging', 'Labour'],
+    ['material', '/construction/material', 'fa-truck', 'Material'],
+    ['money', '/construction/money', 'fa-indian-rupee-sign', 'Money'],
+    ['contractors', '/construction/contractors', 'fa-helmet-safety', 'Contractors'],
+    ['rates', '/construction/rates', 'fa-list-check', 'Rate list']
+  ];
+  const cur = id => (tab === id ? 'class="on" aria-current="page"' : '');
+%>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7c2417">
+  <title><%= title %> | TT Construction</title>
+  <link rel="icon" type="image/png" href="/images/tt-favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,300..800&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="/stylesheets/eq-page.css">
+  <link rel="stylesheet" href="/stylesheets/cn.css">
+</head>
+<body class="cnx">
+<aside class="cnx-rail">
+  <a class="cnx-brand" href="/construction" title="Main page"><img class="tt" src="/images/TT-remove.png" alt="" width="40" height="40"><b>TT<br>Construction</b></a>
+  <nav aria-label="Pages">
+    <% MENU.forEach(function (t) { %><a href="<%= t[1] %>" <%- cur(t[0]) %>><i class="fa-solid <%= t[2] %>" aria-hidden="true"></i><%= t[3] %></a><% }) %>
+  </nav>
+  <div class="cnx-out"><a href="/construction">Main page</a><a href="/ttdashboard">Rental business</a></div>
+</aside>
+<header class="cnx-bar">
+  <a class="cnx-brand" href="/construction"><img class="tt" src="/images/TT-remove.png" alt="" width="34" height="34"><b>TT Construction</b></a>
+</header>
+<nav class="cnx-tabs" aria-label="Pages">
+  <% [MENU[0], MENU[1], MENU[4], MENU[6]].forEach(function (t) { %><a href="<%= t[1] %>" <%- cur(t[0]) %>><i class="fa-solid <%= t[2] %>" aria-hidden="true"></i><%= t[3] %></a><% }) %>
+  <button type="button" data-open="cnMore" <%- ['office', 'sites', 'labour', 'money'].includes(tab) ? '' : 'class="on"' %>><i class="fa-solid fa-grip" aria-hidden="true"></i>More</button>
+</nav>
+<dialog class="cnx-more" id="cnMore" aria-label="More pages">
+  <div><% MENU.filter(function (t) { return !['office', 'sites', 'labour', 'money'].includes(t[0]); }).forEach(function (t) { %><a href="<%= t[1] %>" <%- cur(t[0]) %>><i class="fa-solid <%= t[2] %>" aria-hidden="true"></i><%= t[3] %></a><% }) %>
+  <a href="/construction"><i class="fa-solid fa-house" aria-hidden="true"></i>Main page</a><a href="/ttdashboard"><i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i>Rental business</a></div>
+  <button class="btn" type="button" data-close>Close</button>
+</dialog>
+<main class="cnx-main">
+<div class="eq cn">
+  <header class="cn-head">
+    <div><h1><%= heading %></h1><% if (typeof sub !== 'undefined' && sub) { %><p><%= sub %></p><% } %></div>
+    <% if (typeof actions !== 'undefined' && actions) { %><div class="cn-acts"><%- actions %></div><% } %>
+  </header>
+  <% if (msg) { %><div class="eq-alert bad" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><%= msg %></div><% } %>
+  <% if (ok) { %><div class="eq-alert ok" role="status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><%= ok %></div><% } %>

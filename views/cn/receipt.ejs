@@ -1,0 +1,9 @@
+<%- include('_head', { title: 'Receipt ' + e.no, heading: 'Payment receipt ' + e.no, sub: site.name }) %>
+<div class="fend no-print" style="justify-content:flex-start;margin-bottom:16px"><button class="btn btn-primary" type="button" onclick="print()"><i class="fa-solid fa-print"></i>Print or save PDF</button><a class="btn" href="/construction/site/<%= site._id %>?tab=money">Back to the site</a></div>
+<article class="paper">
+  <%- include('_paperhead', { kind: 'Receipt ' + e.no, right: fmtDay(e.day) }) %>
+  <p style="margin-top:22px;font-size:18px;line-height:1.7">Received from <b><%= site.customer || site.name %></b> the sum of <b><%= rs(e.amount) %></b> (rupees <%= words %> only) by <%= MODES[e.mode] === 'Cash' ? 'cash' : MODES[e.mode] %> for the work at <b><%= site.place || site.name %></b>.<% if (e.note) { %> <%= e.note %>.<% } %></p>
+  <table class="t" style="margin-top:10px"><tr class="big"><td>Amount</td><td><%= rs(e.amount) %></td></tr></table><p>Paid till today for this site: <%= rs(paid) %>.</p>
+  <div class="sign"><span>Customer</span><span>For <%= COMPANY.name %></span></div>
+</article>
+<%- include('_foot') %>

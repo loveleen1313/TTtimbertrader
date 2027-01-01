@@ -24,6 +24,7 @@ router.use(require('./itemNameRoutes'));    // /itemnames: other names of an ite
 router.use(require('./receiptCostRoutes')); // /receipt/:id/costs, /ourcosts: our own costs on a job (subcontractor…), not billed
 router.use(require('./driverRoutes'));      // /editadditionalcharges, /drivers: charges on a receipt, and what drivers have to get
 router.use(require('./hardwareRoutes'));    // /hardware: TT Hardware shop (private: see routes/access.js)
+router.use(require('./constructionRoutes')); // /construction: TT Construction company, building houses (private: see routes/access.js)
 router.use(require('./callRoutes'));        // /calls: whom to call today and why, what they said, when to call again
 router.use(require('./shopPrintRoutes'));   // /shopprint: bills from a phone come out of the shop's printer
 router.use(require('./jointBillRoutes'));    // /joint: one bill for several open receipts of one person (must stay above /print3/:id)

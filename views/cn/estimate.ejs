@@ -1,0 +1,30 @@
+<% const ST = { made: ['', 'Not sent'], sent: ['stop', 'Sent'], won: ['run', 'Said yes'], lost: ['no', 'Said no'] }; %>
+<%- include('_head', { title: estNo(e) + ' ' + e.name, heading: 'Estimate ' + estNo(e), sub: e.name + ', ' + rs(math.total) + (e.gst ? ' with GST' : '') }) %>
+<div class="card no-print" style="margin-bottom:16px"><div class="fend" style="justify-content:flex-start">
+  <span class="tag <%= ST[e.status][0] %>"><%= ST[e.status][1] %></span>
+  <button class="btn btn-primary" type="button" onclick="print()"><i class="fa-solid fa-print"></i>Print or save PDF</button>
+  <% if (site) { %><a class="btn" href="/construction/site/<%= site._id %>">Open the site</a><% } else { %>
+  <form method="post" action="/construction/estimate/<%= e.id %>/site" data-confirm="The customer said yes? A site is made with <%= rs(math.net) %> and its payment stages."><button class="btn">Said yes, make the site</button></form>
+  <% if (e.status === 'made') { %><form method="post" action="/construction/estimate/<%= e.id %>/status"><button class="btn" name="status" value="sent">Mark as sent</button></form><% } %>
+  <% if (e.status !== 'lost') { %><form method="post" action="/construction/estimate/<%= e.id %>/status"><button class="btn" name="status" value="lost">Said no</button></form><% } %><% } %>
+  <a class="btn" href="/construction/estimate/<%= e.id %>/edit"><i class="fa-solid fa-pen"></i>Change</a>
+  <% if (!e.site) { %><form method="post" action="/construction/estimate/<%= e.id %>/delete" data-confirm="Delete estimate <%= estNo(e) %>?"><button class="btn btn-bad" aria-label="Delete estimate"><i class="fa-solid fa-trash"></i></button></form><% } %>
+</div></div>
+<div class="two" style="margin:0"><article class="paper">
+  <%- include('_paperhead', { kind: 'Estimate', right: estNo(e) + '<br>' + fmtDay(e.day) }) %>
+  <div class="to"><div>For<br><b><%= e.name %></b><% if (e.phone) { %><br><%= e.phone %><% } %></div><% if (e.place) { %><div>Plot<br><b><%= e.place %></b></div><% } %></div>
+  <% if (math.floors.length) { %><h2><%= pack ? pack.name : 'House' %></h2><% if (pack) { %><p><%= pack.what %>.</p><% } %>
+  <div class="scroll"><table class="t"><tr><th>Floor</th><th>Covered area</th><th>Rate for a sq ft</th><th>Amount</th></tr>
+    <% math.floors.forEach(function (f) { %><tr><td><%= f.name %></td><td><%= qn(f.area) %> sq ft</td><td><%= rs(f.rate) %></td><td><%= rs(f.amount) %></td></tr><% }) %></table></div><% } %>
+  <% if (math.extras.length) { %><h2><%= math.floors.length ? 'More works' : 'Works' %></h2><div class="scroll"><table class="t"><tr><th>Work</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr>
+    <% math.extras.forEach(function (x) { %><tr><td><%= x.name %></td><td><%= qn(x.qty) %> <%= x.unit %></td><td><%= rs(x.rate) %></td><td><%= rs(x.amount) %></td></tr><% }) %></table></div><% } %>
+  <table class="t" style="margin-top:12px"><% if (math.discount || e.gst) { %><tr><td>Sum</td><td><%= rs(math.sub) %></td></tr><% } %><% if (math.discount) { %><tr><td>Less</td><td><%= rs(-math.discount) %></td></tr><% } %><% if (e.gst) { %><tr><td>GST 18%</td><td><%= rs(math.gst) %></td></tr><% } %><tr class="big"><td>Total</td><td><%= rs(math.total) %></td></tr></table>
+  <% if (e.note) { %><p style="white-space:pre-line;margin-top:10px"><%= e.note %></p><% } %>
+  <% const col = { basic: 1, standard: 2, premium: 3 }[e.type]; if (col) { %><h2>What you get</h2><table class="t"><% rates.spec.forEach(function (s) { %><tr><td><b><%= s[0] %></b></td><td class="l"><%= s[col] %></td></tr><% }) %></table><% } %>
+  <div class="end"><div class="cols"><div><h2>Payment</h2><table class="t"><% stages.forEach(function (s) { %><tr><td><%= s.name %></td><td><%= rs(s.amount) %></td></tr><% }) %></table></div>
+    <% if (pack) { %><div><h2>Not in this price, unless written above</h2><ul><% (pack.material ? rates.notIncluded : rates.notIncludedLabour).forEach(function (x) { %><li><%= x %></li><% }) %><% if (!e.gst) { %><li>GST 18%</li><% } %></ul></div><% } %></div>
+  <p style="margin-top:16px">This price is good for <%= e.validDays %> days. Extra work is written down and agreed before it starts. The final area is measured at the site.</p>
+  <div class="sign"><span>Customer</span><span>For <%= COMPANY.name %></span></div></div>
+</article>
+<% if (math.area) { %><section class="card no-print"><div class="ch"><h2>Material for <%= qn(math.area) %> sq ft</h2></div><p class="hint" style="margin:0 0 8px">Usual need from foundation to plaster. Not printed for the customer.</p><div class="kv"><% need.forEach(function (n) { %><div><span><%= n.name %></span><b><%= qn(n.qty) %> <%= n.unit %></b></div><% }) %></div></section><% } %></div>
+<%- include('_foot') %>

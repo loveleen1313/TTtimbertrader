@@ -1,0 +1,12 @@
+<%# Money in or out. back: where to go after; fixed: id of the site (on a site's page) or '' %>
+<div class="ch" id="add"><h2>Money in or out</h2></div>
+<form method="post" action="/construction/money" class="fg" autocomplete="off"><input type="hidden" name="back" value="<%= back %>">
+  <div class="c12"><span class="seg"><% (fixed ? [['customer', 'Customer paid'], ['expense', 'Expense']] : [['customer', 'Customer paid'], ['expense', 'Expense'], ['owner_in', 'Owner put in'], ['owner_out', 'Owner took out'], ['other_in', 'Other money in']]).forEach(function (k, i) { %><label><input type="radio" name="kind" value="<%= k[0] %>" <%= i ? '' : 'checked' %>><span><%= k[1] %></span></label><% }) %></span></div>
+  <% if (fixed) { %><input type="hidden" name="site" value="<%= fixed %>"><% } else { %><label class="f c6" data-if="kind=customer,expense">Site<select class="field" name="site"><option value="">No site, office</option><% sites.forEach(function (s) { %><option value="<%= s._id %>"><%= s.name %></option><% }) %></select></label><% } %>
+  <label class="f c6" data-if="kind=expense">Expense for<select class="field" name="expenseType"><% EXPENSE_TYPES.forEach(function (x) { %><option><%= x %></option><% }) %></select></label>
+  <label class="f c6">Amount ₹<input class="field" name="amount" inputmode="decimal" required></label>
+  <label class="f c6">Date<input class="field" type="date" name="day" value="<%= today %>" max="<%= today %>"></label>
+  <div class="f c6">Cash, UPI or bank<br><span class="seg" style="margin-top:4px"><% Object.keys(MODES).forEach(function (k, i) { %><label><input type="radio" name="mode" value="<%= k %>" <%= i ? '' : 'checked' %>><span><%= MODES[k] %></span></label><% }) %></span></div>
+  <label class="f c12">Note <small>(if needed)</small><input class="field" name="note" maxlength="200"></label>
+  <div class="fend c12"><button class="btn btn-primary">Save</button></div>
+</form>
