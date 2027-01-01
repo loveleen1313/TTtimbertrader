@@ -15,6 +15,12 @@ function withOrderNo(comment, oldNo, newNo) {
   return c + (edited ? ' (E)' : '');
 }
 
+// The note for the next payment on a receipt (its customer must be loaded), the same as staff always wrote by copy and paste
+function noteFor(receipt) {
+  const c = receipt.receiptclientname;
+  return withOrderNo(['Receipt advance', clean(receipt.receiptChallannumber), clean(c && c.clientName)].filter(Boolean).join(' '), '', receipt.Attachorderno);
+}
+
 const isAdvanceNote = c => /^Receipt advance /i.test(S(c));
 
 // The order no of a receipt changed: change its advance notes too
@@ -27,4 +33,4 @@ async function updateAdvanceNotes(receiptId, oldNo, newNo) {
   return ops.length;
 }
 
-module.exports = { withOrderNo, isAdvanceNote, updateAdvanceNotes };
+module.exports = { withOrderNo, noteFor, isAdvanceNote, updateAdvanceNotes };

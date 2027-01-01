@@ -2980,7 +2980,7 @@ router.get('/addmoney/:id', async (req, res) => {
 
 
     if (receiptEdit) {
-      res.render('addmoney', { receiptEdit }); // Pass the product information as an object
+      res.render('addmoney', { receiptEdit, moneyNote: require('./advanceNote').noteFor(receiptEdit) }); // Pass the product information as an object
     } else {
       // Handle the case where the product with the given ID is not found
       res.status(404).send('Product not found');
